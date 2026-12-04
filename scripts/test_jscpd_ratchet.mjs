@@ -6,6 +6,15 @@
 // process.exit), so like the project's shell helpers it is tested by
 // spawning it as a subprocess rather than by import.
 //
+// The suite also pins the script's JSCPD_RATCHET_SUMMARY: record
+// (kubestellar/homebrew-tap#828): one bounded
+// {status,clones,baseline,jscpd_version} line on every exit path — pass,
+// fail (over baseline), pass-with-decrease, and error (missing baseline /
+// jscpd crash) — with the exact compact JSON shape the bash/Python
+// emitters own. The wire bytes themselves (key order, escaping, typing)
+// are owned by scripts/test_lib_emit_summary_parity.py, which runs this
+// module's Node formatter against the Python owner for identical inputs.
+//
 // Nothing previously covered this file. A regression that inverted the
 // `clones > baseline` comparison, dropped the nonzero exit on regression,
 // or stopped reading jscpd-baseline.json would land past CI unnoticed.
@@ -43,6 +52,10 @@ const args = process.argv.slice(2)
 const outDir = args[args.indexOf('--output') + 1]
 const clones = Number(process.env.FAKE_CLONES || '0')
 console.log(\`fake jscpd: emitting \${clones} clone(s) args: \${args.join(' ')}\`)
+if (process.env.FAKE_FAIL) {
+  console.error('fake jscpd: simulated crash')
+  process.exit(1)
+}
 writeFileSync(join(outDir, 'jscpd-report.json'), JSON.stringify({ statistics: { total: { clones } } }))
 `,
   );
@@ -87,6 +100,18 @@ test('exits 0 and reports the clone count when clones stay at the baseline', () 
   });
 });
 
+test('emits exactly one JSCPD_RATCHET_SUMMARY pass record at the baseline', () => {
+  withTempRepo(dir => {
+    const result = runScript(dir, { baselineClones: 5, fakeClones: 5 });
+    const lines = result.stdout.split('\n').filter(l => l.startsWith('JSCPD_RATCHET_SUMMARY:'));
+    assert.equal(lines.length, 1, `expected exactly one summary line, got: ${lines}`);
+    assert.equal(
+      lines[0],
+      'JSCPD_RATCHET_SUMMARY: {"status":"pass","clones":5,"baseline":5,"jscpd_version":"5.4.2"}',
+    );
+  });
+});
+
 test('runs jscpd at an exact pinned version, never an unversioned or ranged spec', () => {
   withTempRepo(dir => {
     const result = runScript(dir, { baselineClones: 5, fakeClones: 5 });
@@ -99,6 +124,31 @@ test('exits 1 and prints an ::error:: annotation when clones exceed the baseline
     const result = runScript(dir, { baselineClones: 5, fakeClones: 8 });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /::error::Duplication increased: 8 clones > baseline 5/);
+  });
+});
+
+test('emits exactly one JSCPD_RATCHET_SUMMARY fail record over the baseline', () => {
+  withTempRepo(dir => {
+    const result = runScript(dir, { baselineClones: 5, fakeClones: 8 });
+    assert.equal(result.status, 1);
+    const lines = result.stdout.split('\n').filter(l => l.startsWith('JSCPD_RATCHET_SUMMARY:'));
+    assert.equal(lines.length, 1, `expected exactly one summary line, got: ${lines}`);
+    assert.equal(
+      lines[0],
+      'JSCPD_RATCHET_SUMMARY: {"status":"fail","clones":8,"baseline":5,"jscpd_version":"5.4.2"}',
+    );
+  });
+});
+
+test('emits a pass record (status only unchanged) when clones drop below the baseline', () => {
+  withTempRepo(dir => {
+    const result = runScript(dir, { baselineClones: 5, fakeClones: 2 });
+    const lines = result.stdout.split('\n').filter(l => l.startsWith('JSCPD_RATCHET_SUMMARY:'));
+    assert.equal(lines.length, 1, `expected exactly one summary line, got: ${lines}`);
+    assert.equal(
+      lines[0],
+      'JSCPD_RATCHET_SUMMARY: {"status":"pass","clones":2,"baseline":5,"jscpd_version":"5.4.2"}',
+    );
   });
 });
 
@@ -128,4 +178,73 @@ test('exits non-zero when jscpd-baseline.json is missing from cwd', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('emits an error record with null counts when jscpd-baseline.json is missing from cwd', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jscpd-ratchet-nobaseline-err-'));
+  try {
+    writeFileSync(join(dir, '.jscpd.json'), readFileSync(JSCPD_CONFIG, 'utf8'));
+    const result = spawnSync(process.execPath, [SCRIPT], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${fakeBinDir}:${process.env.PATH}`, FAKE_CLONES: '0' },
+    });
+    // Not "pass with clones:0": an unreadable baseline must never read as
+    // a clean run against zero debt.
+    assert.equal(
+      result.stdout.trim(),
+      'JSCPD_RATCHET_SUMMARY: {"status":"error","clones":null,"baseline":null,"jscpd_version":"5.4.2"}',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('emits an error record when jscpd itself exits non-zero', () => {
+  withTempRepo(dir => {
+    writeFileSync(join(dir, 'jscpd-baseline.json'), JSON.stringify({ clones: 5 }));
+    // FAKE_FAIL=1 makes the fake npx exit 1 without writing a report.
+    const result = spawnSync(process.execPath, [SCRIPT], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${fakeBinDir}:${process.env.PATH}`,
+        FAKE_CLONES: '5',
+        FAKE_FAIL: '1',
+      },
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /jscpd exited 1/);
+    const lines = result.stdout.split('\n').filter(l => l.startsWith('JSCPD_RATCHET_SUMMARY:'));
+    assert.equal(lines.length, 1, `expected exactly one summary line, got: ${lines}`);
+    assert.equal(
+      lines[0],
+      'JSCPD_RATCHET_SUMMARY: {"status":"error","clones":null,"baseline":5,"jscpd_version":"5.4.2"}',
+    );
+  });
+});
+
+test('appends the generic step-summary table when GITHUB_STEP_SUMMARY is set', () => {
+  withTempRepo(dir => {
+    const stepFile = join(dir, 'step-summary.md');
+    writeFileSync(stepFile, 'earlier step content\n');
+    writeFileSync(join(dir, 'jscpd-baseline.json'), JSON.stringify({ clones: 5 }));
+    const result = spawnSync(process.execPath, [SCRIPT], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${fakeBinDir}:${process.env.PATH}`,
+        FAKE_CLONES: '5',
+        NO_COLOR: '1',
+        GITHUB_STEP_SUMMARY: stepFile,
+      },
+    });
+    const contents = readFileSync(stepFile, 'utf8');
+    assert.match(contents, /earlier step content/);
+    assert.match(contents, /### Jscpd ratchet summary/);
+    assert.match(contents, /\| Status \| Clones \| Baseline \| Jscpd version \|/);
+    assert.match(contents, /\| ✅ pass \| 5 \| 5 \| 5\.4\.2 \|/);
+  });
 });

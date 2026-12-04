@@ -256,6 +256,23 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   runner's only outcome record was its own free-text "run_shell_tests.sh
   summary: N passed, M failed, T total" line (still emitted unchanged),
   not a grep-able, fixed-shape JSON record.
+- **Formula drift health** also has a structured-summary record for the
+  `validate-formulae.yml` "Enforce duplication ratchet (jscpd)" step:
+  `scripts/jscpd-ratchet.mjs` (tested in `scripts/test_jscpd_ratchet.mjs`)
+  now emits a bounded `JSCPD_RATCHET_SUMMARY:` line
+  (status/clones/baseline/jscpd_version — no exporter, no external data
+  flow) on every exit path, via `scripts/lib_emit_summary.mjs` — the Node
+  owner of the shared `'<PREFIX>: {json}'` contract the bash
+  (`scripts/lib_emit_summary.sh`) and Python (`scripts/lib_emit_summary.py`)
+  owners already serve, held byte-identical to the Python owner by
+  `scripts/test_lib_emit_summary_parity.py`. Before this, the step was the
+  one gate in that job with no structured record: its only outcome record
+  was the free-text "jscpd ratchet: N clone(s) found" line, while every
+  sibling gate in the same job (`UNITTEST_SUMMARY`,
+  `COVERAGE_GATE_SUMMARY`, `RUN_SHELL_TESTS_SUMMARY`,
+  `SHELL_COVERAGE_SUMMARY`, `VALIDATE_FORMULAE_SUMMARY`,
+  `VERIFY_RELEASE_ARTIFACTS_SUMMARY`) already emitted one, so a reader
+  grepping `SUMMARY:` across the job log got six records and a gap.
 - **Workflow-lint health** has the matching structured-summary record for
   the third `actionlint.yml` job: the `workflow-paths` job ("path filters
   cover invoked files", the gate added in #793) already ran
