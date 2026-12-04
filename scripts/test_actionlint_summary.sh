@@ -50,6 +50,12 @@ assert_case "actionlint-failure" "actionlint" "failure" 2 1
 assert_case "shellcheck-success" "shellcheck" "success" 1 0
 assert_case "shellcheck-failure" "shellcheck" "failure" 1 1
 
+# The workflow-paths job (added in #793) reuses this script; without a
+# matching case arm its summary reported a literal file_count:0 on every
+# run (#810). It counts the same workflow files the gate iterates.
+assert_case "workflow-paths-success" "workflow-paths" "success" 2 0
+assert_case "workflow-paths-failure" "workflow-paths" "failure" 2 1
+
 # An unrecognized JOB_NAME must not error under `set -uo pipefail`;
 # file_count should fall back to 0 rather than silently counting either
 # directory.

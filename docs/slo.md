@@ -256,6 +256,17 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   runner's only outcome record was its own free-text "run_shell_tests.sh
   summary: N passed, M failed, T total" line (still emitted unchanged),
   not a grep-able, fixed-shape JSON record.
+- **Workflow-lint health** has the matching structured-summary record for
+  the third `actionlint.yml` job: the `workflow-paths` job ("path filters
+  cover invoked files", the gate added in #793) already ran
+  `scripts/actionlint_summary.sh`, but the script's count table predated
+  the job, so its `ACTIONLINT_SUMMARY:` line reported a literal
+  `file_count:0` on every run since the job was added. The script now
+  counts the workflow files that job's gate iterates, so its record
+  matches the `actionlint`/`shellcheck` jobs' records (status/job/counts
+  only — no exporter, no external data flow). Applied in
+  [#811](https://github.com/kubestellar/homebrew-tap/pull/811), closing
+  [#810](https://github.com/kubestellar/homebrew-tap/issues/810).
 - **Alert-coverage gap, recorded deliberately:** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows
   failing with zero jobs, zero check runs and 404 logs on one PR event,

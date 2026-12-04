@@ -13,7 +13,8 @@
 # sibling scheduled workflow (brew-ci.yml, fuzz.yml, validate-formulae.yml).
 #
 # This script is invoked once per job (JOB_NAME=actionlint for the "lint
-# workflows" job, JOB_NAME=shellcheck for the "lint shell scripts" job)
+# workflows" job, JOB_NAME=shellcheck for the "lint shell scripts" job,
+# JOB_NAME=workflow-paths for the "path filters cover invoked files" job)
 # from an "Emit CI-observability summary" step, analogous to
 # fuzz_summary.sh's usage in fuzz.yml.
 #
@@ -28,10 +29,11 @@
 #   Required inputs (fall back to "unknown" if unset, mirroring
 #   fuzz_summary.sh's outcome defaults):
 #     JOB_STATUS   - e.g. ${{ job.status }}
-#     JOB_NAME     - "actionlint" or "shellcheck"
+#     JOB_NAME     - "actionlint", "shellcheck" or "workflow-paths"
 #   Optional:
 #     WORKFLOWS_DIR - override the .github/workflows/ directory (used by
-#                     tests), counted when JOB_NAME=actionlint.
+#                     tests), counted when JOB_NAME=actionlint or
+#                     workflow-paths.
 #     SCRIPTS_DIR   - override the scripts/ directory (used by tests),
 #                     counted when JOB_NAME=shellcheck.
 #
@@ -62,6 +64,20 @@ case "$JOB_NAME" in
   shellcheck)
     if [ -d "$SCRIPTS_DIR" ]; then
       for f in "$SCRIPTS_DIR"/*.sh; do
+        [ -e "$f" ] || continue
+        file_count=$((file_count + 1))
+      done
+    fi
+    ;;
+  workflow-paths)
+    # The path-filter job's gate (scripts/check_workflow_paths.py) walks
+    # every *.yml/*.yaml under .github/workflows/ whether or not a
+    # workflow declares a paths: filter, so the input universe this job
+    # covers is the same file set the actionlint job lints (kubestellar/
+    # homebrew-tap#810). JOB_NAME was added in #793 without a matching
+    # arm here, so every run of the job reported file_count:0.
+    if [ -d "$WORKFLOWS_DIR" ]; then
+      for f in "$WORKFLOWS_DIR"/*.yml "$WORKFLOWS_DIR"/*.yaml; do
         [ -e "$f" ] || continue
         file_count=$((file_count + 1))
       done
