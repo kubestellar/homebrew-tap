@@ -23,8 +23,11 @@
 # (brew_tap_setup.sh, verify_release_artifacts.sh, brew_untap_self.sh,
 # brew_test_installed.sh, brew_install_smoke.sh, brew_audit_all.sh) used to
 # read as 0% covered. This gate now exports SHELL_COVERAGE_BASH, the
-# absolute path of a generated wrapper that runs `kcov <child-outdir> bash
-# "$@"`; those tests invoke `${SHELL_COVERAGE_BASH:-bash} "$SCRIPT"` (the
+# absolute path of a generated wrapper that runs `kcov <child-outdir>
+# "$SCRIPT"` with the script itself as kcov's target (kcov picks its
+# instrumentation mode from the target's shebang — see the comment at the
+# wrapper below for why /bin/bash must never be the target); those tests
+# invoke `${SHELL_COVERAGE_BASH:-bash} "$SCRIPT"` (the
 # expansion happens before `env -i` clears the environment). Every child
 # outdir under <out>/children/ is merged with the per-test outdirs. Outside
 # the gate the variable is unset and tests run plain bash.
@@ -70,7 +73,7 @@
 set -uo pipefail
 
 usage() {
-  sed -n '2,68p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,71p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -205,6 +208,20 @@ mkdir -p "$out_dir"
 
 # Wrapper that routes child bash invocations through kcov. Uses only shell
 # builtins so test stubs shadowing PATH commands cannot break it.
+#
+# kcov's target MUST be the script itself, never /bin/bash: kcov picks its
+# instrumentation mode from the target's shebang, so `kcov <out> /bin/bash
+# <script>` treats bash as a compiled ELF with no DWARF line data and
+# records zero instrumented files (every child outdir under children/
+# comes back with an empty "files" array). The first version of this
+# wrapper (#780) made exactly that mistake and the six scripts it was
+# written to measure (brew_tap_setup.sh, verify_release_artifacts.sh,
+# brew_untap_self.sh, brew_test_installed.sh, brew_install_smoke.sh,
+# brew_audit_all.sh) kept reading 0% in the merged report while their
+# tests passed — see the #824 regression test for the pinned contract.
+# Tests invoke the wrapper as `${SHELL_COVERAGE_BASH:-bash} "$SCRIPT"`,
+# so "$@" here is (<script> [args...]) and passing it straight through
+# gives kcov the script path as its target.
 children_dir="$out_dir/children"
 mkdir -p "$children_dir"
 kcov_abs="$(command -v "$kcov_bin")"
@@ -215,7 +232,7 @@ exec "$kcov_abs" \\
   --include-path="$repo_root/scripts" \\
   --exclude-pattern=/test_,/coverage/ \\
   "$children_dir/child-\$\$" \\
-  /bin/bash "\$@"
+  "\$@"
 WRAP
 chmod +x "$child_wrapper"
 export SHELL_COVERAGE_BASH="$child_wrapper"
