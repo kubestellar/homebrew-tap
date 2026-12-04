@@ -63,6 +63,21 @@ workflow was disabled (60 days of inactivity) or its trigger list was broken.
    shellcheck regression in a workflow file with no matching
    `.github/workflows/**`/`scripts/**.sh` push or PR diff — fix the
    underlying lint finding or re-pin the action and re-run.
+8. For a `workflow job-timeout gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_timeouts.py`): one or
+   more normal jobs were added or edited without a `timeout-minutes:` cap,
+   so they would run on GitHub's 360-minute default when they hang (the
+   gap tracked in
+   [#806](https://github.com/kubestellar/homebrew-tap/issues/806)). Add
+   `timeout-minutes:` to each listed job: `5` matches every other short
+   job in this tap (`actionlint.yml`, `alert-canary.yml`,
+   `pr-verifier.yml`, `scheduled-workflow-failure-issue.yml`); match the
+   job's real budget for longer ones (`brew-ci.yml`'s matrix job uses 30,
+   `validate-formulae.yml`'s main job 10). A job whose body is a
+   `uses:` call to a reusable workflow cannot take the key: cap it in
+   the reusable workflow itself (`kubestellar/infra` for this tap), as
+   the banner's guidance line says.
 
 ## Known Recurring Failure Signatures
 

@@ -267,6 +267,23 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   only — no exporter, no external data flow). Applied in
   [#811](https://github.com/kubestellar/homebrew-tap/pull/811), closing
   [#810](https://github.com/kubestellar/homebrew-tap/issues/810).
+- **Workflow-lint health** also has a gate for GitHub's 360-minute default
+  job timeout: the `workflow-paths` job of `actionlint.yml` runs
+  `scripts/check_workflow_timeouts.py` (tested in
+  `scripts/test_check_workflow_timeouts.py`) as a sibling of its
+  path-filter gate, so a normal job added without a `timeout-minutes:` cap
+  fails the `path filters cover invoked files` check with a
+  `workflow job-timeout gate: FAIL` banner instead of silently inheriting
+  the 360-minute default (the gap tracked in
+  [#806](https://github.com/kubestellar/homebrew-tap/issues/806), after
+  #788/#789 had to cap `codeql.yml` and `pr-verifier.yml` by hand when a
+  hung job billed a runner for six hours). Reusable-workflow callers
+  are exempt by construction (GitHub rejects the key on a calling job),
+  so their caps live in the reusable workflows themselves
+  (`kubestellar/infra` for this tap, per #806's design). The gate
+  and its wiring landed in
+  [#807](https://github.com/kubestellar/homebrew-tap/pull/807) and
+  [#812](https://github.com/kubestellar/homebrew-tap/pull/812).
 - **Alert-coverage gap, recorded deliberately:** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows
   failing with zero jobs, zero check runs and 404 logs on one PR event,
