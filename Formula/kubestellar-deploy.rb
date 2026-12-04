@@ -5,21 +5,21 @@
 class KubestellarDeploy < Formula
   desc "App-centric multi-cluster deployment and operations for Kubernetes"
   homepage "https://github.com/kubestellar/kubestellar-mcp"
-  version "0.9.26-nightly.20261204"
+  version "0.9.25"
   license "Apache-2.0"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.26-nightly.20261204/kubestellar-deploy_0.9.26-nightly.20261204_darwin_amd64.tar.gz"
-      sha256 "4205a240a349735a2890489b6c0ae887bdbefc9cfee8a6d5d476cc8ec1a055c2"
+      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.25/kubestellar-deploy_0.9.25_darwin_amd64.tar.gz"
+      sha256 "f062a3bf61564f4c82193d6c2c76558dfe5453b37aa7f8ca64de8ef732ffd302"
 
       define_method(:install) do
         bin.install "kubestellar-deploy"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.26-nightly.20261204/kubestellar-deploy_0.9.26-nightly.20261204_darwin_arm64.tar.gz"
-      sha256 "274ad7be1f5c8de06e7b38411af8a23be7036a67553af8903c4f5e6817e7053f"
+      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.25/kubestellar-deploy_0.9.25_darwin_arm64.tar.gz"
+      sha256 "396f69b42197a259b2c03382d641e68944aabc74818ed3071b8f46f018897cf8"
 
       define_method(:install) do
         bin.install "kubestellar-deploy"
@@ -29,15 +29,15 @@ class KubestellarDeploy < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.26-nightly.20261204/kubestellar-deploy_0.9.26-nightly.20261204_linux_amd64.tar.gz"
-      sha256 "64103d80fd9be1da2205bccd5cd599d239c35358d147dc51403f7a7bda24d498"
+      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.25/kubestellar-deploy_0.9.25_linux_amd64.tar.gz"
+      sha256 "e80de5490899a71de7af74fb5aac5a625f3462781bed56009a7ed96d4f842974"
       define_method(:install) do
         bin.install "kubestellar-deploy"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.26-nightly.20261204/kubestellar-deploy_0.9.26-nightly.20261204_linux_arm64.tar.gz"
-      sha256 "bb662e6ce07db831bc590172ea6d3267584e99f208bf45734624e57869479b52"
+      url "https://github.com/kubestellar/kubestellar-mcp/releases/download/v0.9.25/kubestellar-deploy_0.9.25_linux_arm64.tar.gz"
+      sha256 "ecddbec9244ef53ead0998f9bdb1dee1f6e77b4a58a75cc8e59b833793ef18ff"
       define_method(:install) do
         bin.install "kubestellar-deploy"
       end
