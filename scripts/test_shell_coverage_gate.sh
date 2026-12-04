@@ -287,51 +287,6 @@ assert_exit_code "realistic-json-aggregate-exit-0" 0 "$exit_code"
 assert_grep "realistic-json-aggregate-percent" "$output" '"percent_covered":"90.00"' \
   "expected aggregate 90.00 in summary, not the first file's 0.00. Got: $output"
 
-# make_fake_kcov_logging <path> <percent> <log_file> — like
-# make_fake_kcov, but appends every non-merge invocation's argument
-# vector (one space-separated line) to <log_file> so tests can assert on
-# HOW kcov was invoked, executes the target script the way real kcov
-# would (so wrapper invocations nested inside a test actually happen),
-# and writes a coverage.json that names the instrumented target so the
-# merge path can be asserted too.
-make_fake_kcov_logging() {
-  local path="$1" percent="$2" log_file="$3"
-  mkdir -p "$(dirname "$path")"
-  cat >"$path" <<EOF
-#!/usr/bin/env bash
-# Fake kcov used by test_shell_coverage_gate.sh (logging variant).
-set -u
-if [ "\${1:-}" = "--merge" ]; then
-  out_dir="\$2"
-  mkdir -p "\$out_dir"
-  printf '{"percent_covered":"%s"}\n' "$percent" > "\$out_dir/coverage.json"
-  exit 0
-fi
-printf '%s\\n' "\$*" >> "$log_file"
-out_dir=""
-target=""
-for arg in "\$@"; do
-  case "\$arg" in
-    --include-path=*|--exclude-pattern=*) ;;
-    -*) ;;
-    *)
-      if [ -z "\$out_dir" ]; then
-        out_dir="\$arg"
-      elif [ -z "\$target" ]; then
-        target="\$arg"
-      fi
-      ;;
-  esac
-done
-mkdir -p "\$out_dir"
-printf '{"percent_covered":"%s","files":[{"file":"%s","percent_covered":"%s","covered_lines":"3","total_lines":"3"}]}\n' \
-  "$percent" "\$target" "$percent" > "\$out_dir/coverage.json"
-"\$target"
-exit \$?
-EOF
-  chmod +x "$path"
-}
-
 # 17. Child-wrapper contract (#824): the wrapper exported as
 #     SHELL_COVERAGE_BASH must give kcov the SCRIPT as its target, never
 #     /bin/bash. kcov chooses its instrumentation mode from the target's
@@ -348,6 +303,7 @@ mkdir -p "$tests17"
 probe_prod="$tests17/prod_under_test.sh"
 printf '#!/usr/bin/env bash\necho probe-ok\n' >"$probe_prod"
 chmod +x "$probe_prod"
+# shellcheck disable=SC2016  # ${SHELL_COVERAGE_BASH:-bash} must land literally in the generated probe script, not expand here
 printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe_prod" \
   >"$tests17/test_wrapper_probe.sh"
 chmod +x "$tests17/test_wrapper_probe.sh"
