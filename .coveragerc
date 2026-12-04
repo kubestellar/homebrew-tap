@@ -3,8 +3,15 @@ branch = True
 # Only gate on production (non-test) modules. The scripts/test_*.py
 # files are tests themselves; measuring them against a 100% floor
 # would fail as soon as any test file gains an unreachable defensive
-# branch. The modules listed below, however, are single-file
-# supply-chain-critical helpers — a regression below 100% must fail CI.
+# branch. The modules listed below, however, are CI-invoked production
+# scripts; a regression below 100% must fail CI.
+#
+# Membership is mandatory-by-default: every non-test scripts/*.py module
+# a workflow invokes (directly or one import level deep) must appear
+# here, and scripts/test_coverage_ratchet_membership.py fails CI when
+# one is missing (kubestellar/homebrew-tap#816). The escape hatch is a
+# named exclusion in that test's RATCHET_EXCLUSIONS with a reason
+# comment, never silent absence from this list.
 #
 #   * validate_formulae.py — the tap-side formula validator invoked by
 #     .github/workflows/validate-formulae.yml (see #334).
