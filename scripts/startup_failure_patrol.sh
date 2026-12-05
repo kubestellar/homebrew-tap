@@ -145,24 +145,57 @@ case "$mode" in
   list-runs)
     require REPOSITORY
     gh_bin="${GH:-gh}"
+    # Window and paging design (#846):
+    #   - the lookback window is ALSO passed server-side as the Actions
+    #     runs API's `created=<since>..*` parameter, so a page is bounded
+    #     to the window by the API rather than by the newest-first
+    #     ordering that a single page happens to have;
+    #   - pages are fetched until one returns fewer than PER_PAGE runs
+    #     (that partial page is the last), with a sanity cap of
+    #     MAX_PAGES so a pathological result set cannot loop a scheduled
+    #     job forever. The 2026-12-04/05 burst put 107 in-window runs in
+    #     this repository alone: a single per_page=100 page silently
+    #     truncated the window by exactly the runs that mattered (the
+    #     oldest ones, which establish burst duration).
     # No quotes around the command substitution, and 2>&1 inside it so a
     # failed query's error text is captured in runs_json (the same
     # swallow-into-variable contract as workflow_failure_notify.sh's
     # failed-jobs mode, except here a failure is fatal: the patrol must
     # not report a false all-clear).
-    if ! runs_json="$("$gh_bin" api \
-      "repos/${REPOSITORY}/actions/runs?status=startup_failure&per_page=100" \
-      --jq '.workflow_runs
-            | map(select(.event == "pull_request_target"))
-            | map([(.id | tostring), .name, .created_at, .head_branch // ""] | @tsv)
-            | .[]' 2>&1)"; then
-      echo "startup_failure_patrol.sh: list-runs: gh api failed for repo=${REPOSITORY}: ${runs_json}" >&2
-      exit 1
-    fi
-    # Filter to the lookback window in a second pass rather than in the
-    # jq filter: LOOKBACK_HOURS must stay overridable by tests without
-    # their fixtures caring about it, and the window math is easier to
-    # audit as one datediff loop than as a jq expression.
+    PER_PAGE=100
+    MAX_PAGES=10
+    since_iso="$(date -u -d "${lookback_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
+    runs_json=""
+    page=1
+    while [ "$page" -le "$MAX_PAGES" ]; do
+      page_json=""
+      if ! page_json="$("$gh_bin" api \
+        "repos/${REPOSITORY}/actions/runs?status=startup_failure&created=${since_iso}..*&per_page=${PER_PAGE}&page=${page}" \
+        --jq '.workflow_runs
+              | map(select(.event == "pull_request_target"))
+              | map([(.id | tostring), .name, .created_at, .head_branch // ""] | @tsv)
+              | .[]' 2>&1)"; then
+        echo "startup_failure_patrol.sh: list-runs: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
+        exit 1
+      fi
+      runs_json="${runs_json}${page_json}
+"
+      # A page that came back short is the last page: the API has no
+      # more matching runs. Count TSV data lines rather than bytes so an
+      # all-empty final page (clean window) also terminates here.
+      page_lines="$(printf '%s' "$page_json" | grep -c . || true)"
+      if [ "$page_lines" -lt "$PER_PAGE" ]; then
+        break
+      fi
+      page=$((page + 1))
+    done
+    # Filter to the lookback window in a second pass rather than relying
+    # on the server-side `created=` filter alone: LOOKBACK_HOURS must
+    # stay overridable by tests without their fixtures caring about it,
+    # the window math is easier to audit as one datediff loop than as a
+    # jq expression, and the client-side filter is defense-in-depth
+    # against any clock skew between the runner and the API's created
+    # timestamps.
     since_epoch="$(date -u -d "${lookback_hours} hours ago" +%s)"
     while IFS="$(printf '\t')" read -r run_id wf_name created_at branch; do
       [ -n "$run_id" ] || continue

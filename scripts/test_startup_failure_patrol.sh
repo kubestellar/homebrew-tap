@@ -15,12 +15,17 @@
 #
 # Guards:
 #   list-runs:
-#     1. calls `gh api repos/<REPOSITORY>/actions/runs?status=startup_failure&per_page=100`
+#     1. calls `gh api repos/<REPOSITORY>/actions/runs?status=startup_failure&created=<since>..*`
 #        with a jq filter that selects `.event == "pull_request_target"`
 #        - dropping either the status filter or the event filter would
 #        widen or narrow the burst class the patrol reports;
 #     2. filters results to the LOOKBACK_HOURS window (old runs are
-#        dropped, fresh runs are kept);
+#        dropped, fresh runs are kept) both server-side (created=..*) and
+#        in the second-pass loop;
+#     2b. paginates past the 100-run page cap (#846): a burst larger
+#        than one page must be reported in full (the 2026-12-04/05 burst
+#        put 107 in-window runs in this repository), and a short page
+#        stops pagination;
 #     3. prints one TSV line per run: id, workflow name, created_at,
 #        head_branch;
 #     4. an empty window prints nothing and exits 0 (a clean window is
@@ -122,8 +127,12 @@ assert_contains "list-runs second run kept" "$output" \
   $'112\tGreetings\t2026-12-05T02:01:11Z\tbranch-a'
 
 argv="$(cat "$stub_query/gh.argv")"
+# The endpoint must keep the status filter and the page size; the
+# created= window parameter and page numbering are asserted by the
+# pagination cases below (#846).
 assert_contains "list-runs argv api endpoint" "$argv" \
-  "repos/kubestellar/homebrew-tap/actions/runs?status=startup_failure&per_page=100"
+  "repos/kubestellar/homebrew-tap/actions/runs?status=startup_failure&created="
+assert_contains "list-runs argv keeps page size" "$argv" "per_page=100"
 assert_contains "list-runs argv event filter" "$argv" \
   'select(.event == "pull_request_target")'
 assert_contains "list-runs argv tsv projection" "$argv" '@tsv'
@@ -134,6 +143,101 @@ output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
 code=$?
 assert_exit_code "list-runs lookback-0 exit" 0 "$code"
 assert_not_contains "list-runs lookback-0 drops old" "$output" "branch-old"
+
+
+# --- list-runs: pagination concatenates pages past the 100-run cap ---
+# The 2026-12-04/05 burst produced 107 in-window pull_request_target
+# startup_failure runs in this repository; a single per_page=100 page
+# silently truncates the window (#846). A stubbed gh serving two pages
+# (a full page of 100, then a partial page of 7) must yield all 107
+# runs: the burst report's count and its oldest runs (which establish
+# burst duration) both come from the tail of the window.
+make_page_stub_gh() {
+  # make_page_stub_gh <dir> <page1_tsv_file> <page2_tsv_file>
+  # Serves <page1_tsv_file> for the first gh api call and
+  # <page2_tsv_file> for the second (page=2), recording each argv to
+  # $dir/gh.argv.<n>. Calls beyond the second page fail the stub so a
+  # runaway loop is caught rather than silently served empty pages.
+  local dir="$1" page1="$2" page2="$3"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$dir/gh.argv.\$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+calls=\$(ls "$dir" | grep -c '^gh\.argv\.' || true)
+if [ "\$calls" -eq 1 ]; then
+  cat "$page1"
+  exit 0
+elif [ "\$calls" -eq 2 ]; then
+  cat "$page2"
+  exit 0
+fi
+echo "unexpected extra gh api call #\${calls}: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+
+stub_pages="$work_dir/stub_pages"
+mkdir -p "$stub_pages"
+# 100 runs on page 1 (ids 1..100), 7 on page 2 (ids 101..107), all
+# fresh relative to the huge lookback the test passes.
+{
+  for i in $(seq 1 100); do
+    printf '%s\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a\n' "$i"
+  done
+} > "$stub_pages/page1.tsv"
+{
+  for i in $(seq 101 107); do
+    printf '%s\tGreetings\t2026-12-04T13:00:00Z\tbranch-b\n' "$i"
+  done
+} > "$stub_pages/page2.tsv"
+make_page_stub_gh "$stub_pages" "$stub_pages/page1.tsv" "$stub_pages/page2.tsv"
+output=$(GH="$stub_pages/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs pagination exit" 0 "$code"
+assert_contains "list-runs pagination keeps page-1 tail" "$output" \
+  $'100\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a'
+assert_contains "list-runs pagination keeps page-2 head" "$output" \
+  $'101\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
+assert_contains "list-runs pagination keeps page-2 tail" "$output" \
+  $'107\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
+run_total="$(printf '%s\n' "$output" | grep -c . || true)"
+if [ "$run_total" -ne 107 ]; then
+  fail "list-runs pagination total count" \
+    "expected 107 runs across both pages, got $run_total (the patrol is capped at one page of 100 - #846)"
+fi
+
+# page=2 must have been requested (the pagination contract itself)
+second_argv="$(cat "$stub_pages/gh.argv.2")"
+assert_contains "list-runs pagination requests page 2" "$second_argv" "page=2"
+# the first page request must carry the server-side window filter so
+# page 1 is bounded to the lookback by the API rather than by luck of
+# newest-first ordering (#846): a created=<timestamp>..* parameter.
+first_argv="$(cat "$stub_pages/gh.argv.1")"
+assert_contains "list-runs first page carries created filter" "$first_argv" "created="
+assert_contains "list-runs created filter is open-ended" "$first_argv" "..*"
+
+# --- list-runs: a partial first page stops pagination (no page=2) ---
+stub_partial="$work_dir/stub_partial"
+mkdir -p "$stub_partial"
+printf '111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$stub_partial/page1.tsv"
+: > "$stub_partial/page2.tsv"
+make_page_stub_gh "$stub_partial" "$stub_partial/page1.tsv" "$stub_partial/page2.tsv"
+output=$(GH="$stub_partial/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs partial-page exit" 0 "$code"
+assert_contains "list-runs partial-page keeps run" "$output" \
+  $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
+if [ -e "$stub_partial/gh.argv.2" ]; then
+  fail "list-runs partial-page stops paginating" \
+    "a page with fewer than per_page results is the last page; a second gh api call was made anyway"
+fi
 
 # --- list-runs: clean window is exit 0 with empty stdout ---
 stub_empty="$work_dir/stub_empty"
