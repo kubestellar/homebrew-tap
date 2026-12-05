@@ -77,6 +77,10 @@
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
 set -uo pipefail
 
+repo_root_notify="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=scripts/lib_emit_summary.sh
+. "$repo_root_notify/scripts/lib_emit_summary.sh"
+
 mode="${1:-}"
 now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
 
@@ -93,11 +97,17 @@ case "$mode" in
     require WORKFLOW_NAME
     require RUN_ID
     require RUN_URL
-    printf '**Still failing** — `%s` failed again.\n\n' "$WORKFLOW_NAME"
+    # WORKFLOW_NAME and FAILED_JOBS are escaped (#847): both can carry
+    # markdown metacharacters (a workflow `name:` key and an Actions job
+    # name permit backticks, pipes, brackets, & and angle brackets), and
+    # this body feeds the same auto-filed workflow-failure issues the
+    # patrol's #836 fix protects. RUN_ID/RUN_URL come from the API and
+    # are inert.
+    printf '**Still failing** — `%s` failed again.\n\n' "$(md_escape_field "$WORKFLOW_NAME")"
     printf -- '- **Run:** [#%s](%s)\n' "$RUN_ID" "$RUN_URL"
     printf -- '- **Time:** %s\n' "$now"
     if [ -n "${FAILED_JOBS:-}" ]; then
-      printf -- '- **Failed jobs:** `%s`\n' "$FAILED_JOBS"
+      printf -- '- **Failed jobs:** `%s`\n' "$(md_escape_field "$FAILED_JOBS")"
     fi
     ;;
   issue-body)
@@ -105,16 +115,19 @@ case "$mode" in
     require RUN_ID
     require RUN_URL
     require WORKFLOW_FILE
+    # Same escaping rule as comment-body (#847); WORKFLOW_FILE comes
+    # from the Actions API's run path and is repo-maintained like the
+    # other two fields.
     printf '## Workflow Failure\n\n'
-    printf 'The **%s** workflow failed.\n\n' "$WORKFLOW_NAME"
+    printf 'The **%s** workflow failed.\n\n' "$(md_escape_field "$WORKFLOW_NAME")"
     printf '| Detail | Value |\n'
     printf '|--------|-------|\n'
-    printf '| **Workflow** | `%s` |\n' "$WORKFLOW_NAME"
+    printf '| **Workflow** | `%s` |\n' "$(md_escape_field "$WORKFLOW_NAME")"
     printf '| **Run** | [#%s](%s) |\n' "$RUN_ID" "$RUN_URL"
-    printf '| **File** | `%s` |\n' "$WORKFLOW_FILE"
+    printf '| **File** | `%s` |\n' "$(md_escape_field "$WORKFLOW_FILE")"
     printf '| **Time** | %s |\n' "$now"
     if [ -n "${FAILED_JOBS:-}" ]; then
-      printf '| **Failed jobs** | `%s` |\n' "$FAILED_JOBS"
+      printf '| **Failed jobs** | `%s` |\n' "$(md_escape_field "$FAILED_JOBS")"
     fi
     printf '\n### Next Steps\n'
     printf '1. Check the [failed run](%s) for error details\n' "$RUN_URL"

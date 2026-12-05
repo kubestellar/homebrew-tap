@@ -163,4 +163,17 @@ out="$(GITHUB_STEP_SUMMARY="$step_file" emit_ci_summary FUZZ_SUMMARY status=fail
 assert_eq "step-summary-stdout-unchanged" "$out" 'FUZZ_SUMMARY: {"status":"failure","formula_count":0}' \
   && echo "OK (step-summary-stdout-unchanged)"
 
+# ---------------------------------------------------------------------------
+# Case 9: md_escape_field — the shared markdown-escaping helper (#847).
+# Escapes & < > ` [ ] as HTML entities and | as \| so a field cannot
+# break out of a code span, split a table row or plant live link syntax
+# in an auto-filed issue or step summary. Benign text is unchanged.
+# ---------------------------------------------------------------------------
+escaped="$(md_escape_field 'a&<b>`[c] | d')"
+assert_eq "md-escape-entities" "$escaped" 'a&amp;&lt;b&gt;&#96;&#91;c&#93; \| d' \
+  && echo "OK (md-escape-entities)"
+benign="$(md_escape_field 'plain-value 42')"
+assert_eq "md-escape-benign-unchanged" "$benign" 'plain-value 42' \
+  && echo "OK (md-escape-benign-unchanged)"
+
 finish "lib_emit_summary.sh"
