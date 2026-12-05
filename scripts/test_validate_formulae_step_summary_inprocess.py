@@ -241,6 +241,88 @@ class WriteStepSummaryBranches(unittest.TestCase):
         finally:
             os.unlink(tmp_path)
 
+    def test_error_lines_escape_markdown_metacharacters(self):
+        # Every fragment interpolated into an error string is
+        # PR-controlled (the Formula/<name>.rb filename, the version, the
+        # url, the sha256, the line after a url), and the <details> block
+        # renders into the run Summary page a maintainer reads mid-triage:
+        # a value carrying backticks, brackets, & or angle brackets must
+        # render as entity-escaped literal characters, never as live link
+        # syntax or a code-span breakout (the rule lib_emit_summary.sh's
+        # md_escape_field owns for the bash tables; #847's folded finding
+        # extended it to every step-summary renderer).
+        import tempfile
+        with tempfile.NamedTemporaryFile(
+            "w+", delete=False, suffix=".md"
+        ) as tmp:
+            tmp_path = tmp.name
+        try:
+            os.environ["GITHUB_STEP_SUMMARY"] = tmp_path
+            hostile = (
+                "bad`[x](https://evil.example)<i>&|z.rb: "
+                "url does not embed version '1`2': "
+                "https://evil.example/[y](https://evil.example)"
+            )
+            vf._write_step_summary("fail", 1, 1, [hostile])
+            content = Path(tmp_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "- bad&#96;&#91;x&#93;(https://evil.example)&lt;i&gt;&amp;\\|z.rb: "
+                "url does not embed version '1&#96;2': "
+                "https://evil.example/&#91;y&#93;(https://evil.example)",
+                content,
+            )
+            # No live markdown link syntax survives the escape.
+            self.assertNotIn("[x](https://evil.example)", content)
+            self.assertNotIn("bad`", content)
+        finally:
+            os.unlink(tmp_path)
+
+    def test_warning_lines_escape_markdown_metacharacters(self):
+        # A channel warning interpolates the formula's version string,
+        # whose prefix before the -nightly.<digits> tail is
+        # PR-controlled: the callout must escape it the same way the
+        # error details block does.
+        import tempfile
+        with tempfile.NamedTemporaryFile(
+            "w+", delete=False, suffix=".md"
+        ) as tmp:
+            tmp_path = tmp.name
+        try:
+            os.environ["GITHUB_STEP_SUMMARY"] = tmp_path
+            hostile = (
+                "kc-agent.rb is currently serving a nightly build "
+                "(0.3.44`[x](https://evil.example)-nightly.20261205)"
+            )
+            vf._write_step_summary_warnings([hostile])
+            content = Path(tmp_path).read_text(encoding="utf-8")
+            self.assertIn(
+                "- kc-agent.rb is currently serving a nightly build "
+                "(0.3.44&#96;&#91;x&#93;(https://evil.example)-nightly.20261205)",
+                content,
+            )
+            self.assertNotIn("[x](https://evil.example)", content)
+            self.assertNotIn("0.3.44`", content)
+        finally:
+            os.unlink(tmp_path)
+
+    def test_benign_error_lines_render_unchanged(self):
+        # No over-escaping: a benign error string (the common case: a
+        # filename, a version, a url with no metacharacters) renders
+        # byte-identically to how it rendered before the escaping rule.
+        import tempfile
+        with tempfile.NamedTemporaryFile(
+            "w+", delete=False, suffix=".md"
+        ) as tmp:
+            tmp_path = tmp.name
+        try:
+            os.environ["GITHUB_STEP_SUMMARY"] = tmp_path
+            benign = "foo.rb: malformed sha256 'xyz' (must be 64 lowercase hex chars)"
+            vf._write_step_summary("fail", 1, 1, [benign])
+            content = Path(tmp_path).read_text(encoding="utf-8")
+            self.assertIn(f"- {benign}", content)
+        finally:
+            os.unlink(tmp_path)
+
 
 if __name__ == "__main__":
     unittest.main()

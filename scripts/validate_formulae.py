@@ -17,6 +17,40 @@ from lib_emit_summary import (
     status_cell,
 )
 
+# Markdown metacharacters that must be escaped in any value interpolated
+# into the $GITHUB_STEP_SUMMARY tables this script renders, matching the
+# rule scripts/lib_emit_summary.sh's md_escape_field owns for the bash
+# step-summary tables (#847's folded finding; the Python lib twin of that
+# helper is pending in open PR #852): `& < > ` [ ]` become HTML entities
+# (they render as the literal characters on GitHub) and `|` becomes `\|`
+# so a value cannot break out of a code span, split a table row, or plant
+# live link syntax in the run Summary page. The escaping is applied at
+# the renderer boundary (_write_step_summary / _write_step_summary_
+# warnings) rather than at each error-string construction site because
+# every interpolated fragment in those strings is PR-controlled: a
+# Formula/<name>.rb filename, the version line, the url, the sha256, and
+# the line after a url are all chosen by whoever opens the PR (git allows
+# any path bytes except `/` and NUL, and none of those fields have a
+# charset restriction), so the renderer must treat the whole message as
+# untrusted input.
+_MD_ESCAPE_TABLE = str.maketrans(
+    {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "`": "&#96;",
+        "[": "&#91;",
+        "]": "&#93;",
+        "|": "\\|",
+    }
+)
+
+
+def _md_escape(text: str) -> str:
+    """Render ``text`` as inert markdown content: `& < > ` [ ]` as HTML
+    entities and `|` as `\\|` (see ``_MD_ESCAPE_TABLE`` above)."""
+    return text.translate(_MD_ESCAPE_TABLE)
+
 # Validates the *value* captured by SHA256_LINE_RE (64 lowercase hex chars),
 # not the sha256 stanza itself; kept local because it has no fixtures peer.
 SHA256_VALUE_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -201,7 +235,11 @@ def _write_step_summary(
         lines.append("<details><summary>Error details</summary>")
         lines.append("")
         for e in shown:
-            lines.append(f"- {e}")
+            # Escaped: every interpolated fragment of an error string is
+            # PR-controlled (filename, version, url, sha256, adjacent line
+            # content), so an unescaped value could plant live link syntax
+            # or break out of the details block on the run Summary page.
+            lines.append(f"- {_md_escape(e)}")
         if len(errors) > len(shown):
             lines.append(f"- ...and {len(errors) - len(shown)} more (see step log)")
         lines.append("")
@@ -220,7 +258,10 @@ def _write_step_summary_warnings(warnings: list[str]) -> None:
 
     lines = ["### ⚠️ Nightly channel warnings", ""]
     for w in warnings:
-        lines.append(f"- {w}")
+        # Escaped: the version in a channel warning comes from the
+        # upstream release the PR's Formula/ diff pins, so it is
+        # PR-controlled like the error fragments above.
+        lines.append(f"- {_md_escape(w)}")
     lines.append("")
     append_step_summary(lines)
 
