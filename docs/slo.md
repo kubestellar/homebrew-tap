@@ -349,6 +349,24 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and its wiring landed in
   [#807](https://github.com/kubestellar/homebrew-tap/pull/807) and
   [#812](https://github.com/kubestellar/homebrew-tap/pull/812).
+- **Workflow-lint health** also has a gate for mistyped action pins: the
+  `workflow-paths` job of `actionlint.yml` runs
+  `scripts/check_workflow_action_pins.py` (tested in
+  `scripts/test_check_workflow_action_pins.py`) as a sibling of its
+  path-filter and job-timeout gates, so an action pinned to two
+  different commit SHAs across this repository's workflows fails the
+  `path filters cover invoked files` check with a
+  `workflow action-pin gate: FAIL` banner instead of reaching a
+  scheduled run on `main` (the gap tracked in
+  [#842](https://github.com/kubestellar/homebrew-tap/issues/842), where
+  one hex digit of an `actions/checkout` pin in
+  `startup-failure-patrol.yml` was mistyped and the patrol's own run
+  failed `startup_failure` with an un-actionable `Unable to resolve
+  action` error before its first step: a typo class actionlint cannot
+  see, since a 40-hex-digit string is a syntactically valid ref). The
+  gate aggregates every `uses:` SHA pin per action across all workflow
+  files and fails on any disagreement; floating tags remain
+  Scorecard's concern, not this gate's.
 - **Alert-coverage gap for `pull_request_target` `startup_failure` bursts
   (was unalerted; now patrolled):** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows

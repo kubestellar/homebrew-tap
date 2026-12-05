@@ -51,6 +51,12 @@ branch = True
 #     #807 and wired in #812. A silent regression here could let a new
 #     workflow job rely on GitHub's 360-minute default again, the
 #     incident class that billed a runner for six hours (#788/#789).
+#   * check_workflow_action_pins.py - the repo-wide action-pin gate
+#     added for #842 (a mistyped actions/checkout pin made Startup
+#     Failure Patrol fail `startup_failure` with an un-actionable
+#     `Unable to resolve action` error before its first step). A silent
+#     regression here could let the next mistyped pin reach a scheduled
+#     run on main instead of failing this PR check.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -59,6 +65,7 @@ include =
     scripts/coverage_gate.py
     scripts/check_workflow_paths.py
     scripts/check_workflow_timeouts.py
+    scripts/check_workflow_action_pins.py
 
 [report]
 show_missing = True

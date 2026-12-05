@@ -70,6 +70,28 @@ _emit_summary_json_escape() {
   printf '%s' "$s"
 }
 
+# md_escape_field <string> — print <string> as inert markdown table-cell
+# or inline-code-span content. The shared owner of the rule the
+# startup-failure patrol's #836 fix introduced and workflow_failure_notify.sh
+# adopts (#847): a field interpolated into an auto-filed issue or a step
+# summary must not be able to break out of the code span, split a table
+# row, or plant live link syntax. Escapes `& < > \` [ ]` as HTML entities
+# (they render as the literal characters on GitHub, so the reader still
+# sees the original text) and `|` as \| so a cell cannot break the table
+# layout. sed is used rather than bash ${var//pat/repl}: a literal & in a
+# pattern replacement is special under bash 5.2's patsub_replacement (it
+# reuses the matched text), and the entity replacements all contain &.
+md_escape_field() {
+  printf '%s' "$1" | sed \
+    -e 's/&/\&amp;/g' \
+    -e 's/</\&lt;/g' \
+    -e 's/>/\&gt;/g' \
+    -e 's/`/\&#96;/g' \
+    -e 's/\[/\&#91;/g' \
+    -e 's/\]/\&#93;/g' \
+    -e 's/|/\\|/g'
+}
+
 # _emit_summary_json_value <value> [force_string] — print <value> as a JSON
 # literal: number when it looks like one, null for the word `null`, and a
 # quoted/escaped string otherwise (always a string when force_string=1).

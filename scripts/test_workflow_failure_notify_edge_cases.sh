@@ -85,6 +85,77 @@ assert_not_contains "issue-body FAILED_JOBS empty no row" "$output" \
 assert_contains "issue-body FAILED_JOBS empty still has file row" "$output" \
   '| **File** | `.github/workflows/brew-ci.yml` |'
 
+
+# --- Case 5: markdown metacharacters in interpolated fields are
+# escaped (#847). WORKFLOW_NAME comes from a workflow file's `name:`
+# key and FAILED_JOBS from the Actions API's job names; both are
+# repo-maintained today, but Git and GitHub permit backticks, pipes,
+# brackets, & and angle brackets in them, and these bodies feed the
+# same auto-filed workflow-failure issues the patrol's #836 fix
+# protects. Unescaped, a name carrying those characters breaks out of
+# the inline-code span, splits the table row and plants live link
+# syntax in an issue an on-call maintainer reads mid-incident.
+hostile_name='WF `x` | [i](https://evil.example/a)&<b>'
+hostile_jobs='job`one|two [j](https://evil.example/b)'
+output=$(NOW="2026-12-05 12:00 UTC" WORKFLOW_NAME="$hostile_name" RUN_ID="500" \
+  RUN_URL="https://example.test/runs/500" \
+  WORKFLOW_FILE=".github/workflows/wf.yml" FAILED_JOBS="$hostile_jobs" \
+  "$SCRIPT" issue-body 2>&1)
+code=$?
+assert_exit_code "issue-body hostile-fields exit" 0 "$code"
+# the workflow-name cell stays inside one inline-code span with the
+# metacharacters entity-escaped; no live link syntax survives
+assert_contains "issue-body hostile workflow cell escaped" "$output" \
+  '| **Workflow** | `WF &#96;x&#96; \| &#91;i&#93;(https://evil.example/a)&amp;&lt;b&gt;` |'
+assert_not_contains "issue-body hostile no live link from name" "$output" \
+  '[i](https://evil.example/a)'
+# the failed-jobs cell is escaped too
+assert_contains "issue-body hostile failed-jobs cell escaped" "$output" \
+  '| **Failed jobs** | `job&#96;one\|two &#91;j&#93;(https://evil.example/b)` |'
+assert_not_contains "issue-body hostile no live link from jobs" "$output" \
+  '[j](https://evil.example/b)'
+# the leading prose line escapes as well (it is outside a table but
+# still interpolates the name into a code span)
+assert_not_contains "issue-body hostile prose no raw backtick pair" "$output" \
+  'The **WF `x`'
+
+# --- Case 6: comment-body escapes the same fields ---
+output=$(NOW="2026-12-05 12:00 UTC" WORKFLOW_NAME="$hostile_name" RUN_ID="501" \
+  RUN_URL="https://example.test/runs/501" FAILED_JOBS="$hostile_jobs" \
+  "$SCRIPT" comment-body 2>&1)
+code=$?
+assert_exit_code "comment-body hostile-fields exit" 0 "$code"
+assert_contains "comment-body hostile name escaped" "$output" \
+  '**Still failing** — `WF &#96;x&#96; \| &#91;i&#93;(https://evil.example/a)&amp;&lt;b&gt;`'
+assert_not_contains "comment-body hostile no live link" "$output" \
+  '[i](https://evil.example/a)'
+assert_contains "comment-body hostile jobs escaped" "$output" \
+  '`job&#96;one\|two &#91;j&#93;(https://evil.example/b)`'
+
+# --- Case 7: benign values render byte-identically (no over-escaping) ---
+output=$(NOW="2026-12-05 12:00 UTC" WORKFLOW_NAME="Homebrew CI" RUN_ID="502" \
+  RUN_URL="https://example.test/runs/502" \
+  WORKFLOW_FILE=".github/workflows/brew-ci.yml" FAILED_JOBS="brew audit" \
+  "$SCRIPT" issue-body 2>&1)
+code=$?
+assert_exit_code "issue-body benign exit" 0 "$code"
+assert_contains "issue-body benign workflow cell unchanged" "$output" \
+  '| **Workflow** | `Homebrew CI` |'
+assert_contains "issue-body benign jobs cell unchanged" "$output" \
+  '| **Failed jobs** | `brew audit` |'
+assert_contains "issue-body benign file cell unchanged" "$output" \
+  '| **File** | `.github/workflows/brew-ci.yml` |'
+
+# --- Case 8: WORKFLOW_FILE metacharacters are escaped too ---
+output=$(NOW="2026-12-05 12:00 UTC" WORKFLOW_NAME="Fuzzing" RUN_ID="503" \
+  RUN_URL="https://example.test/runs/503" \
+  WORKFLOW_FILE=".github/workflows/fz"'`'"z|[y].yml" \
+  "$SCRIPT" issue-body 2>&1)
+code=$?
+assert_exit_code "issue-body hostile file exit" 0 "$code"
+assert_contains "issue-body hostile file cell escaped" "$output" \
+  '| **File** | `.github/workflows/fz&#96;z\|&#91;y&#93;.yml` |'
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1

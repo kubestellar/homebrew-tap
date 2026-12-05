@@ -78,6 +78,17 @@ workflow was disabled (60 days of inactivity) or its trigger list was broken.
    `uses:` call to a reusable workflow cannot take the key: cap it in
    the reusable workflow itself (`kubestellar/infra` for this tap), as
    the banner's guidance line says.
+9. For a `workflow action-pin gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_action_pins.py`): an
+   action is pinned to two different commit SHAs across this
+   repository's workflows. One of the two is a typo (the class that made
+   the patrol itself fail `startup_failure` with an un-actionable
+   `Unable to resolve action` error before its first step,
+   [#842](https://github.com/kubestellar/homebrew-tap/issues/842)) or an
+   unreconciled version mix. Re-pin every occurrence to the same SHA and
+   keep the `# vX.Y.Z` version comment in sync, as the banner's guidance
+   line says.
 
 ## Known Recurring Failure Signatures
 
