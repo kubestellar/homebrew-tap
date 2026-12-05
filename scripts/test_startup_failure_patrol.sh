@@ -168,31 +168,39 @@ assert_not_contains "list-runs lookback-0 drops old" "$output" "branch-old"
 # runs: the burst report's count and its oldest runs (which establish
 # burst duration) both come from the tail of the window.
 make_page_stub_gh() {
-  # make_page_stub_gh <dir> <page1_tsv_file> <page2_tsv_file>
-  # Serves <page1_tsv_file> for the first gh api call and
-  # <page2_tsv_file> for the second (page=2), recording each argv to
-  # $dir/gh.argv.<n>. Calls beyond the second page fail the stub so a
-  # runaway loop is caught rather than silently served empty pages.
-  local dir="$1" page1="$2" page2="$3"
+  # make_page_stub_gh <dir> <page1_tsv_file> [<page2_tsv_file> ...]
+  # Serves <page1_tsv_file> for the first gh api call, <page2_tsv_file>
+  # for the second (page=2), and so on for each further page file
+  # given, recording each argv to $dir/gh.argv.<n>. Calls beyond the
+  # last page file fail the stub so a runaway loop is caught rather
+  # than silently served empty pages.
+  local dir="$1"
+  shift
   mkdir -p "$dir"
-  cat > "$dir/gh" <<STUB
-#!/usr/bin/env bash
-printf '%s\n' "\$*" > "$dir/gh.argv.\$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
-if [ "\$1" != "api" ]; then
-  echo "unexpected gh invocation: \$*" >&2
+  {
+    printf '#!/usr/bin/env bash\n'
+    # dir and the page list are the only generated parts; the quoted
+    # heredoc below needs no escaping because it reads them at run
+    # time rather than expanding them at generation time.
+    printf "dir='%s'\n" "$dir"
+    printf 'pages=('
+    printf " '%s'" "$@"
+    printf ')\n'
+    cat <<'STUB'
+printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
   exit 99
 fi
-calls=\$(ls "$dir" | grep -c '^gh\.argv\.' || true)
-if [ "\$calls" -eq 1 ]; then
-  cat "$page1"
-  exit 0
-elif [ "\$calls" -eq 2 ]; then
-  cat "$page2"
+calls=$(ls "$dir" | grep -c '^gh\.argv\.' || true)
+if [ "$calls" -ge 1 ] && [ "$calls" -le "${#pages[@]}" ]; then
+  cat "${pages[$((calls - 1))]}"
   exit 0
 fi
-echo "unexpected extra gh api call #\${calls}: \$*" >&2
+echo "unexpected extra gh api call #${calls}: $*" >&2
 exit 99
 STUB
+  } > "$dir/gh"
   chmod +x "$dir/gh"
 }
 
@@ -296,36 +304,7 @@ mkdir -p "$stub_mixed"
 # Three pages, so the two mixed-event full pages do not exhaust the
 # stub before the partial one: a stub that only served two pages
 # cannot distinguish "kept paginating" from "ran out of stub".
-make_three_page_stub_gh() {
-  # make_three_page_stub_gh <dir> <page1> <page2> <page3>
-  # Serves each page file in call order and records each argv to
-  # $dir/gh.argv.<n>. Calls beyond the third page fail the stub.
-  local dir="$1" page1="$2" page2="$3" page3="$4"
-  mkdir -p "$dir"
-  cat > "$dir/gh" <<STUB
-#!/usr/bin/env bash
-printf '%s\n' "\$*" > "$dir/gh.argv.\$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
-if [ "\$1" != "api" ]; then
-  echo "unexpected gh invocation: \$*" >&2
-  exit 99
-fi
-calls=\$(ls "$dir" | grep -c '^gh\.argv\.' || true)
-if [ "\$calls" -eq 1 ]; then
-  cat "$page1"
-  exit 0
-elif [ "\$calls" -eq 2 ]; then
-  cat "$page2"
-  exit 0
-elif [ "\$calls" -eq 3 ]; then
-  cat "$page3"
-  exit 0
-fi
-echo "unexpected extra gh api call #\${calls}: \$*" >&2
-exit 99
-STUB
-  chmod +x "$dir/gh"
-}
-make_three_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
+make_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
   "$stub_mixed/page2.tsv" "$stub_mixed/page3.tsv"
 output=$(GH="$stub_mixed/gh" REPOSITORY="kubestellar/homebrew-tap" \
   LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
