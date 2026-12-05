@@ -132,4 +132,39 @@ assert_contains "missing-tool-msg" "$out" "pip install pip-tools"
 real_header="$(awk '/^#/ { print; next } { exit }' "$REPO_ROOT/requirements-dev.txt")"
 assert_contains "real-header" "$real_header" "GENERATED from requirements-dev.in"
 
+# --- Case 7: missing REQ_IN is refused before pip-compile runs ---
+# The guards are ordered input-first, so a missing .in must fail without
+# the lockfile ever being read or rewritten, and without pip-compile
+# being invoked at all (its argv log must stay absent for a fresh stub).
+stub7="$work_dir/stub7"
+make_stub_pip_compile "$stub7" 0
+lock7="$work_dir/case7.txt"
+write_lockfile "$lock7"
+before="$(cat "$lock7")"
+out="$(PIP_COMPILE="$stub7/pip-compile" REQ_IN="$work_dir/no-such.in" REQ_OUT="$lock7" bash "$SCRIPT" 2>&1)"
+rc=$?
+assert_exit_code "missing-req-in-exit" 1 "$rc"
+assert_contains "missing-req-in-msg" "$out" "input file not found"
+if [ -f "$stub7/argv.log" ]; then
+  fail "missing-req-in-no-compile" "pip-compile ran despite the missing input file: $(cat "$stub7/argv.log")"
+fi
+if [ "$(cat "$lock7")" != "$before" ]; then
+  fail "missing-req-in-untouched" "lockfile modified despite missing input file"
+fi
+
+# --- Case 8: missing REQ_OUT is refused with the restore-from-git hint ---
+# The header is read FROM the existing lockfile, so a missing REQ_OUT is
+# not a first-run case: the diagnostic must say so (restore from git)
+# rather than offering to write a fresh header-less file.
+stub8="$work_dir/stub8"
+make_stub_pip_compile "$stub8" 0
+out="$(PIP_COMPILE="$stub8/pip-compile" REQ_IN="$req_in" REQ_OUT="$work_dir/no-such.txt" bash "$SCRIPT" 2>&1)"
+rc=$?
+assert_exit_code "missing-req-out-exit" 1 "$rc"
+assert_contains "missing-req-out-msg" "$out" "existing lockfile not found"
+assert_contains "missing-req-out-hint" "$out" "restore it from git"
+if [ -f "$stub8/argv.log" ]; then
+  fail "missing-req-out-no-compile" "pip-compile ran despite the missing lockfile: $(cat "$stub8/argv.log")"
+fi
+
 finish "compile_requirements_dev.sh"

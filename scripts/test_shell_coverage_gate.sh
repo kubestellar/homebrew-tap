@@ -24,6 +24,9 @@
 #  12. coverage >= threshold (exit 0 + summary line)
 #  13. SHELL_COVERAGE_MIN env override
 #  14. floor rounding: 79.9% must fail an 80 threshold
+#  18. equals-form flag parsing (--out=, --tests-dir=, --min=)
+#  19. missing-argument arms for --out / --kcov / --tests-dir (exit 64)
+#  20. SHELL_COVERAGE_OUT env override as the report-dir default
 #  16. realistic kcov JSON (per-file "files" array, 0.00 first entry,
 #      true aggregate last) must parse the aggregate, not the first
 #      file's percent_covered (regression guard for #697 fallout,
@@ -330,5 +333,53 @@ else
   assert_grep "wrapper-child-json-names-target" "$(cat "$child_json")" "$probe_prod" \
     "expected the child coverage.json to name the probe script as instrumented. Got: $(cat "$child_json")"
 fi
+
+# 18. Equals-form flag parsing (--out=/ --tests-dir=/ --min=): each flag
+#     has two spellings in the case parser, and only the space form is
+#     exercised above. A regression that drops an equals arm would make
+#     the documented `--out=...` invocation fail as an unknown argument
+#     (exit 64) instead of writing the report where the caller asked.
+output=$(KCOV="$work_dir/kcov_ok" "$GATE" "--tests-dir=$tests12" "--out=$work_dir/out18" "--min=80" 2>&1)
+exit_code=$?
+assert_exit_code "equals-form-exit-0" 0 "$exit_code"
+assert_grep "equals-form-count" "$output" '"tests":3' "expected --tests-dir= to be parsed the same as the space form. Got: $output"
+assert_contains "equals-form-out-honored" "$output" "\"report\":\"$work_dir/out18/" \
+  "expected the summary's report field under --out=$work_dir/out18. Got: $output"
+
+# 19. Missing-argument arms for the space-form flags that carry a value:
+#     --min is covered by case 3, but --out, --kcov and --tests-dir have
+#     their own "requires an argument" guards that must exit 64 with the
+#     flag's own diagnostic (not the generic unknown-argument one). The
+#     needles are dash-free because assert_contains passes its needle to
+#     `grep -qF`, where a leading -- is parsed as an option; the
+#     flag-specific tails ("out requires a directory argument" vs
+#     "requires a path argument") plus the not-unknown-argument checks
+#     still pin each guard.
+output=$("$GATE" --out 2>&1)
+exit_code=$?
+assert_exit_code "missing-arg-out-exit-64" 64 "$exit_code"
+assert_contains "missing-arg-out-diag" "$output" "out requires a directory argument"
+assert_not_contains "missing-arg-out-not-unknown" "$output" "unknown argument"
+output=$("$GATE" --kcov 2>&1)
+exit_code=$?
+assert_exit_code "missing-arg-kcov-exit-64" 64 "$exit_code"
+assert_contains "missing-arg-kcov-diag" "$output" "requires a path argument"
+assert_not_contains "missing-arg-kcov-not-unknown" "$output" "unknown argument"
+output=$("$GATE" --tests-dir 2>&1)
+exit_code=$?
+assert_exit_code "missing-arg-tests-dir-exit-64" 64 "$exit_code"
+assert_contains "missing-arg-tests-dir-diag" "$output" "tests-dir requires a directory argument"
+assert_not_contains "missing-arg-tests-dir-not-unknown" "$output" "unknown argument"
+
+# 20. SHELL_COVERAGE_OUT env override is the default for the report dir
+#     (the analogue of case 13's SHELL_COVERAGE_MIN): without this arm a
+#     caller setting only the env var would get the default
+#     coverage/shell under $REPO_ROOT instead of the requested dir.
+env_out="$work_dir/out20"
+output=$(KCOV="$work_dir/kcov_ok" SHELL_COVERAGE_OUT="$env_out" "$GATE" --tests-dir "$tests12" --min 80 2>&1)
+exit_code=$?
+assert_exit_code "env-out-exit-0" 0 "$exit_code"
+assert_contains "env-out-honored" "$output" "\"report\":\"$env_out/" \
+  "expected the summary's report field under SHELL_COVERAGE_OUT=$env_out. Got: $output"
 
 finish "shell_coverage_gate"
