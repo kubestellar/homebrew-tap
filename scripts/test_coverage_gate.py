@@ -73,7 +73,8 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/validate_formulae.py,scripts/formula_parser.py,"
             "scripts/formula_test_fixtures.py,scripts/lib_emit_summary.py,"
             "scripts/coverage_gate.py,scripts/check_workflow_paths.py,"
-            "scripts/check_workflow_timeouts.py",
+            "scripts/check_workflow_timeouts.py,"
+            "scripts/check_workflow_action_pins.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -155,7 +156,8 @@ class MainGuardTests(unittest.TestCase):
             "scripts/validate_formulae.py,scripts/formula_parser.py,"
             "scripts/formula_test_fixtures.py,scripts/lib_emit_summary.py,"
             "scripts/coverage_gate.py,scripts/check_workflow_paths.py,"
-            "scripts/check_workflow_timeouts.py",
+            "scripts/check_workflow_timeouts.py,"
+            "scripts/check_workflow_action_pins.py",
             True,
         )
 
