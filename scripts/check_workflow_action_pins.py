@@ -90,23 +90,30 @@ def check_all(root: Path) -> list[str]:
     return violations
 
 
+_GATE_NAME = "workflow action-pin gate"
+_REMEDY = (
+    "Each listed action is pinned to more than one commit SHA across "
+    "this repository's workflows. One of the two is a typo (the "
+    "2026-12-05 patrol startup_failure class, #842) or an "
+    "unreconciled version mix; re-pin every occurrence to the same "
+    "SHA and keep the `# vX.Y.Z` version comment in sync."
+)
+
+
+def _parse_root(argv: list[str] | None) -> Path:
+    """The repository root to scan, from this gate's ``--root`` flag."""
+    gate = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    gate.add_argument("--root", default=".", help="repository root (default: cwd)")
+    return Path(gate.parse_args(argv).root).resolve()
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", default=".", help="repository root (default: cwd)")
-    root = Path(parser.parse_args(argv).root).resolve()
-    violations = check_all(root)
+    violations = check_all(_parse_root(argv))
     if not violations:
-        print("workflow action-pin gate: OK")
+        print(f"{_GATE_NAME}: OK")
         return 0
-    print("workflow action-pin gate: FAIL", file=sys.stderr)
-    print(
-        "Each listed action is pinned to more than one commit SHA across "
-        "this repository's workflows. One of the two is a typo (the "
-        "2026-12-05 patrol startup_failure class, #842) or an "
-        "unreconciled version mix; re-pin every occurrence to the same "
-        "SHA and keep the `# vX.Y.Z` version comment in sync.",
-        file=sys.stderr,
-    )
+    print(f"{_GATE_NAME}: FAIL", file=sys.stderr)
+    print(_REMEDY, file=sys.stderr)
     for line in violations:
         print(f"  {line}", file=sys.stderr)
     return 1
