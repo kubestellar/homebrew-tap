@@ -150,13 +150,15 @@ case "$mode" in
     #     runs API's `created=<since>..*` parameter, so a page is bounded
     #     to the window by the API rather than by the newest-first
     #     ordering that a single page happens to have;
-    #   - pages are fetched until one returns fewer than PER_PAGE runs
-    #     (that partial page is the last), with a sanity cap of
-    #     MAX_PAGES so a pathological result set cannot loop a scheduled
-    #     job forever. The 2026-12-04/05 burst put 107 in-window runs in
-    #     this repository alone: a single per_page=100 page silently
-    #     truncated the window by exactly the runs that mattered (the
-    #     oldest ones, which establish burst duration).
+    #   - pages are fetched until one returns fewer than PER_PAGE raw
+    #     runs (that partial page is the last; the raw count is the
+    #     page's total startup_failure runs BEFORE the pull_request_
+    #     target filter, see the marker comment below), with a sanity
+    #     cap of MAX_PAGES so a pathological result set cannot loop a
+    #     scheduled job forever. The 2026-12-04/05 burst put 107
+    #     in-window runs in this repository alone: a single per_page=100
+    #     page silently truncated the window by exactly the runs that
+    #     mattered (the oldest ones, which establish burst duration).
     # No quotes around the command substitution, and 2>&1 inside it so a
     # failed query's error text is captured in runs_json (the same
     # swallow-into-variable contract as workflow_failure_notify.sh's
@@ -169,22 +171,36 @@ case "$mode" in
     page=1
     while [ "$page" -le "$MAX_PAGES" ]; do
       page_json=""
+      # The page-raw run count is emitted on the first TSV line as
+      # `# page_runs <n>` so the stop condition compares like with like:
+      # the page's total startup_failure runs, not the subset that
+      # survives the pull_request_target filter. During the
+      # 2026-12-04/05 burst, mixed-event pages (startup_failure runs
+      # triggered by schedule/push alongside the pull_request_target
+      # ones) are the expected case: filtering first and comparing
+      # against per_page reads any such full page as partial and stops
+      # pagination early, silently re-truncating the window #846 opened
+      # up, oldest runs first.
       if ! page_json="$("$gh_bin" api \
         "repos/${REPOSITORY}/actions/runs?status=startup_failure&created=${since_iso}..*&per_page=${PER_PAGE}&page=${page}" \
         --jq '.workflow_runs
-              | map(select(.event == "pull_request_target"))
-              | map([(.id | tostring), .name, .created_at, .head_branch // ""] | @tsv)
-              | .[]' 2>&1)"; then
+              | (. | length | "# page_runs " + tostring),
+                (map(select(.event == "pull_request_target"))
+                | map([(.id | tostring), .name, .created_at, .head_branch // ""] | @tsv)
+                | .[])' 2>&1)"; then
         echo "startup_failure_patrol.sh: list-runs: gh api failed for repo=${REPOSITORY} page=${page}: ${page_json}" >&2
         exit 1
       fi
-      runs_json="${runs_json}${page_json}
+      # Strip the marker line from the page before appending: it is
+      # pagination bookkeeping, not a run.
+      page_runs="$(printf '%s\n' "$page_json" | sed -n 's/^# page_runs //p')"
+      runs_json="${runs_json}$(printf '%s\n' "$page_json" | grep -v '^# page_runs ')
 "
       # A page that came back short is the last page: the API has no
-      # more matching runs. Count TSV data lines rather than bytes so an
-      # all-empty final page (clean window) also terminates here.
-      page_lines="$(printf '%s' "$page_json" | grep -c . || true)"
-      if [ "$page_lines" -lt "$PER_PAGE" ]; then
+      # more matching runs. The raw page count (all startup_failure
+      # runs the API returned, before the event filter) is compared
+      # against PER_PAGE so a mixed-event full page still pages on.
+      if [ "${page_runs:-0}" -lt "$PER_PAGE" ]; then
         break
       fi
       page=$((page + 1))

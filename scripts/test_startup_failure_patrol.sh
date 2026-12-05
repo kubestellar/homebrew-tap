@@ -25,7 +25,13 @@
 #     2b. paginates past the 100-run page cap (#846): a burst larger
 #        than one page must be reported in full (the 2026-12-04/05 burst
 #        put 107 in-window runs in this repository), and a short page
-#        stops pagination;
+#        stops pagination. The stop condition must compare the page's
+#        RAW run count (emitted as a leading `# page_runs <n>` line by
+#        the jq projection, then stripped from stdout) against per_page,
+#        not the event-filtered line count: a full page mixing
+#        non-pull_request_target startup_failure runs in must still
+#        page on, and the marker line must never reach the workflow's
+#        run_count grep;
 #     3. prints one TSV line per run: id, workflow name, created_at,
 #        head_branch;
 #     4. an empty window prints nothing and exits 0 (a clean window is
@@ -113,7 +119,13 @@ STUB
 stub_query="$work_dir/stub_query"
 # Two fresh runs (relative to any date the test runs at, via a very
 # large lookback) and one old run (lookback 0 excludes everything).
-make_stub_gh "$stub_query" "111	PR Verifier	2026-12-05T02:01:12Z	branch-a
+# The leading `# page_runs 3` line mirrors the first line the real
+# `gh api --jq` emits (the page's raw run count, before the
+# pull_request_target filter): list-runs must consume it for its stop
+# condition and strip it from stdout, where the workflow greps for the
+# run count.
+make_stub_gh "$stub_query" "# page_runs 3
+111	PR Verifier	2026-12-05T02:01:12Z	branch-a
 112	Greetings	2026-12-05T02:01:11Z	branch-a
 113	AI Fix with Copilot	2026-10-01T00:00:00Z	branch-old
 " 0
@@ -125,6 +137,8 @@ assert_contains "list-runs fresh run kept" "$output" \
   $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
 assert_contains "list-runs second run kept" "$output" \
   $'112\tGreetings\t2026-12-05T02:01:11Z\tbranch-a'
+assert_not_contains "list-runs strips page-count marker" "$output" \
+  "# page_runs"
 
 argv="$(cat "$stub_query/gh.argv")"
 # The endpoint must keep the status filter and the page size; the
@@ -136,6 +150,7 @@ assert_contains "list-runs argv keeps page size" "$argv" "per_page=100"
 assert_contains "list-runs argv event filter" "$argv" \
   'select(.event == "pull_request_target")'
 assert_contains "list-runs argv tsv projection" "$argv" '@tsv'
+assert_contains "list-runs argv emits page run count" "$argv" '# page_runs'
 
 # --- list-runs: lookback filter drops old runs ---
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -184,13 +199,18 @@ STUB
 stub_pages="$work_dir/stub_pages"
 mkdir -p "$stub_pages"
 # 100 runs on page 1 (ids 1..100), 7 on page 2 (ids 101..107), all
-# fresh relative to the huge lookback the test passes.
+# fresh relative to the huge lookback the test passes. Each page's
+# leading `# page_runs <n>` marker carries the page's raw run count
+# (what the real --jq emits first), so page 1 reads as full and page 2
+# as partial.
 {
+  printf '# page_runs 100\n'
   for i in $(seq 1 100); do
     printf '%s\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a\n' "$i"
   done
 } > "$stub_pages/page1.tsv"
 {
+  printf '# page_runs 7\n'
   for i in $(seq 101 107); do
     printf '%s\tGreetings\t2026-12-04T13:00:00Z\tbranch-b\n' "$i"
   done
@@ -206,6 +226,8 @@ assert_contains "list-runs pagination keeps page-2 head" "$output" \
   $'101\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
 assert_contains "list-runs pagination keeps page-2 tail" "$output" \
   $'107\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
+assert_not_contains "list-runs pagination strips marker" "$output" \
+  "# page_runs"
 run_total="$(printf '%s\n' "$output" | grep -c . || true)"
 if [ "$run_total" -ne 107 ]; then
   fail "list-runs pagination total count" \
@@ -225,7 +247,7 @@ assert_contains "list-runs created filter is open-ended" "$first_argv" "..*"
 # --- list-runs: a partial first page stops pagination (no page=2) ---
 stub_partial="$work_dir/stub_partial"
 mkdir -p "$stub_partial"
-printf '111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$stub_partial/page1.tsv"
+printf '# page_runs 1\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$stub_partial/page1.tsv"
 : > "$stub_partial/page2.tsv"
 make_page_stub_gh "$stub_partial" "$stub_partial/page1.tsv" "$stub_partial/page2.tsv"
 output=$(GH="$stub_partial/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -238,6 +260,98 @@ if [ -e "$stub_partial/gh.argv.2" ]; then
   fail "list-runs partial-page stops paginating" \
     "a page with fewer than per_page results is the last page; a second gh api call was made anyway"
 fi
+
+# --- list-runs: a mixed-event full page keeps paginating ---
+# The stop condition must compare the page's RAW run count (all
+# startup_failure runs the API returned, before the pull_request_target
+# filter) against per_page, not the filtered TSV line count: a full
+# page whose 100 raw runs include non-PR-triggered ones (schedule,
+# push) drops below 100 after the jq event filter, and comparing the
+# filtered count reads it as partial and silently re-truncates the
+# window #846 opened up, oldest runs first. During the org-wide burst,
+# mixed-event pages are the expected case. The stub serves two full
+# raw pages (100 raw runs each, 80 pull_request_target each) and a
+# genuinely partial third page: the patrol must reach page 3 and
+# report all 167 in-window runs.
+stub_mixed="$work_dir/stub_mixed"
+mkdir -p "$stub_mixed"
+{
+  printf '# page_runs 100\n'
+  for i in $(seq 1 80); do
+    printf '%s\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a\n' "$i"
+  done
+} > "$stub_mixed/page1.tsv"
+{
+  printf '# page_runs 100\n'
+  for i in $(seq 81 160); do
+    printf '%s\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c\n' "$i"
+  done
+} > "$stub_mixed/page2.tsv"
+{
+  printf '# page_runs 20\n'
+  for i in $(seq 161 167); do
+    printf '%s\tGreetings\t2026-12-04T13:00:00Z\tbranch-b\n' "$i"
+  done
+} > "$stub_mixed/page3.tsv"
+# Three pages, so the two mixed-event full pages do not exhaust the
+# stub before the partial one: a stub that only served two pages
+# cannot distinguish "kept paginating" from "ran out of stub".
+make_three_page_stub_gh() {
+  # make_three_page_stub_gh <dir> <page1> <page2> <page3>
+  # Serves each page file in call order and records each argv to
+  # $dir/gh.argv.<n>. Calls beyond the third page fail the stub.
+  local dir="$1" page1="$2" page2="$3" page3="$4"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$dir/gh.argv.\$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+calls=\$(ls "$dir" | grep -c '^gh\.argv\.' || true)
+if [ "\$calls" -eq 1 ]; then
+  cat "$page1"
+  exit 0
+elif [ "\$calls" -eq 2 ]; then
+  cat "$page2"
+  exit 0
+elif [ "\$calls" -eq 3 ]; then
+  cat "$page3"
+  exit 0
+fi
+echo "unexpected extra gh api call #\${calls}: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+make_three_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
+  "$stub_mixed/page2.tsv" "$stub_mixed/page3.tsv"
+output=$(GH="$stub_mixed/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs mixed-event exit" 0 "$code"
+assert_contains "list-runs mixed-event keeps page-1 tail" "$output" \
+  $'80\tPR Verifier\t2026-12-05T02:00:00Z\tbranch-a'
+assert_contains "list-runs mixed-event keeps page-2 head" "$output" \
+  $'81\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c'
+assert_contains "list-runs mixed-event keeps page-2 tail" "$output" \
+  $'160\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c'
+assert_contains "list-runs mixed-event keeps page-3 run" "$output" \
+  $'167\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
+mixed_total="$(printf '%s\n' "$output" | grep -c . || true)"
+if [ "$mixed_total" -ne 167 ]; then
+  fail "list-runs mixed-event total count" \
+    "expected 167 runs across three pages, got $mixed_total (a mixed-event full page reads as partial and stops pagination early - the #846 regression the reviewer flagged)"
+fi
+# page=3 must have been requested: the mixed-event full pages must not
+# stop pagination at page 1 or 2.
+if [ ! -e "$stub_mixed/gh.argv.3" ]; then
+  fail "list-runs mixed-event requests page 3" \
+    "a full page whose raw count is per_page must page on even when its event-filtered count is below per_page; page 3 was never requested"
+fi
+third_argv="$(cat "$stub_mixed/gh.argv.3")"
+assert_contains "list-runs mixed-event page-3 argv" "$third_argv" "page=3"
 
 # --- list-runs: clean window is exit 0 with empty stdout ---
 stub_empty="$work_dir/stub_empty"
