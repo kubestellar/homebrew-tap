@@ -181,10 +181,28 @@ def append_step_summary(lines: list[str]) -> bool:
     return True
 
 
+def md_escape_field(text: str) -> str:
+    """Render ``text`` as inert markdown table-cell or inline-code-span
+    content: the Python twin of the bash owner's ``md_escape_field``
+    (kubestellar/homebrew-tap#847, folded variant). Escapes ``& < > ` [ ]``
+    as HTML entities (they render as the literal characters on GitHub) and
+    ``|`` as ``\\|`` so a value cannot break out of a code span, split a
+    table row, or plant live link syntax. Held to the bash/Node owners by
+    the parity suites' hostile-value cases."""
+    text = text.replace("&", "&amp;")
+    text = text.replace("<", "&lt;")
+    text = text.replace(">", "&gt;")
+    text = text.replace("`", "&#96;")
+    text = text.replace("[", "&#91;")
+    text = text.replace("]", "&#93;")
+    return text.replace("|", "\\|")
+
+
 def format_step_summary_table(prefix: str, fields: Mapping[str, SummaryValue]) -> list[str]:
     """Render the generic bash-shaped table: ``### <Prefix>`` heading, one
     header row of humanized keys, one row of values (✅/❌ on ``status``),
-    ``|`` escaped so a value cannot break the layout."""
+    every non-status value escaped with :func:`md_escape_field` so a value
+    cannot break the layout or plant live markdown (#847, folded variant)."""
     lines = [f"### {humanize(prefix)}", ""]
     if fields:
         header = "|"
@@ -192,9 +210,10 @@ def format_step_summary_table(prefix: str, fields: Mapping[str, SummaryValue]) -
         row = "|"
         for key, value in fields.items():
             cell = "null" if value is None else str(value)
-            cell = cell.replace("|", "\\|")
             if key == "status":
                 cell = status_cell(cell)
+            else:
+                cell = md_escape_field(cell)
             header += f" {humanize(key)} |"
             divider += "--------|"
             row += f" {cell} |"

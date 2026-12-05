@@ -117,6 +117,31 @@ class TestStepSummaryTableParity(unittest.TestCase):
         py_table = "\n".join(les.format_step_summary_table(prefix, fields)) + "\n"
         self.assertEqual(bash_table, py_table)
 
+    def test_hostile_values_stay_parity_identical(self):
+        # The strong markdown-escaping rule (#847, folded variant) must be
+        # the SAME strength in every owner: a hostile value is escaped by
+        # both the bash and the Python table renderer, byte-identically,
+        # so the three owners cannot fork back to pipe-only escaping in
+        # one language while the others carry the fix.
+        prefix = "BREW_CI_SUMMARY"
+        fields = {
+            "status": "success",
+            "note": "a`b [x](https://evil.example) <&> c|d",
+            "formula_count": 4,
+        }
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".md") as f:
+            path = f.name
+        self.addCleanup(os.unlink, path)
+        _run_bash(prefix, fields, step_summary=path)
+        bash_table = Path(path).read_text(encoding="utf-8")
+        py_table = "\n".join(les.format_step_summary_table(prefix, fields)) + "\n"
+        self.assertEqual(bash_table, py_table)
+        # And the escaping actually fired in both: no live link syntax or
+        # raw backtick survives to the rendered table.
+        self.assertNotIn("[x](https://evil.example)", bash_table)
+        self.assertNotIn("a`b", bash_table)
+        self.assertIn("a&#96;b &#91;x&#93;(https://evil.example) &lt;&amp;&gt; c\\|d", bash_table)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, chmodSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { jsonValue } from './lib_emit_summary.mjs';
+import { jsonValue, formatStepSummaryTable } from './lib_emit_summary.mjs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
@@ -248,6 +248,23 @@ test('appends the generic step-summary table when GITHUB_STEP_SUMMARY is set', (
     assert.match(contents, /\| Status \| Clones \| Baseline \| Jscpd version \|/);
     assert.match(contents, /\| ✅ pass \| 5 \| 5 \| 5\.4\.2 \|/);
   });
+});
+
+// The generic step-summary table's value cells carry the strong
+// md_escape_field rule (lib_emit_summary.mjs's mdEscapeField,
+// kubestellar/homebrew-tap#847 folded variant): this pins that a hostile
+// value cannot plant live link syntax in the rendered Summary page (the
+// parity suites pin the three owners to each other; this pins the Node
+// owner's formatter directly, since the ratchet itself passes a
+// repo-constant version and integer counts).
+test('step-summary value cells escape markdown metacharacters', () => {
+  const out = formatStepSummaryTable('T', {
+    status: 'pass',
+    note: 'a`b [x](https://evil.example) <&> c|d',
+  }).join('\n');
+  assert.match(out, /a&#96;b &#91;x&#93;\(https:\/\/evil\.example\) &lt;&amp;&gt; c\\\|d/);
+  assert.doesNotMatch(out, /\[x\]\(https:\/\/evil\.example\)/);
+  assert.doesNotMatch(out, /a`b/);
 });
 
 // Number-rendering unit tests for lib_emit_summary.mjs's jsonValue()

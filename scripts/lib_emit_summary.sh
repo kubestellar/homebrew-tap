@@ -121,8 +121,12 @@ _emit_summary_humanize() {
 
 # _emit_summary_step_table <PREFIX> <keys...> -- <values...> — append the
 # markdown table for one summary to $GITHUB_STEP_SUMMARY. Called only when
-# that variable is set. Pipe characters in values are escaped so a value
-# cannot break the table layout.
+# that variable is set. Values are escaped with md_escape_field (the
+# shared strong rule: & < > ` [ ] as HTML entities, | as \|) so a value
+# cannot break the table layout, break out of a code span, or plant live
+# link syntax in the rendered step summary (#847, folded variant; the
+# Python/Node owners apply the same rule and are held to it by the
+# parity suites).
 _emit_summary_step_table() {
   local prefix="$1"; shift
   local keys=() values=() in_values=0 arg
@@ -142,12 +146,16 @@ _emit_summary_step_table() {
   for ((i = 0; i < ${#keys[@]}; i++)); do
     key="${keys[$i]}"
     value="${values[$i]}"
-    value="${value//|/\\|}"
     if [ "$key" = "status" ]; then
       case "$value" in
         pass|success) value="✅ $value" ;;
         *) value="❌ $value" ;;
       esac
+    else
+      # The status cell is repo-vocabulary (pass/fail/success/...), so it
+      # keeps its raw form plus the icon; every other value cell is
+      # caller-controlled and gets the strong escaping rule.
+      value="$(md_escape_field "$value")"
     fi
     header+=" $(_emit_summary_humanize "$key") |"
     divider+="--------|"

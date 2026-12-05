@@ -147,6 +147,24 @@ export function statusCell(status) {
   return `${icon} ${status}`;
 }
 
+// Render text as inert markdown table-cell or inline-code-span content:
+// the Node twin of the bash owner's md_escape_field (kubestellar/
+// homebrew-tap#847, folded variant). Escapes & < > ` [ ] as HTML
+// entities (they render as the literal characters on GitHub) and | as \|
+// so a value cannot break out of a code span, split a table row, or
+// plant live link syntax. Held to the bash/Python owners by the parity
+// suites' hostile-value cases.
+export function mdEscapeField(text) {
+  return String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('`', '&#96;')
+    .replaceAll('[', '&#91;')
+    .replaceAll(']', '&#93;')
+    .replaceAll('|', '\\|');
+}
+
 export function formatStepSummaryTable(prefix, fields) {
   const lines = [`### ${humanize(prefix)}`, ''];
   const entries = Object.entries(fields);
@@ -156,8 +174,14 @@ export function formatStepSummaryTable(prefix, fields) {
     let row = '|';
     for (const [key, value] of entries) {
       let cell = value === null ? 'null' : String(value);
-      cell = cell.replaceAll('|', '\\|');
-      if (key === 'status') cell = statusCell(cell);
+      // The status cell is repo vocabulary (pass/fail/success/...), so it
+      // keeps its raw form plus the icon; every other value cell is
+      // caller-controlled and gets the strong escaping rule.
+      if (key === 'status') {
+        cell = statusCell(cell);
+      } else {
+        cell = mdEscapeField(cell);
+      }
       header += ` ${humanize(key)} |`;
       divider += '--------|';
       row += ` ${cell} |`;

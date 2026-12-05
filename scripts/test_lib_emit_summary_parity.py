@@ -167,6 +167,28 @@ class TestStepSummaryTableParity(unittest.TestCase):
         py_table = "\n".join(les.format_step_summary_table("T", {})) + "\n"
         self.assertEqual(node_table, py_table)
 
+    def test_hostile_values_stay_parity_identical(self):
+        # The strong markdown-escaping rule (#847, folded variant) must be
+        # the SAME strength in the Node owner as in Python and bash: a
+        # hostile value is escaped by both renderers byte-identically, so
+        # the Node owner cannot fork back to pipe-only escaping while the
+        # others carry the fix.
+        prefix = "JSCPD_RATCHET_SUMMARY"
+        fields = {
+            "status": "pass",
+            "note": "a`b [x](https://evil.example) <&> c|d",
+            "jscpd_version": "5.4.2",
+        }
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".md") as f:
+            path = Path(f.name)
+        self.addCleanup(path.unlink)
+        node_table = _run_node_table(prefix, fields, path)
+        py_table = "\n".join(les.format_step_summary_table(prefix, fields)) + "\n"
+        self.assertEqual(node_table, py_table)
+        self.assertNotIn("[x](https://evil.example)", node_table)
+        self.assertNotIn("a`b", node_table)
+        self.assertIn("a&#96;b &#91;x&#93;(https://evil.example) &lt;&amp;&gt; c\\|d", node_table)
+
 
 if __name__ == "__main__":
     unittest.main()
