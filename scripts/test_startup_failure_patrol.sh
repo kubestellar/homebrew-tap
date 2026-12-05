@@ -44,8 +44,29 @@
 #        and cannot break out of the inline-code span, split the table
 #        row, or plant live link syntax in the auto-filed issue; a
 #        benign branch name renders unchanged.
+#   patrol-summary:
+#    11. a clean window emits exactly one
+#        PATROL_SUMMARY: {status,run_count,lookback_hours,action} line
+#        and exits 0 - the patrol's own outcome record, without which a
+#        green patrol run leaves nothing grep-able behind;
+#    12. a burst keeps the detected run count and the workflow's
+#        action (issue/comment) in the record;
+#    13. a failed query emits run_count "unknown" (never a clean
+#        zero) and exits 1, so a dead query cannot read as a clean
+#        window;
+#    14. an unexpected status value exits 1 after still emitting the
+#        record;
+#    15. missing PATROL_STATUS / RUN_COUNT exits 1 with the
+#        required-env-var message;
+#    16. the $GITHUB_STEP_SUMMARY table is appended when that variable
+#        is set (✅ pass icon on the status cell, per
+#        lib_emit_summary.sh's shared icon convention);
+#    17. the other two modes stay stdout-only unchanged - the summary
+#        line must never leak into list-runs (whose output the workflow
+#        captures in a command substitution and greps for the run
+#        count) or patrol-body (whose stdout becomes the issue body).
 #   error contract:
-#    10. an unknown or missing mode exits 1 with the expected message.
+#    18. an unknown or missing mode exits 1 with the expected message.
 #
 # Usage: scripts/test_startup_failure_patrol.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -218,6 +239,112 @@ code=$?
 assert_exit_code "patrol-body missing env exit" 1 "$code"
 assert_contains "patrol-body missing env message" "$output" \
   'missing required env var REPOSITORY'
+
+# --- patrol-summary: clean window record ---
+# The patrol's own outcome record (the every-sibling-emits-one
+# convention of fuzz_summary.sh / brew_ci_summary.sh /
+# unittest_summary.sh / jscpd-ratchet.mjs). A green patrol run with no
+# record is the exact blind spot this mode closes: nothing else in the
+# job log states the window was queried and found clean.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" PATROL_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary clean exit" 0 "$code"
+assert_contains "patrol-summary clean line" "$output" \
+  'PATROL_SUMMARY: {"status":"pass","run_count":"0","lookback_hours":26,"action":"none"}'
+line_count=$(printf '%s\n' "$output" | grep -c .)
+if [ "$line_count" != "1" ]; then
+  echo "FAIL: patrol-summary clean single line (got $line_count lines)"
+  fail_count=$((fail_count + 1))
+fi
+
+# --- patrol-summary: burst record keeps the detected count and action ---
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="burst" RUN_COUNT="3" PATROL_ACTION="comment" \
+  LOOKBACK_HOURS="26" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst exit" 0 "$code"
+assert_contains "patrol-summary burst line" "$output" \
+  'PATROL_SUMMARY: {"status":"burst","run_count":"3","lookback_hours":26,"action":"comment"}'
+
+# --- patrol-summary: lookback window override is carried through ---
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" LOOKBACK_HOURS="52" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary lookback exit" 0 "$code"
+assert_contains "patrol-summary lookback carried" "$output" \
+  '"lookback_hours":52'
+
+# --- patrol-summary: query error is exit 1, run_count never a clean zero ---
+# A failed Actions-API query must not read as a clean window: the
+# record still appears (grep-able) but carries run_count "unknown" and
+# the step exits 1 so the job conclusion surfaces the failure.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="query_error" RUN_COUNT="unknown" \
+  PATROL_ACTION="skipped" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error exit" 1 "$code"
+assert_contains "patrol-summary query-error line" "$output" \
+  'PATROL_SUMMARY: {"status":"query_error","run_count":"unknown","lookback_hours":26,"action":"skipped"}'
+
+# --- patrol-summary: an unexpected status value is exit 1 ---
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="bogus" RUN_COUNT="1" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary bogus-status exit" 1 "$code"
+assert_contains "patrol-summary bogus-status line" "$output" \
+  'PATROL_SUMMARY: {"status":"bogus"'
+
+# --- patrol-summary: missing required env vars ---
+output=$(REPOSITORY="kubestellar/homebrew-tap" RUN_COUNT="0" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary missing status exit" 1 "$code"
+assert_contains "patrol-summary missing status message" "$output" \
+  'missing required env var PATROL_STATUS'
+
+output=$(REPOSITORY="kubestellar/homebrew-tap" PATROL_STATUS="pass" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary missing count exit" 1 "$code"
+assert_contains "patrol-summary missing count message" "$output" \
+  'missing required env var RUN_COUNT'
+
+# --- patrol-summary: $GITHUB_STEP_SUMMARY table appended when set ---
+summary_file="$work_dir/step-summary.md"
+: > "$summary_file"
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" PATROL_ACTION="none" \
+  GITHUB_STEP_SUMMARY="$summary_file" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary step-table exit" 0 "$code"
+step_table="$(cat "$summary_file")"
+assert_contains "patrol-summary step-table heading" "$step_table" \
+  '### Patrol summary'
+assert_contains "patrol-summary step-table status cell" "$step_table" \
+  '| ✅ pass | 0 | 26 | none |'
+
+# --- patrol-summary: list-runs/patrol-body stay stdout-only unchanged ---
+# The summary mode must not leak into the other modes' stdout: the
+# workflow captures list-runs output in a command substitution and
+# greps it for the run count, so an extra line there would corrupt
+# run_count and the TSV fed to patrol-body.
+stub_clean="$work_dir/stub_clean"
+make_stub_gh "$stub_clean" "" 0
+output=$(GH="$stub_clean/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs no-summary-leak exit" 0 "$code"
+assert_not_contains "list-runs no-summary-leak" "$output" "PATROL_SUMMARY"
+
+output=$(printf '' | REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" patrol-body 2>&1)
+code=$?
+assert_exit_code "patrol-body no-summary-leak exit" 0 "$code"
+assert_not_contains "patrol-body no-summary-leak" "$output" "PATROL_SUMMARY"
 
 # --- error contract: unknown mode and no mode ---
 output=$("$SCRIPT" bogus-mode 2>&1)
