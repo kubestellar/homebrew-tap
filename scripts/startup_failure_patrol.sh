@@ -66,6 +66,34 @@ require() {
   fi
 }
 
+# md_escape_field <string> - render <string> as inert markdown table-cell
+# content (#836). The patrol body interpolates Actions-API fields into a
+# GitHub issue; the run's head_branch comes from a pull request's source
+# branch, which an outside PR author chooses freely (Git ref-name rules
+# still allow backticks, pipes, brackets, <, > and &), and the workflow
+# name is repo-maintained but untrusted input all the same. Unescaped,
+# a branch name like `ev`il|[b](https://evil.example/x)` breaks out of
+# the inline-code span, splits the table row and plants a live link in
+# an auto-filed issue an on-call maintainer reads mid-incident.
+#
+# Escapes: & < > ` [ ] as HTML entities (they render as literal
+# characters on GitHub, so the reader still sees the original branch
+# name), and | as \| so a cell cannot break the table layout - the same
+# rule lib_emit_summary.sh's step-table applies to its values. sed is
+# used rather than bash ${var//pat/repl}: a literal & in a pattern
+# replacement is special under bash 5.2's patsub_replacement (it reuses
+# the matched text), and the entity replacements all contain &.
+md_escape_field() {
+  printf '%s' "$1" | sed \
+    -e 's/&/\&amp;/g' \
+    -e 's/</\&lt;/g' \
+    -e 's/>/\&gt;/g' \
+    -e 's/`/\&#96;/g' \
+    -e 's/\[/\&#91;/g' \
+    -e 's/\]/\&#93;/g' \
+    -e 's/|/\\|/g'
+}
+
 case "$mode" in
   list-runs)
     require REPOSITORY
@@ -119,8 +147,12 @@ EOF2
         printf '| Run | Workflow | Created | Branch |\n'
         printf '|-----|----------|---------|--------|\n'
       fi
+      # wf_name and branch are escaped (#836): both can carry markdown
+      # metacharacters, and branch is attacker-chosen via a PR source
+      # branch. run_id and created_at come from the API and are inert.
       printf '| [%s](https://github.com/%s/actions/runs/%s) | %s | %s | `%s` |\n' \
-        "$run_id" "$REPOSITORY" "$run_id" "$wf_name" "$created_at" "$branch"
+        "$run_id" "$REPOSITORY" "$run_id" "$(md_escape_field "$wf_name")" \
+        "$created_at" "$(md_escape_field "$branch")"
       run_count=$((run_count + 1))
       if ! printf '%s\n' "$branch_summary" | grep -qxF "$branch"; then
         branch_summary="${branch_summary}${branch}

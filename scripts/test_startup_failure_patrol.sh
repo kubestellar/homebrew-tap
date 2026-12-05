@@ -37,7 +37,13 @@
 #        needs;
 #     8. empty input renders the counts as zero rather than a broken
 #        table;
-#     9. missing REPOSITORY exits 1 with the required-env-var message.
+#     9. missing REPOSITORY exits 1 with the required-env-var message;
+#    10. workflow-name and branch cells are escaped for markdown
+#        (#836): a branch name carrying backtick, pipe, brackets, & or
+#        angle brackets renders as literal characters (entities / \|)
+#        and cannot break out of the inline-code span, split the table
+#        row, or plant live link syntax in the auto-filed issue; a
+#        benign branch name renders unchanged.
 #   error contract:
 #    10. an unknown or missing mode exits 1 with the expected message.
 #
@@ -179,6 +185,32 @@ code=$?
 assert_exit_code "patrol-body empty exit" 0 "$code"
 assert_contains "patrol-body empty counts" "$output" '**0 run(s) across 0 branch(es).**'
 assert_not_contains "patrol-body empty no table header" "$output" '| Run | Workflow |'
+
+# --- patrol-body: hostile branch/workflow fields are escaped (#836) ---
+# head_branch comes from a PR's source branch, chosen freely by an
+# outside PR author; the workflow name is repo-maintained but
+# untrusted. Unescaped, either would break the inline-code span, split
+# the table row and plant live link syntax in the auto-filed issue.
+hostile_input=$'111\tPR Verifier\t2026-12-05T02:01:12Z\tev`il|[b](https://evil.example/x)&<i>\n112\tGr`eetings | [x](y)\t2026-12-05T02:01:11Z\tplain-branch\n'
+output=$(printf '%s' "$hostile_input" | NOW="2026-12-05 04:00 UTC" \
+  REPOSITORY="kubestellar/homebrew-tap" "$SCRIPT" patrol-body 2>&1)
+code=$?
+assert_exit_code "patrol-body hostile exit" 0 "$code"
+# the branch cell stays inside one inline-code span, one table row
+assert_contains "patrol-body hostile branch escaped" "$output" \
+  '`ev&#96;il\|&#91;b&#93;(https://evil.example/x)&amp;&lt;i&gt;`'
+# the workflow-name cell is escaped too
+assert_contains "patrol-body hostile workflow escaped" "$output" \
+  '| Gr&#96;eetings \| &#91;x&#93;(y) |'
+# benign branch names render byte-identically
+assert_contains "patrol-body benign branch unchanged" "$output" \
+  '`plain-branch`'
+# no live markdown link syntax survives outside the patrol's own links:
+# the escaped row must not contain an unescaped [b]( run link
+assert_not_contains "patrol-body hostile no live link" "$output" '[b](https://evil.example/x)'
+# the pipe in the branch name cannot split the row: the escaped form
+# keeps the row's trailing backtick-delimited cell
+assert_not_contains "patrol-body hostile no raw pipe in code span" "$output" '`ev`il'
 
 # --- patrol-body: missing REPOSITORY ---
 output=$(printf '' | "$SCRIPT" patrol-body 2>&1)
