@@ -216,6 +216,15 @@ KC_ALLOWED_ORIGINS="https://console1.example.com,https://console2.example.com" k
 - **Token Auth**: Always authenticated - a shared secret via `KC_AGENT_TOKEN` when set, otherwise an auto-generated random per-session token
 - **Command Allowlist**: Only permits safe kubectl commands
 
+## Community
+
+Questions, bug reports, and feature requests for anything installed from
+this tap are welcome in the KubeStellar community:
+
+- **Slack**: [#kubestellar-dev](https://cloud-native.slack.com/channels/kubestellar-dev) on CNCF Slack — development discussion and help
+- **Mailing list**: [kubestellar-dev@googlegroups.com](https://groups.google.com/g/kubestellar-dev) — announcements and design proposals
+- **Issues per project**: [kc-agent](https://github.com/kubestellar/console/issues) tracks the local agent and the console; [kubestellar-ops / kubestellar-deploy](https://github.com/kubestellar/kubestellar-mcp/issues) track the MCP tools. Tap-specific problems (a formula that will not install or upgrade) should be filed [in this repository](https://github.com/kubestellar/homebrew-tap/issues) — or as an [incident report](https://github.com/kubestellar/homebrew-tap/issues/new?template=incident.md) when installs are broken.
+
 ## Links
 
 - [KubeStellar Console](https://github.com/kubestellar/console)
