@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+r"""Drift tests for the patrol-fix verification rules in the Scheduled
+Workflow Failure Runbook's Closing the Loop section.
+
+The rules being pinned exist because of the 2026-12-05 #842 close:
+
+- The startup-failure patrol's only scheduled run to date (2026-12-05
+  08:19 UTC, run 47498459354) failed at ``Set up job`` on a mistyped
+  ``actions/checkout`` pin, so the patrol - the only detector for the
+  ``pull_request_target`` ``startup_failure`` burst class - produced
+  zero output during a live, two-day burst.
+- The pin fix (PR #843) closed #842 via a ``Fixes #842`` closing keyword
+  two seconds after merging, two seconds *before* the ``actionlint``
+  push run validating the fix's own new gate had started, and with no
+  successful patrol run then or since. The runbook's existing "do not
+  close until a passing run is confirmed" rule was outrun by the
+  closing keyword before any human could apply it.
+- No ``workflow_dispatch`` run was made after the fix, so the next
+  verification opportunity was the following day's 08:13 UTC cron. The
+  patrol's 26-hour lookback is measured from run time, which means the
+  17 in-class runs from 2026-12-04 15:39Z onward fell outside every
+  future patrol window: they will never appear in any auto-filed burst
+  issue.
+
+The Closing the Loop section therefore teaches three rules, and these
+tests fail if any of them is dropped or weakened:
+
+1. no closing keyword for the auto-filed issue in the fix PR
+   (``Refs`` instead; the #843/#842 close is cited as the instance);
+2. a patrol fix is verified by a completed patrol run, not a green lint
+   gate, and the patrol's ``workflow_dispatch`` trigger is the
+   verification path (``gh workflow run startup-failure-patrol.yml``);
+3. do not wait for the next cron during an active burst, because every
+   patrol-less day permanently drops that day's pre-window runs - the
+   17-run loss is cited as the instance.
+
+``docs/slo.md`` records the same window-math property next to its
+patrol coverage claim, so an operator reading only the SLO doc still
+learns the patrol's record is only as complete as its run cadence; one
+assertion pins that sentence.
+
+Every multi-line phrase is pinned as a whitespace-flexible regex (the
+``\s+``-joined style of
+``scripts/test_pr_target_startup_failure_doc_drift.py``) rather than a
+literal string with embedded newlines and two-space indentation: a
+cosmetic re-wrap of the runbook that only changes line breaks or
+list-item indentation keeps the same meaning and must not fail these
+tests. Each regex still pins the full phrase, so dropping or rewording
+any rule trips its assertion exactly as before.
+
+Standard-library ``unittest`` only; ``validate-formulae.yml`` picks the
+file up through ``scripts/unittest_summary.sh``'s ``test_*.py`` glob, so
+no wiring edit is needed for these assertions to run in CI.
+"""
+
+import re
+import unittest
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
+SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+PATROL_WORKFLOW = (
+    REPO_ROOT / ".github" / "workflows" / "startup-failure-patrol.yml"
+)
+
+# Multi-line phrases are pinned as regexes whose line breaks are `\s+`,
+# so they survive a cosmetic re-wrap of the runbook (indentation or line
+# splitting) while still requiring the whole phrase, word for word.
+def _reflow_safe(phrase: str) -> re.Pattern[str]:
+    """Compile a phrase into a regex tolerant of whitespace reflow.
+
+    Whitespace runs in the phrase become ``\\s+`` in the pattern, so a
+    re-wrap that changes where lines break or how list items are
+    indented still matches; the words themselves are pinned exactly.
+    """
+    return re.compile(r"\s+".join(re.escape(word) for word in phrase.split()))
+
+
+# The three Closing-the-Loop rules, in the phrasings the section uses.
+NO_CLOSING_KEYWORD_RULE_RE = _reflow_safe(
+    "**Never put a closing keyword (`Fixes`/`Closes`/`Resolves`) for the "
+    "auto-filed issue in the fix PR's body or commits.**"
+)
+CLOSING_KEYWORD_INSTANCE_RE = _reflow_safe("two seconds after merging")
+DISPATCH_VERIFICATION_RULE_RE = _reflow_safe(
+    "means a completed patrol run, not a green lint gate.**"
+)
+DISPATCH_COMMAND = "gh workflow run startup-failure-patrol.yml"
+WINDOW_RULE_OPENING_RE = _reflow_safe(
+    "**Do not wait for the next cron to verify a patrol fix while a "
+    "burst is active.**"
+)
+WINDOW_PROPERTY_RE = _reflow_safe("26-hour lookback *from run time*")
+WINDOW_INSTANCE_RE = _reflow_safe("17 in-class runs from 2026-12-04 15:39Z")
+
+# docs/slo.md's companion sentence (the patrol coverage bullet).
+SLO_WINDOW_SENTENCE_RE = _reflow_safe("measured **from run time**")
+
+_DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
+
+
+class PatrolFixVerificationDocDriftTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
+        cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
+        cls.patrol_text = PATROL_WORKFLOW.read_text(encoding="utf-8")
+
+    # ------------------------------------------------------------------
+    # Rule 1: no closing keyword for the auto-filed issue in the fix PR.
+    # ------------------------------------------------------------------
+    def test_no_closing_keyword_rule_present(self):
+        self.assertRegex(
+            self.runbook_text,
+            NO_CLOSING_KEYWORD_RULE_RE,
+            "the Closing the Loop section no longer forbids closing "
+            "keywords for the auto-filed issue in fix PRs; without the "
+            "rule, the next patrol fix can close its failure issue at "
+            "merge time with no green run, exactly as PR #843 closed "
+            "#842",
+        )
+
+    def test_no_closing_keyword_rule_cites_the_instance(self):
+        # A rule without its instance reads as hypothetical; the #843
+        # close (2s after merge, 2s before the validating push run
+        # started, zero successful patrol runs) is what makes it real.
+        self.assertRegex(
+            self.runbook_text,
+            CLOSING_KEYWORD_INSTANCE_RE,
+            "the closing-keyword rule no longer cites the #843/#842 "
+            "close timing; the instance is the evidence the rule is not "
+            "theoretical - keep it with the rule",
+        )
+
+    def test_runbook_still_requires_manual_close(self):
+        # The pre-existing rule the new rules reinforce; if it is
+        # dropped the closing-keyword rule loses its foundation.
+        self.assertIn(
+            "**Do not close** the auto-filed issue until that passing run is confirmed",
+            self.runbook_text,
+            "the Closing the Loop section's foundational do-not-close-"
+            "until-green rule is gone; every verification rule added "
+            "after the #842 close builds on it",
+        )
+
+    # ------------------------------------------------------------------
+    # Rule 2: a completed patrol run, not a green lint gate.
+    # ------------------------------------------------------------------
+    def test_dispatch_verification_rule_present(self):
+        self.assertRegex(
+            self.runbook_text,
+            DISPATCH_VERIFICATION_RULE_RE,
+            "the Closing the Loop section no longer states that a patrol "
+            "fix is verified by a completed patrol run rather than a "
+            "green lint gate; without it a maintainer can reasonably "
+            "read the #843 close as sufficient (actionlint went green "
+            "on push) and skip the end-to-end check",
+        )
+
+    def test_runbook_names_the_dispatch_command(self):
+        # The rule must be actionable at 2am: the exact command, not a
+        # pointer to the workflow file's trigger list.
+        self.assertIn(
+            DISPATCH_COMMAND,
+            self.runbook_text,
+            "the dispatch-verification rule no longer names the exact "
+            "command; the patrol has a workflow_dispatch trigger "
+            "precisely so verification does not wait for the cron",
+        )
+
+    def test_patrol_workflow_still_has_dispatch_trigger(self):
+        # The verification path the runbook teaches depends on this
+        # trigger existing; removing it makes the taught command fail.
+        self.assertRegex(
+            self.patrol_text,
+            _DISPATCH_TRIGGER_RE,
+            "startup-failure-patrol.yml no longer carries a "
+            "workflow_dispatch trigger; the Closing the Loop dispatch-"
+            "and-verify rule cannot be followed and must be re-derived",
+        )
+
+    # ------------------------------------------------------------------
+    # Rule 3: do not wait for the next cron during a burst.
+    # ------------------------------------------------------------------
+    def test_window_rule_present(self):
+        self.assertRegex(
+            self.runbook_text,
+            WINDOW_RULE_OPENING_RE,
+            "the Closing the Loop section no longer warns against "
+            "waiting for the next cron to verify a patrol fix during an "
+            "active burst; each patrol-less day permanently drops that "
+            "day's pre-window runs from every future window",
+        )
+
+    def test_window_rule_states_the_property(self):
+        # The rule's force comes from the window being measured from
+        # run time; if the phrasing loses that, the rule reads as
+        # urgency rather than arithmetic.
+        self.assertRegex(
+            self.runbook_text,
+            WINDOW_PROPERTY_RE,
+            "the window rule no longer states the 26-hour lookback is "
+            "measured from run time; without the property a reader "
+            "cannot derive why waiting loses evidence permanently",
+        )
+
+    def test_window_rule_cites_the_loss(self):
+        # The 17-run figure is the measured instance; it is what turns
+        # the property into a recorded cost of the 2026-12-05 gap.
+        self.assertRegex(
+            self.runbook_text,
+            WINDOW_INSTANCE_RE,
+            "the window rule no longer cites the 17 in-class runs lost "
+            "to the 2026-12-05 patrol gap; the figure is the measured "
+            "cost that justifies the dispatch rule",
+        )
+
+    def test_slo_doc_states_the_window_property(self):
+        # docs/slo.md's patrol coverage claim must carry the same
+        # caveat, or an operator reading only the SLO doc believes the
+        # patrol's burst record is complete regardless of its cadence.
+        self.assertRegex(
+            self.slo_text,
+            SLO_WINDOW_SENTENCE_RE,
+            "docs/slo.md's patrol coverage bullet no longer states the "
+            "26-hour lookback is measured from run time; the SLO doc "
+            "and the runbook's Closing the Loop section must agree on "
+            "the window property",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

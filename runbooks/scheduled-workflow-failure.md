@@ -302,6 +302,39 @@ done
 - **Do not close** the auto-filed issue until that passing run is confirmed —
   the workflow does not auto-close issues; a maintainer must close it once
   green.
+- **Never put a closing keyword (`Fixes`/`Closes`/`Resolves`) for the
+  auto-filed issue in the fix PR's body or commits.** GitHub applies the
+  keyword the moment the PR merges into the default branch, which closes the
+  issue with no green run at all — the rule above is then violated by
+  automation before any human can apply it. That is not hypothetical: PR
+  [#843](https://github.com/kubestellar/homebrew-tap/pull/843) closed
+  `Workflow failure: Startup Failure Patrol` (#842) with `Fixes #842` two
+  seconds after merging and two seconds *before* the `actionlint` push run
+  validating the fix's own new gate had started, while the patrol itself had
+  produced zero successful runs ever. Reference the issue (`Refs #<n>`)
+  instead and close it manually once the passing run exists (the
+  half-fix-closes-the-tracker pattern this rule guards against is the same
+  one the 2026-01-29 clobber postmortem records under What Went Poorly).
+- **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
+  means a completed patrol run, not a green lint gate.** The patrol has a
+  `workflow_dispatch` trigger precisely so a fix can be verified without
+  waiting for the next 08:13 UTC cron: after the fix merges, run
+  `gh workflow run startup-failure-patrol.yml --repo kubestellar/homebrew-tap`,
+  then confirm the run completed and — if the burst class is active — that
+  the burst issue or its dedup comment appeared. A green `actionlint` push
+  run proves the workflow file lints and its action pins resolve; it proves
+  nothing about the patrol's query, window filter, or issue filing.
+- **Do not wait for the next cron to verify a patrol fix while a burst is
+  active.** The patrol's window is a 26-hour lookback *from run time*, so
+  every day without a patrol run permanently drops that day's runs before
+  ~06:13 UTC from every future window (tomorrow's 08:13 run cannot see
+  further back than today 06:13). During the 2026-12-04/05 burst the
+  patrol's only scheduled run failed before its first step (mistyped
+  `actions/checkout` pin, #842), the fix landed at 12:48 UTC, and no
+  dispatch was made — so the 17 in-class runs from 2026-12-04 15:39Z
+  onward fell outside every future patrol window and will never appear in
+  any auto-filed burst issue. The burst evidence for those hours lives only
+  in the Actions API and in #817's incident record.
 - If the same workflow keeps failing repeatedly for unrelated causes,
   consider whether the workflow itself needs to be fixed or split, and file a
   tracking issue for that separately.

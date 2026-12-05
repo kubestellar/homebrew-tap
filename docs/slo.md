@@ -426,7 +426,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   constraint that ruled out the `workflow_run`-arm alternative; the
   patrol's query, window filter and body rendering are regression-tested
   in `scripts/startup_failure_patrol.sh`
-  (`scripts/test_startup_failure_patrol.sh`).
+  (`scripts/test_startup_failure_patrol.sh`). One property of that
+  coverage is worth reading before relying on it during a burst: the
+  26-hour lookback is measured **from run time**, so the patrol's record
+  of a burst is only as complete as its own run cadence — every day the
+  patrol does not run (a failed run, a dead schedule, a fix awaiting the
+  next cron) permanently drops that day's pre-~06:13 UTC runs from every
+  future window. On 2026-12-05 the patrol's only scheduled run to date
+  failed before its first step (mistyped action pin, #842) and the fix
+  (PR #843) was not followed by a `workflow_dispatch` run, so the last 17
+  in-class runs of the 2026-12-04 outage will never appear in any
+  auto-filed burst issue. The runbook's Closing the Loop section now
+  carries the dispatch-and-verify rule that prevents a recurrence.
 
 ## Recommendations (no backend configured)
 
