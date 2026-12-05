@@ -301,37 +301,32 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `SHELL_COVERAGE_SUMMARY`, `VALIDATE_FORMULAE_SUMMARY`,
   `VERIFY_RELEASE_ARTIFACTS_SUMMARY`) already emitted one, so a reader
   grepping `SUMMARY:` across the job log got six records and a gap.
-- **Burst-patrol health** will have the matching structured-summary
-  record for the patrol itself once the workflow step that invokes it
-  lands: `scripts/startup_failure_patrol.sh` (tested in
+- **Burst-patrol health** has the matching structured-summary record
+  for the patrol itself: `scripts/startup_failure_patrol.sh` (tested in
   `scripts/test_startup_failure_patrol.sh`) gained a `patrol-summary`
   mode that emits a bounded `PATROL_SUMMARY:` line
   (status/run_count/lookback_hours/action — no exporter, no external
   data flow) via `scripts/lib_emit_summary.sh`, the bash owner of the
-  shared `'<PREFIX>: {json}'` contract. The record distinguishes a
-  clean window (`pass`, count 0) from a detected burst (`burst`, the
-  detected count and whether an issue was filed or commented on) from a
-  failed query (`query_error`, run_count `unknown` — never a clean
-  zero — and exit 1), so a green patrol run leaves a grep-able outcome
-  behind and a dead query cannot read as a clean window. **The mode is
-  not yet invoked by any workflow**: `startup-failure-patrol.yml` still
-  calls only `list-runs` and `patrol-body`, so no `PATROL_SUMMARY:`
-  line appears in a patrol run's log until the
-  `if: always()` `patrol-summary` step is added to
-  `.github/workflows/startup-failure-patrol.yml` (the step is
-  specified in #839; that edit needs workflows-write access this
-  change's author did not have). Until then, this entry describes the
-  script's contract, not a live observability record — grep for
-  `PATROL_SUMMARY:` and you will find only the test suite. The patrol
-  is the only detector for the
+  shared `'<PREFIX>: {json}'` contract, and
+  `.github/workflows/startup-failure-patrol.yml` invokes it from its
+  final `if: always()` step (#839), so the record appears on every exit
+  path and its `action` field can report what the workflow actually did
+  (filed an issue, commented, or neither). The record distinguishes a
+  clean window (`pass`,
+  count 0) from a detected burst (`burst`, the detected count and
+  whether an issue was filed or commented on) from a failed query
+  (`query_error`, run_count `unknown` — never a clean zero — and
+  exit 1), so a green patrol run leaves a grep-able outcome behind and
+  a dead query cannot read as a clean window; the `PATROL_STATUS`
+  expression keys on the list step's outcome rather than its count for
+  exactly that reason. The patrol is the only detector for the
   `pull_request_target` `startup_failure` burst class (the gap entry
   below records why no `workflow_run` arm can serve), so its own
   outcome record closes the same every-sibling-emits-one gap the
-  fuzz/brew-ci/unittest/jscpd records closed for their steps once
-  wired. The `list-runs` and `patrol-body` modes stay stdout-only
-  unchanged (the workflow captures the former in a command
-  substitution and greps it for the run count; the latter's stdout
-  becomes the issue body).
+  fuzz/brew-ci/unittest/jscpd records closed for their steps. The
+  `list-runs` and `patrol-body` modes stay stdout-only unchanged (the
+  workflow captures the former in a command substitution and greps it
+  for the run count; the latter's stdout becomes the issue body).
 - **Workflow-lint health** has the matching structured-summary record for
   the third `actionlint.yml` job: the `workflow-paths` job ("path filters
   cover invoked files", the gate added in #793) already ran

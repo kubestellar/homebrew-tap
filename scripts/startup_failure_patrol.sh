@@ -38,9 +38,10 @@
 #     lookback_hours,action}` via scripts/lib_emit_summary.sh (the
 #     shared bash owner of the `*: {json}` CI summary wire contract),
 #     plus the generic $GITHUB_STEP_SUMMARY table when that variable
-#     is set. Called from an `if: always()` step after the list step
-#     so the record appears on every exit path - the same
-#     every-sibling-emits-one convention fuzz_summary.sh,
+#     is set. Called from the workflow's final `if: always()` step
+#     (after the list, check, comment and issue steps) so the record
+#     appears on every exit path and can report what the workflow did -
+#     the same every-sibling-emits-one convention fuzz_summary.sh,
 #     brew_ci_summary.sh, unittest_summary.sh and jscpd-ratchet.mjs
 #     established (#544, #730, #726, #735, #811, #829). The patrol is
 #     the only detector for the burst class, so its own outcome record
