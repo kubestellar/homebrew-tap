@@ -127,6 +127,29 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   [PR #487](https://github.com/kubestellar/homebrew-tap/pull/487) (both
   `ubuntu-latest` and `macos-latest` green on `main` as of
   [run 35210250200](https://github.com/kubestellar/homebrew-tap/actions/runs/35210250200)).
+  **This budget was also missed by the nightly-channel clobber incident:**
+  from 2026-01-29 to 2026-12-04, every upstream nightly release overwrote
+  this tap's stable-channel formula files (234 distinct clobber-days on
+  `kc-agent.rb`, 127 on the `kubestellar-ops`/`kubestellar-deploy` pair), so
+  `brew install`/`brew upgrade` served an untested nightly build on the
+  stable channel for most of every day with no user-visible signal. The
+  terminal instance (2026-12-04T05:14:49Z → 22:02:21Z, closed by the repin
+  [PR #827](https://github.com/kubestellar/homebrew-tap/pull/827)) ran
+  **16h48m against this 2-hour budget**, ~8.4x, and the class as a whole ran
+  ~10.3 months. Root cause fixed upstream in
+  [kubestellar/console#25207](https://github.com/kubestellar/console/pull/25207)
+  and
+  [kubestellar/kubestellar-mcp#1417](https://github.com/kubestellar/kubestellar-mcp/pull/1417)
+  (both withhold `HOMEBREW_TAP_TOKEN` on nightly releases so GoReleaser skips
+  the brew publish); both verified on their first nightly cycle (2026-12-05:
+  no overwrite landed). The incident was P3 — installs never broke, the
+  defect was channel integrity, which no SLI watched — which is exactly why
+  it needed the any-level budget rule to get its
+  [postmortem](postmortems/2026-01-29-nightly-clobber-stable-channel.md)
+  ([#839](https://github.com/kubestellar/homebrew-tap/issues/839)); the
+  tap-side regression detector is `validate_formulae.py`'s non-fatal
+  nightly-channel WARN, pinned by
+  `scripts/test_nightly_channel_postmortem_drift.py`.
 - **Weekly security-scan health ≥ 99%** for the scheduled `CodeQL Analysis` and
   `Scorecard analysis` runs. Both already run on a weekly `schedule:` trigger,
   and — unlike when this gap was first tracked in
