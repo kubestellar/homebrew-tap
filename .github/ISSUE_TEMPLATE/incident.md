@@ -15,6 +15,8 @@ assignees: ""
 
 **Affected formula(e):** <!-- kubestellar-ops / kubestellar-deploy / kc-agent -->
 
+**Installed binary's version output:** <!-- paste the output of the affected binary's version command: `kc-agent --version`, `kubestellar-ops version`, or `kubestellar-deploy version`. `brew info` shows the formula's declared version, not what your installed binary actually is, so this line is how triage tells a stable-channel report from a nightly-channel one. -->
+
 ## Impact
 
 <!-- What was affected? How many users? Which platforms (macOS/Linux, amd64/arm64)? What functionality was degraded or unavailable? -->
