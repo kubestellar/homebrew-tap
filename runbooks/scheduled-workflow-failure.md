@@ -29,6 +29,17 @@ The alert workflow itself is monitored by
 `Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
 workflow was disabled (60 days of inactivity) or its trigger list was broken.
 
+The canary can also fail its own job: it resolves the run count through
+`scripts/workflow_failure_notify.sh canary-run-count`, which exits 1 when its
+`gh run list` query fails (expired token, API outage) rather than reporting a
+count it could not compute. A **red `Alert Workflow Canary` run** (no
+workflow-failure issue) is that dead-query mode — the diagnostic is in the
+run's `Check alert workflow ran in last 24h` step log, and the alert workflow
+itself may be perfectly healthy; retry the run once the `gh` failure (auth,
+rate limit, API) clears. Distinguish it from the **no-runs alarm** above,
+which surfaces as a filed issue (and a red run that filed it) and means the
+alert workflow really has not run in 24h.
+
 ## Immediate Triage
 
 1. Open the linked run from the auto-filed issue and read the failing step's

@@ -16,6 +16,7 @@
 #   workflow_failure_notify.sh issue-body
 #   workflow_failure_notify.sh failed-jobs
 #   workflow_failure_notify.sh check-existing-issue
+#   workflow_failure_notify.sh canary-run-count
 #   workflow_failure_notify.sh canary-body
 #
 # Required env vars (mirroring the workflow_run event context):
@@ -55,6 +56,26 @@
 # then enforces an exact match so a workflow name that is a substring of
 # another, e.g. "CodeQL" vs. "CodeQL Analysis", cannot dedup onto the
 # wrong issue).
+#
+# canary-run-count mode uses (called by the same
+# .github/workflows/alert-canary.yml step as canary-body, after its own
+# `gh run list` query, so the query lives in one tested place instead of
+# inline in the workflow — the same extraction this script already did
+# for the alert workflow's dedup/failed-jobs snippets):
+#   REPOSITORY      - e.g. "kubestellar/homebrew-tap"
+#   ALERT_FILE      - e.g. "scheduled-workflow-failure-issue.yml"
+#   GH              - override the gh binary (used by tests)
+#   WINDOW_HOURS    - lookback window in hours (default 24; used by tests)
+# canary-run-count prints a single line `run_count=<N>` (N >= 0) on a
+# successful query, mirroring the `issue_number=<N>` line contract
+# check-existing-issue already established, so the workflow can consume
+# it with the same `sed -n 's/^run_count=//p'` shape. gh's stderr is
+# kept off stdout (warnings pass through to this script's own stderr,
+# where the workflow's log still shows them) so a successful-but-warned
+# query cannot pollute the count line. A failed `gh run list` query is
+# fatal: exit 1 with a diagnostic on stderr, so a dead canary fails its
+# job instead of falling into the COUNT-empty false alarm branch (see
+# the inline-`gh` contract note in the case arm).
 #
 # canary-body mode uses (called by the "Check alert workflow ran in last
 # 24h" step in .github/workflows/alert-canary.yml; alert-canary.yml is itself the canary for
@@ -184,6 +205,53 @@ case "$mode" in
       printf 'exists=false\n'
     fi
     ;;
+  canary-run-count)
+    require REPOSITORY
+    require ALERT_FILE
+    gh_bin="${GH:-gh}"
+    window_hours="${WINDOW_HOURS:-24}"
+    # Same capture-into-variable contract as startup_failure_patrol.sh's
+    # list-runs (and the opposite swallow policy from failed-jobs above):
+    # a failed query is FATAL here, because the workflow's inline
+    # `[ "$COUNT" -gt 0 ]` guard treats an empty COUNT as "no runs" and
+    # falls into the false-alarm branch (files a workflow-failure issue
+    # for a healthy alert workflow) rather than failing the canary job.
+    # With the query delegated here, the workflow can key its exit path
+    # on this mode's own exit status instead of on an empty variable.
+    #
+    # Unlike list-runs, gh's stderr is redirected to a scratch file
+    # instead of into runs_json: this mode must print a single
+    # `run_count=<N>` line on stdout even when gh exits 0 but warns on
+    # stderr (rate-limit notices, deprecation warnings). Merging stderr
+    # into the captured stdout made runs_json multi-line, so printf
+    # emitted `run_count=gh: warning ...` plus a second count line; the
+    # workflow's `COUNT=${COUNT#run_count=}` strip then left a
+    # multi-line value for the `-gt 0` guard, which bash rejects with
+    # "integer expression expected" — landing in the false-alarm branch
+    # (a workflow-failure issue for a healthy alert workflow) with the
+    # step's exit status lost. Keeping the streams separate also means
+    # the diagnostic below shows exactly gh's error text, not the count
+    # plus the warning interleaved. The scratch file is removed by the
+    # EXIT trap, so no cleanup on the success path is needed.
+    gh_stderr="$(mktemp)"
+    trap 'rm -f "$gh_stderr"' EXIT
+    if ! runs_json="$("$gh_bin" run list \
+      --repo "$REPOSITORY" \
+      --workflow "$ALERT_FILE" \
+      --limit 100 \
+      --json createdAt \
+      --jq "[.[] | select(.createdAt >= \"$(date -u -d "${window_hours} hours ago" +%Y-%m-%dT%H:%M:%SZ)\")] | length" 2>"$gh_stderr")"; then
+      echo "workflow_failure_notify.sh: canary-run-count: gh run list failed for repo=${REPOSITORY} workflow=${ALERT_FILE}: $(cat "$gh_stderr")" >&2
+      exit 1
+    fi
+    # gh warned but succeeded: keep the warning visible in the canary
+    # job's log (stderr passes through untouched by command
+    # substitution) while the stdout contract stays one clean line.
+    if [ -s "$gh_stderr" ]; then
+      cat "$gh_stderr" >&2
+    fi
+    printf 'run_count=%s\n' "$runs_json"
+    ;;
   canary-body)
     require ALERT_FILE
     require REPOSITORY
@@ -193,7 +261,7 @@ case "$mode" in
       "$ALERT_FILE" "$REPOSITORY" "$ALERT_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"
     ;;
   *)
-    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-body)" >&2
+    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body)" >&2
     exit 1
     ;;
 esac

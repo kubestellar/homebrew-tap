@@ -33,10 +33,28 @@ jobs:
           ALERT_FILE: scheduled-workflow-failure-issue.yml
         run: |
           SINCE=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          COUNT=$(gh run list --repo "$REPOSITORY" \
-            --workflow "$ALERT_FILE" --limit 100 \
-            --json createdAt \
-            --jq "[.[] | select(.createdAt >= \"$SINCE\")] | length")
+          # Run-list query delegated to the regression-tested
+          # canary-run-count mode of scripts/workflow_failure_notify.sh
+          # (test_workflow_failure_notify_run_count.sh), the same extraction
+          # the step below already did for dedup and body rendering. The mode
+          # computes its own 24h window (WINDOW_HOURS, default 24) and exits 1
+          # on a failed query; plain command substitution propagates that
+          # status under this step's default `bash -e`, so a dead query reds
+          # the canary job here instead of leaving COUNT empty for the
+          # `-gt 0` guard below (the empty-string false-alarm path the inline
+          # query used to take). The single `run_count=<N>` line is the same
+          # line contract check-existing-issue's `issue_number=` line
+          # established; the prefix strip replaces the `sed -n 's/^.../p'`
+          # shape because a pipeline would return sed's status (0) and
+          # swallow the mode's exit 1 under `bash -e` without pipefail.
+          # Command substitution strips trailing newlines but keeps any
+          # other multi-line output, so the mode must keep gh's stderr
+          # (rate-limit/deprecation warnings on a successful query) off
+          # its stdout — it does, passing warnings through to this step's
+          # log instead, so `$COUNT` stays the one integer the `-gt 0`
+          # guard needs even when gh warns.
+          COUNT=$(scripts/workflow_failure_notify.sh canary-run-count)
+          COUNT=${COUNT#run_count=}
           echo "Alert workflow runs since $SINCE: $COUNT"
           if [ "$COUNT" -gt 0 ]; then
             exit 0
