@@ -32,6 +32,26 @@ equally invisible. Same regression class as #539/#566/#790, resurfacing
 through dependency classes the gate did not model.
 
 Usage: ``python3 scripts/check_workflow_paths.py [--root DIR]``
+
+A second gate shares this module (same extraction helpers, same
+conservative line-based parsing): ``--pr-filter-parity``. The two
+workflows with a PR-time ``detect-changes`` job (``brew-ci.yml``,
+``validate-formulae.yml``) each maintain the *same* list of
+PR-relevant paths in two places — the ``on.push.paths`` filter that
+decides whether a push to ``main`` re-runs the workflow, and the
+``dorny/paths-filter`` ``filters: |`` block whose ``any`` output the
+``detect-changes`` job uses to decide whether the main job runs on a
+``pull_request``. Nothing keeps the two copies in sync: the gap
+already fired twice (``#722`` grew ``push.paths`` without the dorny
+list, and ``#731`` had to file the same two entries again for the
+dorny half; ``#730``/#731's close left the lists equal only because a
+human remembered). ``--pr-filter-parity`` fails while the two lists in
+one workflow disagree, naming each side's extra entries, so the next
+one-sided edit fails CI on its own PR instead of silently skipping
+the PR-side gate (#866). The comparison is set-based: order and
+duplicates within one list do not matter, only membership.
+
+Usage: ``python3 scripts/check_workflow_paths.py --pr-filter-parity [--root DIR]``
 """
 from __future__ import annotations
 
@@ -44,6 +64,11 @@ from pathlib import Path
 WORKFLOW_DIR = ".github/workflows"
 SCRIPTS_DIR = "scripts"
 TRIGGERS = ("push", "pull_request")
+
+# The PR-side filter this gate's parity mode compares against
+# ``on.push.paths``: the dorny/paths-filter action's ``filters: |``
+# block, whose ``any`` list gates the main job on ``pull_request``.
+PATHS_FILTER_ACTION = "dorny/paths-filter"
 
 PATHS_LINE_RE = re.compile(r"^(\s*)paths:\s*$")
 LIST_ITEM_RE = re.compile(r"""^(\s*)-\s*['"]?([^'"#]+?)['"]?\s*(?:#.*)?$""")
@@ -234,22 +259,111 @@ def check_all(root: Path) -> list[str]:
     return violations
 
 
+def _dorny_filter_list(text: str) -> list[str] | None:
+    """Return the ``filters: |`` ``any:`` list of a dorny/paths-filter block.
+
+    ``None`` when the workflow does not call the action or its filter
+    block carries no ``any:`` list (an action call with a differently
+    named filter is not the PR-gating shape this gate compares; a
+    missing ``any:`` output would break the workflow's own
+    ``detect-changes`` consumer before parity could matter).
+
+    Entries may be quoted or unquoted (both are valid YAML for this
+    action's filter values), so the block scan accepts either form and
+    the whole ``any:`` run is compared: a silently partial read of a
+    mixed list would itself be a parity blind spot, the exact drift
+    class this gate exists to catch.
+    """
+    if PATHS_FILTER_ACTION not in text:
+        return None
+    block = re.search(
+        r"^\s*filters:\s*\|\s*\n\s*any:\s*\n((?:\s+-\s+['\"]?[^'\"\n]+['\"]?\s*\n)+)",
+        text,
+        re.MULTILINE,
+    )
+    if block is None:
+        return None
+    # Anchored on the trailing newline (not $) so every list line in the
+    # block matches, not just the final one.
+    return [
+        entry.strip().strip("'\"")
+        for entry in re.findall(r"-\s+(['\"]?[^'\"\n]+['\"]?)\s*\n", block.group(1))
+    ]
+
+
+def check_pr_filter_parity(root: Path) -> list[str]:
+    """Violations where a workflow's dorny list and ``push.paths`` disagree.
+
+    Both lists answer the same question — "which files make this
+    workflow's main job relevant?" — for two different events (push to
+    ``main`` vs. ``pull_request``), so they are maintained as two
+    hand-synced copies. This check fails while the copies disagree,
+    naming each side's extra entries (sorted) so the fix is a one-sided
+    copy, never a re-derivation.
+    """
+    violations: list[str] = []
+    wf_dir = root / WORKFLOW_DIR
+    for path in sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml")):
+        rel = os.path.relpath(path, root)
+        text = path.read_text(encoding="utf-8")
+        dorny = _dorny_filter_list(text)
+        if dorny is None:
+            continue
+        push = parse_path_filters(text).get("push", [])
+        dorny_only = sorted(set(dorny) - set(push))
+        push_only = sorted(set(push) - set(dorny))
+        for entry in dorny_only:
+            violations.append(
+                f"{rel}: detect-changes paths-filter lists {entry}, but "
+                "on.push.paths does not: a PR touching it runs this "
+                "workflow while a push to main does not (or the push "
+                "filter forgot it). Copy the entry to the missing list."
+            )
+        for entry in push_only:
+            violations.append(
+                f"{rel}: on.push.paths lists {entry}, but the "
+                "detect-changes paths-filter does not: a PR touching only "
+                "it skips this workflow's main job (the #731 shape). Copy "
+                "the entry to the dorny filters block."
+            )
+    return violations
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", default=".", help="repository root (default: cwd)")
+    parser.add_argument(
+        "--pr-filter-parity",
+        action="store_true",
+        help=(
+            "check the dorny/paths-filter list equals on.push.paths in "
+            "every workflow that uses the action, instead of the "
+            "coverage gate"
+        ),
+    )
     args = parser.parse_args(argv)
-    violations = check_all(Path(args.root).resolve())
+    root = Path(args.root).resolve()
+    if args.pr_filter_parity:
+        banner = "workflow PR-filter parity gate"
+        violations = check_pr_filter_parity(root)
+        remedy = (
+            "\nKeep the detect-changes paths-filter and on.push.paths identical "
+            "in each workflow: they gate the same job for PRs and main pushes."
+        )
+    else:
+        banner = "workflow path-filter gate"
+        violations = check_all(root)
+        remedy = (
+            "\nAdd the missing files to the workflow's `paths:` filter(s) so a change "
+            "to them re-runs the workflow."
+        )
     if violations:
-        print("workflow path-filter gate: FAIL", file=sys.stderr)
+        print(f"{banner}: FAIL", file=sys.stderr)
         for line in violations:
             print(f"  {line}", file=sys.stderr)
-        print(
-            "\nAdd the missing files to the workflow's `paths:` filter(s) so a change "
-            "to them re-runs the workflow.",
-            file=sys.stderr,
-        )
+        print(remedy, file=sys.stderr)
         return 1
-    print("workflow path-filter gate: OK")
+    print(f"{banner}: OK")
     return 0
 
 

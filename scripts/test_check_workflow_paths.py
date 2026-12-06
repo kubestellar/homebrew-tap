@@ -294,5 +294,192 @@ class RepoTests(unittest.TestCase):
         self.assertIn("OK", out.getvalue())
 
 
+# ---------------------------------------------------------------------------
+# --pr-filter-parity: the dorny/paths-filter list must equal on.push.paths.
+# ---------------------------------------------------------------------------
+
+# A workflow in the exact brew-ci.yml/validate-formulae.yml shape: a
+# push.paths filter and a detect-changes job calling dorny/paths-filter
+# with an `any:` filter list (the PR-side gate whose output the main
+# job's `if:` consumes).
+PARITY_WORKFLOW = """\
+name: demo
+on:
+  push:
+    branches: [main]
+    paths:
+{push_paths}
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+jobs:
+  detect-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        with:
+          filters: |
+            any:
+{dorny_paths}
+  demo:
+    needs: detect-changes
+    if: always() && (github.event_name != 'pull_request' || needs.detect-changes.outputs.changed == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+"""
+
+
+class PrFilterParityTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        (self.root / ".github/workflows").mkdir(parents=True)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _write(self, push: tuple[str, ...], dorny: tuple[str, ...]) -> None:
+        text = PARITY_WORKFLOW.format(
+            push_paths=_paths(*push),
+            dorny_paths="\n".join(f"              - '{p}'" for p in dorny),
+        )
+        (self.root / ".github/workflows/demo.yml").write_text(text)
+
+    def test_equal_lists_pass(self):
+        self._write(("a/**", "scripts/x.sh"), ("scripts/x.sh", "a/**"))
+        self.assertEqual(gate.check_pr_filter_parity(self.root), [])
+
+    def test_push_only_entry_is_reported(self):
+        # The #731 shape: push.paths gained an entry the dorny list
+        # never got, so a PR touching only it skips the main job.
+        self._write(("a/**", "scripts/x.sh"), ("a/**",))
+        violations = gate.check_pr_filter_parity(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("on.push.paths lists scripts/x.sh", violations[0])
+        self.assertIn("detect-changes paths-filter does not", violations[0])
+
+    def test_dorny_only_entry_is_reported(self):
+        # The reverse drift: the PR-side list grew an entry push.paths
+        # never got (PRs gate files main pushes do not re-run for).
+        self._write(("a/**",), ("a/**", "scripts/x.sh"))
+        violations = gate.check_pr_filter_parity(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("detect-changes paths-filter lists scripts/x.sh", violations[0])
+        self.assertIn("on.push.paths does not", violations[0])
+
+    def test_order_and_duplicates_do_not_matter(self):
+        # The comparison is set-based: reordering one list or repeating
+        # an entry in it is not drift.
+        self._write(("a/**", "b", "c"), ("c", "a/**", "b", "b"))
+        self.assertEqual(gate.check_pr_filter_parity(self.root), [])
+
+    def test_workflow_without_dorny_action_is_ignored(self):
+        # Only workflows that call dorny/paths-filter are compared; a
+        # push.paths-only workflow has no second copy to drift.
+        self._write(("a/**",), ())
+        (self.root / ".github/workflows/demo.yml").write_text(
+            PARITY_WORKFLOW.format(
+                push_paths=_paths("a/**"),
+                dorny_paths="              - 'a/**'",
+            ).replace(
+                "      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d\n",
+                "",
+            )
+        )
+        self.assertEqual(gate.check_pr_filter_parity(self.root), [])
+
+    def test_mixed_quoted_and_unquoted_dorny_entries_are_compared_whole(self):
+        # Review finding 2 on PR #866: the dorny block is valid YAML with
+        # either quoted or unquoted entries, and a list mixing the forms
+        # must be read whole. The first parser silently compared only the
+        # quoted prefix, so an unquoted-only extra entry (exactly a
+        # one-sided drift) was invisible.
+        self._write(("a/**",), ())
+        (self.root / ".github/workflows/demo.yml").write_text(
+            PARITY_WORKFLOW.format(
+                push_paths=_paths("a/**"),
+                dorny_paths=(
+                    "              - 'a/**'\n"
+                    "              - scripts/unquoted-extra.sh"
+                ),
+            )
+        )
+        violations = gate.check_pr_filter_parity(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn(
+            "detect-changes paths-filter lists scripts/unquoted-extra.sh",
+            violations[0],
+        )
+
+    def test_unquoted_dorny_list_is_compared_not_skipped(self):
+        # The other half of review finding 2: an all-unquoted list made
+        # the first parser skip the workflow entirely, so no parity
+        # comparison ran at all. It must be read and compared.
+        self._write(("a/**", "scripts/push-only.sh"), ())
+        (self.root / ".github/workflows/demo.yml").write_text(
+            PARITY_WORKFLOW.format(
+                push_paths=_paths("a/**", "scripts/push-only.sh"),
+                dorny_paths="              - a/**",
+            )
+        )
+        violations = gate.check_pr_filter_parity(self.root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn(
+            "on.push.paths lists scripts/push-only.sh", violations[0]
+        )
+
+    def test_dorny_call_without_any_list_is_ignored(self):
+        # A filters block with no `any:` list is not the PR-gating
+        # shape (its own consumer would break first); the gate must not
+        # crash or fabricate a comparison for it.
+        self._write(("a/**",), ())
+        (self.root / ".github/workflows/demo.yml").write_text(
+            PARITY_WORKFLOW.format(
+                push_paths=_paths("a/**"),
+                dorny_paths="              - 'a/**'",
+            ).replace("            any:\n", "            other:\n")
+        )
+        self.assertEqual(gate.check_pr_filter_parity(self.root), [])
+
+    def test_violations_name_the_workflow_file(self):
+        # Must produce a real disagreement (a two-sided drift): an empty
+        # dorny list would make _dorny_filter_list return None and skip
+        # the workflow entirely, leaving the assertion vacuously green.
+        self._write(("a/**", "scripts/x.sh"), ("a/**", "scripts/other.sh"))
+        violations = gate.check_pr_filter_parity(self.root)
+        self.assertEqual(len(violations), 2)
+        self.assertTrue(
+            all(v.startswith(".github/workflows/demo.yml: ") for v in violations)
+        )
+
+    def test_main_pr_filter_parity_exit_codes(self):
+        self._write(("a/**", "scripts/x.sh"), ("a/**",))
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(
+                gate.main(["--root", str(self.root), "--pr-filter-parity"]), 1
+            )
+        self.assertIn("workflow PR-filter parity gate: FAIL", err.getvalue())
+        self.assertIn(
+            "Keep the detect-changes paths-filter and on.push.paths identical",
+            err.getvalue(),
+        )
+        self._write(("a/**", "scripts/x.sh"), ("a/**", "scripts/x.sh"))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(
+                gate.main(["--root", str(self.root), "--pr-filter-parity"]), 0
+            )
+        self.assertIn("workflow PR-filter parity gate: OK", out.getvalue())
+
+    def test_repo_workflows_pass_parity_today(self):
+        # The live repository's two dorny workflows (brew-ci.yml,
+        # validate-formulae.yml) must stay in parity; this is the
+        # red-first assertion for the drift class (#722/#731).
+        repo_root = Path(__file__).resolve().parent.parent
+        self.assertEqual(gate.check_pr_filter_parity(repo_root), [])
+
+
 if __name__ == "__main__":
     unittest.main()

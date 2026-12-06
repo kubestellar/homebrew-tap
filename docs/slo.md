@@ -410,6 +410,26 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   gate aggregates every `uses:` SHA pin per action across all workflow
   files and fails on any disagreement; floating tags remain
   Scorecard's concern, not this gate's.
+- **Workflow-lint health** also has a parity gate for the two copies of
+  each PR-relevant path list: `brew-ci.yml` and `validate-formulae.yml`
+  each carry the same list twice — the `on.push.paths` filter that
+  decides whether a push to `main` re-runs the workflow, and the
+  `dorny/paths-filter` `filters: |` block whose `any` output the
+  `detect-changes` job uses to decide whether the main job runs on a
+  `pull_request`. Nothing kept the two hand-synced copies equal: the
+  drift already fired twice (#722 grew `push.paths` without the dorny
+  list, and #731 filed the same two entries for the dorny half), and a
+  third one-sided edit would again let a PR that touches only a
+  brew-relevant helper skip `brew audit + install smoke test` on its
+  own PR. `scripts/check_workflow_paths.py --pr-filter-parity` (same
+  module as the path-filter gate, tested in
+  `scripts/test_check_workflow_paths.py`) fails with a
+  `workflow PR-filter parity gate: FAIL` banner while the two lists in
+  one workflow disagree, naming each side's extra entries; the
+  coverage gate and the parity gate are two modes of one script, so
+  the parity check needs its own `run:` line in the `workflow-paths`
+  job of `actionlint.yml` (a `.github/workflows/` edit this change
+  cannot push; the exact line is in the issue).
 - **Alert-coverage gap for `pull_request_target` `startup_failure` bursts
   (was unalerted; now patrolled):** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows

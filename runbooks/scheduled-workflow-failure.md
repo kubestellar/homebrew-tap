@@ -100,6 +100,17 @@ alert workflow really has not run in 24h.
    unreconciled version mix. Re-pin every occurrence to the same SHA and
    keep the `# vX.Y.Z` version comment in sync, as the banner's guidance
    line says.
+10. For a `workflow PR-filter parity gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_paths.py
+   --pr-filter-parity`): one workflow's `detect-changes` dorny
+   paths-filter list and its `on.push.paths` list disagree — the two
+   copies of the same PR-relevance list that gate the main job for
+   `pull_request` and `push` events respectively. The banner names each
+   side's extra entries. Copy the missing entry to the list that lacks
+   it (the lists are meant to be identical; do not re-derive them). The
+   drift class is the #731 shape: a PR touching only a brew-relevant
+   helper skipped `brew audit + install smoke test` on its own PR.
 
 ## Known Recurring Failure Signatures
 
