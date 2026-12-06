@@ -229,7 +229,7 @@ class PrTargetStartupFailureDocDriftTests(unittest.TestCase):
         patrol_text = (WORKFLOWS_DIR / "startup-failure-patrol.yml").read_text(
             encoding="utf-8"
         )
-        for mode in ("list-runs", "patrol-body"):
+        for mode in ("list-runs", "patrol-body", "patrol-summary"):
             with self.subTest(mode=mode):
                 self.assertIn(
                     f"scripts/startup_failure_patrol.sh {mode}",
@@ -239,6 +239,45 @@ class PrTargetStartupFailureDocDriftTests(unittest.TestCase):
                     "workflow is drifting away from its regression-"
                     "tested half (scripts/test_startup_failure_patrol.sh)",
                 )
+
+    def test_patrol_workflow_wires_the_summary_step(self):
+        # The patrol-summary record is only a live observability record
+        # while an if: always() step invokes it (#839 item 4): without
+        # the step, grep-ing PATROL_SUMMARY: across a patrol run's log
+        # finds nothing and a silently skipped or failed patrol leaves
+        # no grep-able outcome behind. The mode assertion above only
+        # pins that the string appears somewhere in the workflow text;
+        # this one pins the step-level wiring (if: always() plus the
+        # outcome-keyed PATROL_STATUS expression) so a refactor that
+        # drops the step, or rewires it to skip on failure, fails here.
+        patrol_text = (WORKFLOWS_DIR / "startup-failure-patrol.yml").read_text(
+            encoding="utf-8"
+        )
+        # The summary step must run on every exit path: a dead query
+        # (steps.list.outcome == 'failure') still emits its record.
+        self.assertRegex(
+            patrol_text,
+            r"- name: Emit patrol CI-observability summary\n"
+            r"(?:\s*#[^\n]*\n)*"
+            r"\s*if: always\(\)\n",
+            "startup-failure-patrol.yml's patrol-summary step must be "
+            "an if: always() step: without it a failed list query "
+            "skips the record and the patrol's own outcome is "
+            "invisible in the job log",
+        )
+        # PATROL_STATUS must key on the list step's outcome, never on
+        # run_count alone: the list step's `grep -c . || true` writes
+        # run_count=0 even when the query fails, so keying on the count
+        # would read a dead query as a clean window (the exact reading
+        # the record exists to prevent, #839).
+        self.assertIn(
+            "steps.list.outcome == 'success'",
+            patrol_text,
+            "PATROL_STATUS must be derived from steps.list.outcome: "
+            "steps.list.outputs.run_count is set even when the query "
+            "fails, so keying the status on the count alone reads a "
+            "dead query as a clean window",
+        )
 
     def test_patrol_regression_test_exists(self):
         self.assertTrue(

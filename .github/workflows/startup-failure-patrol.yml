@@ -145,3 +145,31 @@ jobs:
             --body-file "$BODY_FILE"
 
           rm -f "$BODY_FILE"
+
+      - name: Emit patrol CI-observability summary
+        # Bounded, stdout-only PATROL_SUMMARY record (the every-sibling-
+        # emits-one convention of fuzz_summary.sh / brew_ci_summary.sh /
+        # unittest_summary.sh / jscpd-ratchet.mjs, see #839): a clean
+        # window, a detected burst and a dead query are otherwise
+        # indistinguishable in the job log, and the patrol is the only
+        # detector for the burst class. Delegated to
+        # scripts/startup_failure_patrol.sh patrol-summary (regression-
+        # tested), so the workflow only passes the earlier steps'
+        # outcomes through. Placed last and if: always() so the record
+        # appears on every exit path, including a failed query (the
+        # record still emits run_count unknown and exit 1, which
+        # surfaces the failure through the job conclusion).
+        # PATROL_STATUS keys on steps.list.outcome, not on run_count:
+        # the list step's `grep -c . || true` still writes run_count=0
+        # when the query fails, so only the step outcome distinguishes
+        # a clean window from a dead one. PATROL_ACTION reads
+        # steps.check.outputs.exists, which is why this step runs after
+        # the check/comment/issue steps rather than right after list.
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PATROL_STATUS: ${{ steps.list.outcome == 'success' && (steps.list.outputs.run_count == '0' && 'pass' || 'burst') || 'query_error' }}
+          RUN_COUNT: ${{ steps.list.outcome != 'success' && 'unknown' || steps.list.outputs.run_count }}
+          LOOKBACK_HOURS: '26'
+          PATROL_ACTION: ${{ steps.list.outcome != 'success' && 'skipped' || ((steps.list.outputs.run_count != '0' && steps.list.outputs.run_count != '') && (steps.check.outputs.exists == 'true' && 'comment' || 'issue') || 'none') }}
+        run: scripts/startup_failure_patrol.sh patrol-summary
