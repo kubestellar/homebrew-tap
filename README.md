@@ -123,13 +123,13 @@ console release you want to install
 ([browse releases](https://github.com/kubestellar/console/releases)):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kubestellar/console/v0.4.0/start.sh | bash
+curl -fsSL https://raw.githubusercontent.com/kubestellar/console/v0.4.1/start.sh | bash
 ```
 
 Prefer to review the script before executing it (the recommended path):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kubestellar/console/v0.4.0/start.sh -o /tmp/kc-console-start.sh
+curl -fsSL https://raw.githubusercontent.com/kubestellar/console/v0.4.1/start.sh -o /tmp/kc-console-start.sh
 less /tmp/kc-console-start.sh    # audit it
 bash /tmp/kc-console-start.sh
 ```
