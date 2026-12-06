@@ -178,6 +178,51 @@ greeting and Copilot conveniences did not run on a single PR event in this
 repository all day, including on the PRs that fixed the very documentation
 of the outage.
 
+#### The burst recurred, and the patrol caught it (2026-12-06 recurrence record)
+
+The 2026-12-04 class recurred. The patrol - dead for its first day (the
+#842 pin failure, fixed 2026-12-05 12:48:51Z by PR #843) - completed its
+**first successful run ever** on 2026-12-06 at 08:19:11 UTC (schedule
+run [47627256495](https://github.com/kubestellar/homebrew-tap/actions/runs/47627256495)),
+and that run did its job: it filed
+[#867](https://github.com/kubestellar/homebrew-tap/issues/867) listing
+**112 in-class runs across 17 branches** in its 26-hour window (cross-validated
+against the Actions API: 96 + 16 runs between 2026-12-05T06:19:11Z and
+2026-12-06T08:19:11Z, zero successes). This is the patrol's first live
+detection, the event its test suite has been modelling.
+
+The classification was re-derived per the ladder above, not inherited:
+
+- **Same signature**: zero jobs (`GET .../runs/<id>/jobs` returns
+  `total_count: 0`), 404 on the run-logs endpoint, on every sampled run
+  (47618608089, 47608634716, 47602467974, all 2026-12-06).
+- **Still sibling-correlated**: every `kubestellar/*` sibling was still
+  failing `pull_request_target` runs `startup_failure` into the morning
+  of 2026-12-06 (`console-marketplace` at 06:53:08Z, `docs` at 07:27:53Z,
+  `kubestellar-mcp` at 07:02:08Z, `console-kb` at 07:10:15Z, `console` at
+  08:27:44Z), so the external condition on GitHub's privileged dispatch
+  path outlived the patrol's entire dead day.
+- **Still not repo-local**: the four workflow files are unchanged since
+  `bf2132a` (2026-11-10, #789) and the affected heads touch only
+  `scripts/` (e.g. `f81cce8`, the `architect/pr-filter-parity-866` head,
+  touches `scripts/check_workflow_paths.py` and its test only).
+
+The response ladder's step 2 (no workflow churn) applies unchanged.
+
+**The dispatch rule was violated a second time, and the cost is
+measured.** PR #843's fix landed 2026-12-05 12:48:51Z; no
+`workflow_dispatch` run followed; the patrol's next execution was the
+following day's cron, not a `workflow_dispatch`, so the burst ran another
+~19.5 hours with no detector: **65 in-class runs** in this repository
+between 2026-12-05T13:18:58Z and 2026-12-06T06:34:42Z stayed invisible
+to the only alert layer for the class, exactly the cost the Closing the
+Loop dispatch rule (landed in #854, 2026-12-05 22:23Z, *after* the fix it
+retrofits) exists to prevent. The rule's first live test was failed by
+the process that landed the fix, one day after the rule landed. When the
+next patrol fix merges, run
+`gh workflow run startup-failure-patrol.yml --repo kubestellar/homebrew-tap`
+- the record above is what waiting for the cron costs.
+
 ### Why it is not a local defect
 
 - The four workflow files are byte-identical between the failing head

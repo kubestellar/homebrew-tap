@@ -464,12 +464,21 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   of a burst is only as complete as its own run cadence — every day the
   patrol does not run (a failed run, a dead schedule, a fix awaiting the
   next cron) permanently drops that day's pre-~06:13 UTC runs from every
-  future window. On 2026-12-05 the patrol's only scheduled run to date
-  failed before its first step (mistyped action pin, #842) and the fix
+  future window. On 2026-12-05 the patrol's first scheduled run failed
+  before its first step (mistyped action pin, #842) and the fix
   (PR #843) was not followed by a `workflow_dispatch` run, so the last 17
   in-class runs of the 2026-12-04 outage will never appear in any
-  auto-filed burst issue. The runbook's Closing the Loop section now
-  carries the dispatch-and-verify rule that prevents a recurrence.
+  auto-filed burst issue. The patrol's first completed run (2026-12-06
+  08:19 UTC, filing #867) then demonstrated both halves of the property
+  in one day: it detected the live recurrence (112 in-class runs across
+  17 branches, still externally correlated), and it also showed what the
+  missing dispatch cost: the 65 in-class runs between the #843 fix and
+  that cron sat unwatched by the only detector for ~19.5 hours because
+  the fix was again left to the next cron rather than dispatched (the
+  runbook's 2026-12-06 recurrence record carries both figures). The
+  runbook's Closing the Loop section carries the dispatch-and-verify
+  rule that prevents a recurrence; the 2026-12-06 event is its first
+  recorded violation.
 
 ## Recommendations (no backend configured)
 
