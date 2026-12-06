@@ -18,6 +18,7 @@
 #   workflow_failure_notify.sh check-existing-issue
 #   workflow_failure_notify.sh canary-run-count
 #   workflow_failure_notify.sh canary-body
+#   workflow_failure_notify.sh canary-summary
 #
 # Required env vars (mirroring the workflow_run event context):
 #   WORKFLOW_NAME   - e.g. "Fuzzing"
@@ -92,8 +93,52 @@
 # WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure" — no new mode
 # needed for that half.
 #
+# canary-summary mode uses (to be called from an `if: always()` step of
+# .github/workflows/alert-canary.yml once the workflow half lands, the
+# same two-half shape the patrol's PATROL_SUMMARY record took — #839
+# script half / #855 wiring):
+#   REPOSITORY        - e.g. "kubestellar/homebrew-tap"
+#   ALERT_FILE        - e.g. "scheduled-workflow-failure-issue.yml"
+#   CANARY_STATUS     - the canary's outcome vocabulary, mirroring
+#                       PATROL_STATUS: "pass" (query succeeded, the
+#                       alert workflow ran in the window), "stale" (query
+#                       succeeded, zero runs — the canary's alarm
+#                       condition, the detected state this record
+#                       exists to make grep-able), or "query_error" (the
+#                       canary-run-count query failed; run_count is
+#                       unknown, never zero)
+#   RUN_COUNT         - the canary-run-count step's count (0 for a stale
+#                       window; for query_error pass the literal
+#                       "unknown" so the record cannot be mistaken for
+#                       a clean zero)
+# Optional:
+#   WINDOW_HOURS      - the window the count was measured over (default
+#                       24, matching canary-run-count's own default)
+#   CANARY_ACTION     - what the canary did about the window ("none"
+#                       for a pass, "comment" or "issue" when it filed
+#                       or commented on the workflow-failure alarm,
+#                       "skipped" when the alarm steps were skipped
+#                       after a query error); defaults to "unknown"
+# canary-summary prints a single `CANARY_SUMMARY:
+# {status,run_count,window_hours,action}` line via
+# scripts/lib_emit_summary.sh (the shared bash owner of the
+# `'<PREFIX>: {json}'` CI summary wire contract), plus the generic
+# $GITHUB_STEP_SUMMARY table when that variable is set — the
+# every-sibling-emits-one convention fuzz_summary.sh, brew_ci_summary.sh,
+# unittest_summary.sh, jscpd-ratchet.mjs and startup_failure_patrol.sh's
+# patrol-summary established (#544, #730, #726, #735, #811, #829, #839).
+# The canary is the alerting layer's own watchdog — the one workflow in
+# this repository whose scheduled green run otherwise leaves nothing
+# grep-able behind (its job log today shows only the run-count echo and
+# the Actions step name), so a clean window, a detected stale alert
+# workflow, and a dead query are indistinguishable from the log alone.
+#
 # Exit status: 0 on success (including failed-jobs' swallow-on-error
-# case), 1 on missing mode or missing required env var.
+# case), 1 on missing mode or missing required env var. canary-summary
+# exits 0 when CANARY_STATUS is "pass" or "stale" and 1 on
+# "query_error" or any other value, so a step wired with `if: always()`
+# still surfaces the query failure through the job conclusion — the
+# same contract patrol-summary established for the patrol's own record.
 
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
 set -uo pipefail
@@ -260,8 +305,33 @@ case "$mode" in
     printf 'No run of `%s` in the last 24h. It may be disabled (60 days of inactivity), have a broken `workflow_run.workflows` list, or be failing before it starts. Check https://github.com/%s/actions/workflows/%s and see runbooks/scheduled-workflow-failure.md. Canary run: %s/%s/actions/runs/%s\n' \
       "$ALERT_FILE" "$REPOSITORY" "$ALERT_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"
     ;;
+  canary-summary)
+    require REPOSITORY
+    require ALERT_FILE
+    require CANARY_STATUS
+    require RUN_COUNT
+    # run_count keeps its caller-given form: 0 for a stale window, N for
+    # a healthy one, or the literal "unknown" after a failed query.
+    # Forcing every value through :str keeps "unknown" from being read
+    # as a clean zero by anything parsing the record numerically, and
+    # keeps a numeric count textual so 0-vs-unknown stays
+    # distinguishable in the fixed key order below — the same rule
+    # patrol-summary's RUN_COUNT carries (startup_failure_patrol.sh).
+    emit_ci_summary CANARY_SUMMARY \
+      status:str="${CANARY_STATUS}" \
+      run_count:str="${RUN_COUNT}" \
+      window_hours="${WINDOW_HOURS:-24}" \
+      action:str="${CANARY_ACTION:-unknown}"
+    # A query_error (or an unexpected status value) must not read as a
+    # passing canary: the record is emitted first (so the failure is
+    # still grep-able), then the exit status carries it to the job
+    # conclusion for an if: always() step.
+    if [ "$CANARY_STATUS" != "pass" ] && [ "$CANARY_STATUS" != "stale" ]; then
+      exit 1
+    fi
+    ;;
   *)
-    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body)" >&2
+    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|canary-summary)" >&2
     exit 1
     ;;
 esac

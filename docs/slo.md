@@ -332,6 +332,38 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   unchanged (the workflow captures the former in a command
   substitution and greps it for the run count; the latter's stdout
   becomes the issue body).
+- **Alert-canary health** will have the matching structured-summary record
+  for the canary itself once the workflow step that invokes it lands:
+  `scripts/workflow_failure_notify.sh` (tested in
+  `scripts/test_workflow_failure_notify_canary_summary.sh`) gained a
+  `canary-summary` mode that emits a bounded `CANARY_SUMMARY:` line
+  (status/run_count/window_hours/action — no exporter, no external data
+  flow) via `scripts/lib_emit_summary.sh`, the bash owner of the shared
+  `'<PREFIX>: {json}'` contract, the same two-half shape the patrol's
+  `PATROL_SUMMARY` record took. The record distinguishes a healthy
+  window (`pass`, the measured count) from the canary's alarm condition
+  (`stale`, count 0 — the detected state, not a canary failure) from a
+  failed query (`query_error`, run_count `unknown` — never a clean
+  zero — and exit 1), so a green canary run leaves a grep-able outcome
+  behind and a dead query cannot read as a healthy window. **The mode is
+  not yet invoked by any workflow**: `alert-canary.yml` still calls
+  only `canary-run-count`, `check-existing-issue` and `canary-body`, so
+  no `CANARY_SUMMARY:` line appears in a canary run's log until an
+  `if: always()` `canary-summary` step is added to
+  `.github/workflows/alert-canary.yml` (that edit needs workflows-write
+  access this change's author did not have). Until then, this entry
+  describes the script's contract, not a live observability record —
+  grep for `CANARY_SUMMARY:` and you will find only the test suite. The
+  canary is the alerting layer's own watchdog (the one scheduled
+  workflow in this repository whose green run otherwise leaves nothing
+  grep-able behind but a free-text run-count echo), and the only one
+  still running repo scripts with no structured record once the patrol's
+  lands, so its own outcome record closes the same
+  every-sibling-emits-one gap the fuzz/brew-ci/unittest/jscpd/patrol
+  records closed for their steps once wired. The `canary-run-count`,
+  `check-existing-issue` and `canary-body` modes stay stdout-only
+  unchanged (the workflow captures the first in a command substitution;
+  the others' stdout feeds issue bodies).
 - **Workflow-lint health** has the matching structured-summary record for
   the third `actionlint.yml` job: the `workflow-paths` job ("path filters
   cover invoked files", the gate added in #793) already ran
