@@ -54,6 +54,10 @@ kubestellar-ops clusters health
 
 # Run the deployment tool as an MCP server for Claude Code
 kubestellar-deploy --mcp-server
+
+# Print the exact version, build date and git commit of each tool
+kubestellar-ops version
+kubestellar-deploy version
 ```
 
 ### Configuration
@@ -182,6 +186,29 @@ brew install kc-agent
 # Start the agent (runs on localhost:8585)
 kc-agent
 ```
+
+### Checking which build you have
+
+Each binary reports its exact build - version, commit and build time - from
+its own version command:
+
+```bash
+# kc-agent: version, commit SHA and build time
+kc-agent --version
+# kc-agent version 0.4.0 (commit: 1a2b3c4, built: 2026-12-05T01:30:51Z)
+
+# kubestellar-ops / kubestellar-deploy: version, build date and git commit
+kubestellar-ops version
+kubestellar-deploy version
+```
+
+`brew info` shows the formula's declared version, not the installed binary's
+self-reported one, so the version commands above are the way to tell which
+build you are actually running. That matters if you installed or upgraded
+during the January-29 to December-4 2026 nightly-clobber era, when the stable
+channel briefly served nightly builds on some days; the
+[nightly-clobber postmortem](docs/postmortems/2026-01-29-nightly-clobber-stable-channel.md)
+records the full history and the channel-integrity fixes.
 
 ### Configuration
 
