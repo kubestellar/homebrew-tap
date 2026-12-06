@@ -30,15 +30,26 @@ daily [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol
 joined the watch list when it landed, so all eight
 watched workflows now run on a schedule or `main`-branch push and are
 covered by the alert. The patrol's own liveness — the mode where it
-never runs at all, which no `workflow_run` arm can see — is covered by
-the canary's patrol-liveness half tracked in
-[#837](https://github.com/kubestellar/homebrew-tap/issues/837):
+never runs at all, which no `workflow_run` arm can see, will be covered
+by the canary's patrol-liveness half once the workflow step lands
+(tracked in
+[#837](https://github.com/kubestellar/homebrew-tap/issues/837)):
 `scripts/workflow_failure_notify.sh` gained the tested
 `patrol-canary-run-count` / `patrol-canary-body` modes for a second
 `alert-canary.yml` liveness step that files the same deduplicated
 `workflow-failure` issue shape when zero patrol runs appear in 24h (a
 patrol that stops running re-opens the pre-patrol blindness this
 document records, so the canary checks the patrol too).
+**The step is not yet invoked by any workflow**: `alert-canary.yml`
+still calls only `canary-run-count`, `check-existing-issue` and
+`canary-body`, so a patrol that never runs files no alarm until the
+`if: always()` patrol-liveness step is added to
+`.github/workflows/alert-canary.yml` (its shape is a mirror of the
+existing `Check alert workflow ran in last 24h` step and is specified
+in #837; that edit needs workflows-write access). Until then, this
+entry describes the script modes' contract, not a live alert: the
+patrol's never-runs mode remains unwatched exactly as it was before
+#837's script half landed.
 
 ## User-facing service
 
