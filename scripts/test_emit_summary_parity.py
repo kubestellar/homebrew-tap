@@ -142,6 +142,30 @@ class TestStepSummaryTableParity(unittest.TestCase):
         self.assertNotIn("a`b", bash_table)
         self.assertIn("a&#96;b &#91;x&#93;(https://evil.example) &lt;&amp;&gt; c\\|d", bash_table)
 
+    def test_trailing_newline_values_stay_parity_identical(self):
+        # The bash owner routes value cells through command substitution
+        # (md_escape_field), which strips trailing newlines, while the
+        # Python/Node replace chains preserve them. At merge-base the
+        # pipe-only form kept all three byte-identical on such values, so
+        # this row pins that the strong-escaping rework does not fork the
+        # owners on a value ending in a newline (the fix splits the
+        # trailing run off, escapes the body, and re-appends the run).
+        prefix = "BREW_CI_SUMMARY"
+        for note in ("x\n", "a\nb\n\n", "`x`\n", "\n"):
+            with self.subTest(note=note):
+                fields = {"status": "success", "note": note, "formula_count": 4}
+                with tempfile.NamedTemporaryFile("w", delete=False, suffix=".md") as f:
+                    path = f.name
+                self.addCleanup(os.unlink, path)
+                _run_bash(prefix, fields, step_summary=path)
+                bash_table = Path(path).read_text(encoding="utf-8")
+                py_table = "\n".join(les.format_step_summary_table(prefix, fields)) + "\n"
+                self.assertEqual(bash_table, py_table)
+                # The trailing newline survived into the rendered row (and
+                # the backtick case was still entity-escaped, not raw).
+                expected_cell = note.replace("`", "&#96;")
+                self.assertIn(f"| ✅ success | {expected_cell} | 4 |", py_table)
+
 
 if __name__ == "__main__":
     unittest.main()

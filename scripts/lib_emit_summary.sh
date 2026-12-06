@@ -142,7 +142,7 @@ _emit_summary_step_table() {
     fi
   done
 
-  local header="|" divider="|" row="|" i key value
+  local header="|" divider="|" row="|" i key value trailing_newlines
   for ((i = 0; i < ${#keys[@]}; i++)); do
     key="${keys[$i]}"
     value="${values[$i]}"
@@ -155,7 +155,14 @@ _emit_summary_step_table() {
       # The status cell is repo-vocabulary (pass/fail/success/...), so it
       # keeps its raw form plus the icon; every other value cell is
       # caller-controlled and gets the strong escaping rule.
-      value="$(md_escape_field "$value")"
+      # Command substitution strips trailing newlines, which would fork
+      # this owner from the Python/Node twins (their replace chains
+      # preserve them, as did the pipe-only form this replaced), so the
+      # run of trailing newlines is split off, the body alone is escaped
+      # through the substitution, and the run is re-appended after it.
+      trailing_newlines="${value##*[!$'\n']}"
+      value="${value%"$trailing_newlines"}"
+      value="$(md_escape_field "$value")$trailing_newlines"
     fi
     header+=" $(_emit_summary_humanize "$key") |"
     divider+="--------|"

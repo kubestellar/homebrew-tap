@@ -267,6 +267,25 @@ test('step-summary value cells escape markdown metacharacters', () => {
   assert.doesNotMatch(out, /a`b/);
 });
 
+// A value ending in a newline keeps that newline: the Node owner's
+// replace-chain mdEscapeField preserves it, which is the reference
+// behaviour the bash owner's command-substitution route must match
+// (pinned across owners by the trailing-newline rows in both parity
+// suites). The ratchet itself passes repo-constant strings, so this
+// pins the formatter directly.
+test('step-summary value cells keep trailing newlines', () => {
+  const out = formatStepSummaryTable('T', {
+    status: 'pass',
+    note: 'x\n',
+  }).join('\n');
+  assert.ok(out.includes('| ✅ pass | x\n |'));
+  const out2 = formatStepSummaryTable('T', {
+    status: 'pass',
+    note: 'a`b\n\n',
+  }).join('\n');
+  assert.ok(out2.includes('| ✅ pass | a&#96;b\n\n |'));
+});
+
 // Number-rendering unit tests for lib_emit_summary.mjs's jsonValue()
 // (the branch scripts/test_lib_emit_summary_parity.py cannot reach):
 // the parity harness feeds the Node side through json.dumps/JSON.parse,

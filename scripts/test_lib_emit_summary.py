@@ -206,6 +206,23 @@ class TestStepSummary(unittest.TestCase):
         self.assertNotIn("[x](https://evil.example)", "\n".join(lines))
         self.assertNotIn("a`b", "\n".join(lines))
 
+    def test_format_table_keeps_trailing_newlines(self):
+        # md_escape_field is a plain replace chain here, so a value ending
+        # in a newline keeps it — this is the reference behaviour the bash
+        # owner's command-substitution route must preserve (its fix splits
+        # the trailing run off and re-appends it), pinned across owners by
+        # the trailing-newline parity rows in test_emit_summary_parity.py
+        # and test_lib_emit_summary_parity.py.
+        lines = les.format_step_summary_table("T", {"status": "pass", "note": "x\n"})
+        self.assertEqual(
+            lines,
+            ["### T", "", "| Status | Note |", "|--------|--------|", "| ✅ pass | x\n |", ""],
+        )
+        lines2 = les.format_step_summary_table(
+            "T", {"status": "pass", "note": "a`b\n\n"}
+        )
+        self.assertIn("| ✅ pass | a&#96;b\n\n |", lines2)
+
     def test_format_table_benign_values_unchanged(self):
         # No over-escaping: a benign value renders byte-identically, and
         # the status icon prefix stays outside the escaping.
