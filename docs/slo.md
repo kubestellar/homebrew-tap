@@ -107,10 +107,15 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `Formula/**` changes.** `goreleaserbot` pushes formula updates directly to
   `main` on every upstream release, with no associated PR or review (originally
   flagged in [#414](https://github.com/kubestellar/homebrew-tap/issues/414),
-  now closed — this contradicts `.github/branch-protection-policy.md`'s
-  stated "only maintainers via PR merge" rule, and the remaining
-  branch-protection action item is tracked in
-  [#678](https://github.com/kubestellar/homebrew-tap/issues/678)).
+  now closed). This remains a deliberate, documented exception rather than an
+  open action item: `main` is protected with the two required CI contexts
+  (`brew-ci gate`, `unit tests + drift check`), force-push/deletion disabled,
+  and `enforce_admins: false` as the scoped bypass that admits the bot's
+  admin-PAT formula pushes, applied by the repo admin on 2026-10-09 and
+  recorded in [#678](https://github.com/kubestellar/homebrew-tap/issues/678)
+  (see `.github/branch-protection-policy.md` and
+  [`runbooks/apply-main-branch-protection.md`](../runbooks/apply-main-branch-protection.md)
+  for the applied shape).
   `brew-ci.yml`'s `on: push` run for
   that commit is the first automated check it receives, and it runs *after*
   the change is already live to `brew install`/`brew upgrade` — so "Time to
