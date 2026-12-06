@@ -29,6 +29,18 @@ The alert workflow itself is monitored by
 `Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
 workflow was disabled (60 days of inactivity) or its trigger list was broken.
 
+The canary covers the patrol's own liveness too (the second check tracked in
+[#837](https://github.com/kubestellar/homebrew-tap/issues/837)): a patrol run
+that merely fails is already visible to the alert workflow's
+`workflow_run` arm, but a patrol that **never runs at all** (disabled, broken
+schedule trigger) is invisible to every arm, and the patrol is the only
+detector for the burst class this section teaches. The canary's
+patrol-liveness half resolves its run count through
+`scripts/workflow_failure_notify.sh patrol-canary-run-count` and renders its
+alarm through `patrol-canary-body` (both regression-tested in
+`scripts/test_workflow_failure_notify_patrol_canary.sh`), filing the same
+deduplicated `Workflow failure: Startup Failure Patrol` issue shape.
+
 The canary can also fail its own job: it resolves the run count through
 `scripts/workflow_failure_notify.sh canary-run-count`, which exits 1 when its
 `gh run list` query fails (expired token, API outage) rather than reporting a

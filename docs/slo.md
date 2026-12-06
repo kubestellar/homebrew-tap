@@ -29,7 +29,16 @@ and `validate-formulae.yml` (see [#479](https://github.com/kubestellar/homebrew-
 daily [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
 joined the watch list when it landed, so all eight
 watched workflows now run on a schedule or `main`-branch push and are
-covered by the alert.
+covered by the alert. The patrol's own liveness — the mode where it
+never runs at all, which no `workflow_run` arm can see — is covered by
+the canary's patrol-liveness half tracked in
+[#837](https://github.com/kubestellar/homebrew-tap/issues/837):
+`scripts/workflow_failure_notify.sh` gained the tested
+`patrol-canary-run-count` / `patrol-canary-body` modes for a second
+`alert-canary.yml` liveness step that files the same deduplicated
+`workflow-failure` issue shape when zero patrol runs appear in 24h (a
+patrol that stops running re-opens the pre-patrol blindness this
+document records, so the canary checks the patrol too).
 
 ## User-facing service
 
