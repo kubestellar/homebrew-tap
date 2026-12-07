@@ -12,6 +12,15 @@ permissions:
   contents: read
   actions: read
 
+# Same cancel-in-progress group shape actionlint.yml/codeql.yml use
+# (#626): scorecard.yml has no pull_request trigger, so the only
+# same-ref contention is push bursts (goreleaserbot's per-formula
+# commits, merge trains), which is exactly the case a
+# cancel-in-progress group exists for (#869).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analysis:
     uses: kubestellar/infra/.github/workflows/reusable-scorecard.yml@cfe3dcacb317e67ccf3701c98bc0416a7712cfbf # pin to main 2026-09-17

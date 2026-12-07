@@ -419,6 +419,26 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   gate aggregates every `uses:` SHA pin per action across all workflow
   files and fails on any disagreement; floating tags remain
   Scorecard's concern, not this gate's.
+- **Workflow-lint health** also has a gate for push-burst run waste: the
+  `workflow-paths` job of `actionlint.yml` runs
+  `scripts/check_workflow_concurrency.py` (tested in
+  `scripts/test_check_workflow_concurrency.py`) as a sibling of its
+  path-filter, job-timeout and action-pin gates, so a workflow
+  triggered by `push` that omits a top-level `concurrency:` group or
+  its `cancel-in-progress: true` fails the
+  `path filters cover invoked files` check with a
+  `workflow push-concurrency gate: FAIL` banner instead of silently
+  running duplicate analyses on heads a later commit supersedes (the
+  gap tracked in
+  [#869](https://github.com/kubestellar/homebrew-tap/issues/869):
+  `scorecard.yml` was the last bare push-triggered workflow, and
+  goreleaserbot's per-formula push bursts — one commit per formula,
+  seconds apart — produced seven overlapping Scorecard pairs in 30
+  push runs). Scope is `push` only: a `pull_request`-triggered
+  workflow keyed on `github.ref` sees one ref per branch, where a
+  cancel-in-progress group buys nothing. The script half landed in
+  [#870](https://github.com/kubestellar/homebrew-tap/pull/870) and the
+  wiring landed with the `scorecard.yml` group it made green.
 - **Workflow-lint health** also has a parity gate for the two copies of
   each PR-relevant path list: `brew-ci.yml` and `validate-formulae.yml`
   each carry the same list twice — the `on.push.paths` filter that

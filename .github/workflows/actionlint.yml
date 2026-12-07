@@ -119,6 +119,14 @@ jobs:
         # workflows and fails on any disagreement.
         run: python3 scripts/check_workflow_action_pins.py
 
+      - name: Check push-triggered workflows declare a concurrency group
+        # Gate for #869: every workflow triggered by `push` must declare
+        # a cancel-in-progress concurrency group, or a burst of pushes
+        # (goreleaserbot's per-formula commits, merge trains) duplicates
+        # every run on heads the next commit supersedes. scorecard.yml
+        # was the last bare one (#403/#626 covered the siblings).
+        run: python3 scripts/check_workflow_concurrency.py
+
       - name: Emit CI-observability summary
         if: always()
         env:

@@ -57,6 +57,11 @@ branch = True
 #     `Unable to resolve action` error before its first step). A silent
 #     regression here could let the next mistyped pin reach a scheduled
 #     run on main instead of failing this PR check.
+#   * check_workflow_concurrency.py - the push-concurrency gate added
+#     for #869 (scorecard.yml was the only push-triggered workflow
+#     without a cancel-in-progress group, so goreleaserbot's per-formula
+#     push bursts ran duplicate Scorecard analyses). A silent regression
+#     here could let the next bare push-triggered workflow reach main.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -66,6 +71,7 @@ include =
     scripts/check_workflow_paths.py
     scripts/check_workflow_timeouts.py
     scripts/check_workflow_action_pins.py
+    scripts/check_workflow_concurrency.py
 
 [report]
 show_missing = True
