@@ -96,27 +96,40 @@ check *which step* failed:
 Skipping this check risks an unnecessary rollback (and user-facing pin/unpin
 churn) for a problem that isn't actually in the formula.
 
-### Known issue: nightly builds can clobber the `kc-agent` stable channel
+### Resolved incident: nightly builds clobbering the `kc-agent` stable channel
 
-`Formula/kc-agent.rb` has no dedicated nightly formula, unlike
-`kubestellar-ops`/`kubestellar-deploy` (which always publish in lockstep
-with each other). A nightly goreleaser run in `kubestellar/console` and a
-stable release both publish to this same file, so whichever ran most
-recently wins — `brew install kubestellar/tap/kc-agent` can silently serve
-a nightly build under the stable channel for the rest of the day until the
-next stable release happens to run. See
+This section previously described a live hazard: a nightly goreleaser run in
+`kubestellar/console` and a stable release both published to
+`Formula/kc-agent.rb`, so whichever ran most recently won and
+`brew install kubestellar/tap/kc-agent` could silently serve a nightly build
+under the stable channel. See
 [#423](https://github.com/kubestellar/homebrew-tap/issues/423).
 
-`scripts/validate_formulae.py` prints a `WARN:` line (and a "Nightly channel
-warnings" section in the job step summary) whenever `kc-agent.rb`'s version
-looks like a nightly build, so this is visible in `validate-formulae.yml`
-runs instead of a silent surprise — but it is a **warning, not a failure**:
-the actual fix must land in `kubestellar/console`'s goreleaser `brews`
-config (publish nightlies to a separate formula, e.g. `kc-agent-nightly`,
-or skip brew publishing for nightlies entirely), which is outside this
-repo. If you see this warning, it does not by itself mean the current
-`kc-agent.rb` is broken — check the version to see whether it happens to be
-a working nightly build or a genuinely bad one before triaging as above.
+That defect is **resolved as of 2026-12-04**: the upstream release workflows
+now withhold the tap publish token on nightly releases, so nightlies no
+longer write to this tap at all —
+[kubestellar/console#25207](https://github.com/kubestellar/console/pull/25207)
+(merged 2026-12-04T06:55:12Z, the `kc-agent` stable channel) and
+[kubestellar/kubestellar-mcp#1417](https://github.com/kubestellar/kubestellar-mcp/pull/1417)
+(merged 2026-12-04T23:35:50Z, the same withhold ported to the
+`kubestellar-ops`/`kubestellar-deploy` pair). The hold was verified on the
+first nightly cycle after the fix (2026-12-05) and on every cycle since;
+the authoritative record, including the timeline and the action items this
+section replaces, is the postmortem
+[2026-01-29-nightly-clobber-stable-channel.md](../docs/postmortems/2026-01-29-nightly-clobber-stable-channel.md)
+(status RESOLVED).
+
+`scripts/validate_formulae.py` still prints a `WARN:` line (and a "Nightly
+channel warnings" section in the job step summary) whenever `kc-agent.rb`'s
+version looks like a nightly build, in `validate-formulae.yml` runs. With the
+fix in place this warning is the **regression tripwire**, not a live
+condition: per the postmortem's action items it is the detector for this
+class, so if it reappears, a nightly publish has regressed — check the
+upstream release workflow's tap-token withhold before triaging the formula
+itself. It remains a **warning, not a failure**, and a recurrence does not
+by itself mean the current `kc-agent.rb` is broken — check the version to
+see whether it happens to be a working nightly build or a genuinely bad one
+before triaging as above.
 
 ---
 
