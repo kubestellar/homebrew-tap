@@ -91,3 +91,24 @@ Formula versions, URLs, and checksums are **automatically synchronized** by GoRe
   `gh pr create --body-file`), do not commit that file — it is not part of
   the tap and only clutters the repository root. `.gitignore` excludes the
   common `pr-body.txt` pattern for this reason.
+
+### PRs from forks: workflows await maintainer approval
+
+A PR opened from a fork by a first-time contributor starts with its
+workflows **awaiting approval**: GitHub gates workflow runs on fork PRs
+until a maintainer approves them, so the Checks tab shows each of
+`Homebrew CI`, `Validate Formulae`, `CodeQL Analysis`, and `Copilot DCO`
+in the `action_required` (or "awaiting approval") state rather than
+running. This is GitHub's first-contribution gate, not a CI failure:
+
+- A maintainer starts the runs via the PR page → **Checks** → the
+  awaiting workflow → **"Approve and run"** (or the "This workflow is
+  awaiting approval" banner at the top of the Checks tab). One click
+  covers the whole PR.
+- Pushing a new commit to the PR can re-arm the gate; that needs one
+  more approval click, not a change to the PR.
+- The required checks (`brew-ci gate`, `unit tests + drift check`)
+  cannot report before the approval, so a fork PR whose checks sit
+  unstarted for hours is waiting on this gate, not on broken CI.
+- The local-run commands in **Local validation** above reproduce every
+  gate before you push, so the wait does not have to be blind.
