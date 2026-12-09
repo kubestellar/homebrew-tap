@@ -306,6 +306,20 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "the rule that cites it must move together",
         )
 
+    def test_runbook_records_the_full_comment_page_refusal(self):
+        # #921 (console-kb #4118's contract): the audit refuses to
+        # judge a tracker whose comment page comes back exactly full,
+        # because the all-clear can sit past page 1. The runbook must
+        # record that refusal so a responder reading a red audit knows
+        # the timeline needs a by-hand walk.
+        self.assertIn(
+            "refused rather than judged",
+            self.runbook_text,
+            "the close-audit paragraph no longer records the "
+            "full-comment-page refusal (#921); flip the runbook "
+            "sentence and this pin in the same PR",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

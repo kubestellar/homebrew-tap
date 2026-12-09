@@ -632,7 +632,11 @@ done
   pushes older trackers toward page 1's edge, the blind spot #913
   fixed); a listing still full at the walk's page cap fails loudly
   rather than auditing a truncated read, and each tracker's comment
-  read stays single-page (measured 2026-12-08 at 11/2/5 comments across
+  read stays single-page with the same refusal on a full page (#921,
+  the console-kb #4118/#4119 contract: a page that comes back exactly
+  100 comments may hold the all-clear past page 1, so that timeline is
+  refused rather than judged - walk it by hand before judging the
+  close) (measured 2026-12-08 at 11/2/5 comments across
   the three then-closed trackers - patrol-driven, one comment per daily
   run).
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
