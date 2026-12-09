@@ -780,6 +780,52 @@ code=$?
 assert_exit_code "patrol-body no-summary-leak exit" 0 "$code"
 assert_not_contains "patrol-body no-summary-leak" "$output" "PATROL_SUMMARY"
 
+# --- patrol-body: the branch-dedup check must not SIGPIPE the writer ---
+# The dedup loop pipes printf into grep -qxF under `set -uo pipefail`
+# (the library banner requires it). grep -q exits at the first match
+# while printf is still writing, so once branch_summary is large the
+# writer takes SIGPIPE (141), pipefail fails the pipeline with the
+# needle PRESENT, and the branch is appended a second time - inflating
+# the branch count the same body reports. This is the production half
+# of the class #907 filed for test_lib.sh's assert helpers (fixed for
+# the library by #908); this site survived that fix because its scope
+# was the test library.
+# The reachability shape: branch names are attacker-chosen PR source
+# branches (up to ~245 bytes each) and the patrol walks up to
+# MAX_PAGES*PER_PAGE=1000 in-window runs, so ~270+ distinct long branch
+# names push branch_summary past the pipe buffer (~61KB on this host's
+# runners), where the dedup check for an early-inserted branch races on
+# every later run of it. A synthetic flood of 300 distinct 230-byte
+# branches with the first branch repeated on run 301 reproduces the
+# racing shape deterministically enough to fail the -q form (measured
+# ~30-90% miss rate at that size) while the no-q form never misses.
+sigpipe_branch="$(printf 'sigpipe-flood-a%.0s' {1..220})"
+sigpipe_rows="$sigpipe_branch"$'\n'
+for n in $(seq 2 300); do
+  sigpipe_rows="${sigpipe_rows}$(printf 'sigpipe-flood-b%.0s' {1..218})-${n}"$'\n'
+done
+# run 301 repeats the FIRST branch: its line sits at the top of a
+# ~70KB branch_summary, the exact early-match position grep -q exits
+# at while the writer still has tens of KB buffered.
+sigpipe_rows="${sigpipe_rows}${sigpipe_branch}"$'\n'
+sigpipe_tsv=""
+run_id=200
+while IFS="$(printf '\n')" read -r row; do
+  [ -n "$row" ] || continue
+  run_id=$((run_id + 1))
+  sigpipe_tsv="${sigpipe_tsv}${run_id}$(printf '\t')PR Verifier$(printf '\t')2026-12-05T02:00:00Z$(printf '\t')${row}"$'\n'
+done <<SIGPIPE_EOF
+$sigpipe_rows
+SIGPIPE_EOF
+output=$(printf '%s' "$sigpipe_tsv" | NOW="2026-12-05 04:00 UTC" \
+  REPOSITORY="kubestellar/homebrew-tap" "$SCRIPT" patrol-body 2>&1)
+code=$?
+assert_exit_code "patrol-body sigpipe-flood exit" 0 "$code"
+# 301 runs, 300 distinct branches: a racing dedup miss appends the
+# first branch a second time and reports 301 branch(es).
+assert_contains "patrol-body sigpipe-flood exact counts" "$output" \
+  '**301 run(s) across 300 branch(es).**'
+
 # --- error contract: unknown mode and no mode ---
 output=$("$SCRIPT" bogus-mode 2>&1)
 code=$?

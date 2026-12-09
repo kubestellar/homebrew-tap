@@ -315,7 +315,15 @@ EOF2
         "$run_id" "$REPOSITORY" "$run_id" "$(md_escape_field "$wf_name")" \
         "$created_at" "$(md_escape_field "$branch")"
       run_count=$((run_count + 1))
-      if ! printf '%s\n' "$branch_summary" | grep -qxF "$branch"; then
+      # No grep -q here (SIGPIPE race under pipefail, the class #907
+      # filed for the test library's assert helpers): grep -q exits at
+      # the first match while printf is still writing, so on a large
+      # branch_summary the writer takes SIGPIPE (141), pipefail fails
+      # the pipeline with the needle PRESENT, and the branch is
+      # appended a second time - inflating branch_count below. grep
+      # without -q reads all stdin, so the writer can never race it;
+      # exit-status semantics are identical.
+      if ! printf '%s\n' "$branch_summary" | grep -xF "$branch" >/dev/null; then
         branch_summary="${branch_summary}${branch}
 "
       fi
