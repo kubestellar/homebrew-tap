@@ -422,6 +422,65 @@ record for the class in this repository; its dated patrol comments (or
 the clean-window all-clear the Closing the Loop section describes) are
 the tracker's continuation.
 
+#### The burst's fourth day, and the patrol's first comment-continuation (2026-12-09 record)
+
+The burst ran into a fourth consecutive day the patrol covered, and
+this time the patrol *commented* instead of filing: run
+[48260730204](https://github.com/kubestellar/homebrew-tap/actions/runs/48260730204)
+(2026-12-09 08:25:41 UTC, `schedule`, `success`, `PATROL_SUMMARY:
+{"status":"burst","run_count":"64","lookback_hours":26,"action":"comment"}`)
+found **64 in-window runs across 12 branches** (26-hour lookback, i.e.
+from 2026-12-08 ~06:25 UTC; re-derived from the Actions API: 39 on
+2026-12-08 through the 18:43:34Z event, 25 on 2026-12-09 through the
+07:42:26Z event; the record branches `ops/record-dec8-patrol-third-firing-906`
+and `ops/patrol-liveness-canary-wiring`, `scanner/fix-913`, the
+`ci/fix-test-lib-sigpipe` SIGPIPE fix and the
+`telemetry/dedup-dead-query-fatal` fix among the 12). Per workflow:
+PR Verifier 24, Copilot PR Automation 20, Greetings 10, AI Fix with
+Copilot 10. Still zero `pull_request_target` successes in this
+repository since 2026-11-30T07:49:54Z (the newest success on record),
+and the four workflow files remain unchanged since `bf2132a`
+(2026-11-10).
+
+The reason this firing *commented* is the other half of the dedup
+design working as intended for the first time on this burst, and it is
+worth recording as the positive control for the reopen rule the prior
+day's record could only state: the Dec-8 tracker
+[#906](https://github.com/kubestellar/homebrew-tap/issues/906) had
+been closed at 2026-12-08T19:00:43Z by the merge of record PR
+[#909](https://github.com/kubestellar/homebrew-tap/pull/909) (its body
+carried `Fixes #906` while its own prose said the tracker stays open
+until the patrol posts its clean-window all-clear - the third
+premature close, and the same self-contradictory-body shape as
+#893's), and it was reopened bare at 2026-12-09T04:31:44Z on live
+evidence (11 in-class runs after the close, newest 02:27:37Z). Because
+the reopen held, the patrol's dedup step found the open tracker (`Found
+existing issue #906`, run log 08:25:50Z), commented the Dec-9 window
+on its timeline
+([7545037669](https://github.com/kubestellar/homebrew-tap/issues/906#issuecomment-7545037669),
+08:25:51Z) and set `action: comment` - so for the first time in this
+burst the count record *continued* on one timeline instead of forking
+into a fifth issue (#867 → #890 → #906 → a fifth). Every prior firing
+filed fresh because its predecessor tracker had been closed while the
+burst was live; this firing is what the same patrol looks like when
+nobody closes the tracker.
+
+The classification is re-derived per the ladder, not inherited: same
+signature on the newest window run
+([48254268894](https://github.com/kubestellar/homebrew-tap/actions/runs/48254268894),
+PR Verifier, 07:42:26Z: zero jobs from the runs/jobs API), and
+sibling-correlated across all five siblings in the same window
+(`console` through 09:01:07Z, `console-marketplace` through
+09:05:19Z, `docs` through 08:35:12Z, `console-kb` through 06:16:39Z,
+`kubestellar-mcp` through 07:38:05Z, all 2026-12-09; zero
+`pull_request_target` successes anywhere in the org since
+2026-12-02T06:02:28Z, the newest sibling success on record). The
+response ladder's step 2 applies: no workflow churn. #906 remains the
+running count record for the class in this repository; this dated
+patrol comment is the continuation the Dec-8 record promised, and the
+close condition is unchanged (a patrol window with zero in-class runs,
+delivered as the clean-window all-clear comment, not a keyword close).
+
 ### Why it is not a local defect
 
 - The four workflow files are byte-identical between the failing head

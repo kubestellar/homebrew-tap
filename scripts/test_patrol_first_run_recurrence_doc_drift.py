@@ -152,6 +152,36 @@ CLOSE_COST_RECEIPT_ISSUE = "third fresh issue"
 # timestamp for this repository, which dates the zero-success streak.
 THIRD_FIRING_LAST_SUCCESS = "2026-11-30T07:49:54Z"
 
+# The 2026-12-09 fourth firing: the patrol's fourth consecutive daily
+# detection and the first to *comment* on the open tracker instead of
+# filing a fresh one. The Dec-8 tracker #906 had been keyword-closed by
+# record PR #909's `Fixes #906` at 2026-12-08T19:00:43Z (the third
+# premature close) and reopened bare at 2026-12-09T04:31:44Z on live
+# evidence; because the reopen held, the patrol's dedup step found the
+# open tracker, commented the Dec-9 window on its timeline and set
+# ``action: comment`` - the count record continued on one timeline for
+# the first time in this burst. Pinned for the same reason as the
+# Dec-7/Dec-8 constants: without them the firing history can silently
+# regress to a three-day framing, and the reopen rule's positive
+# control disappears.
+RECURRENCE_2026_12_09_HEADING = (
+    "#### The burst's fourth day, and the patrol's first"
+    " comment-continuation (2026-12-09 record)"
+)
+FOURTH_FIRING_RUN_ID = "48260730204"
+FOURTH_FIRING_COMMENT = "7545037669"
+FOURTH_FIRING_COUNT = "64 in-window runs"
+FOURTH_FIRING_BRANCHES = "12 branches"
+FOURTH_FIRING_ACTION = '"action":"comment"'
+# The close-and-reopen causal chain unique to this firing: the keyword
+# close that killed the tracker, and the bare reopen that restored it.
+FOURTH_FIRING_CLOSING_PR = "#909"
+FOURTH_FIRING_CLOSED_AT = "2026-12-08T19:00:43Z"
+FOURTH_FIRING_REOPENED_AT = "2026-12-09T04:31:44Z"
+# The zero-success streak's dated anchor for this firing (unchanged
+# from Dec-8: the streak held a fourth day).
+FOURTH_FIRING_LAST_SUCCESS = "2026-11-30T07:49:54Z"
+
 
 class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
     @classmethod
@@ -429,6 +459,101 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
                     "receipt is what keeps the ban anchored to a real "
                     "event",
                 )
+
+    # ------------------------------------------------------------------
+    # 6. The 2026-12-09 fourth firing: the first comment-continuation
+    #    (kubestellar/homebrew-tap#906, comment 7545037669).
+    # ------------------------------------------------------------------
+    def test_fourth_firing_heading_exists(self):
+        self.assertIn(
+            RECURRENCE_2026_12_09_HEADING,
+            self.runbook_text,
+            "the 2026-12-09 fourth-firing record subsection was renamed "
+            "or removed; without it the patrol's fourth consecutive "
+            "daily detection - and the first that continued an open "
+            "tracker by comment instead of filing fresh - has no record "
+            "in the runbook the burst issue's body points readers at",
+        )
+
+    def test_fourth_firing_cites_the_run_and_comment(self):
+        for fact in (FOURTH_FIRING_RUN_ID, FOURTH_FIRING_COMMENT):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the 2026-12-09 record no longer cites {fact!r}; "
+                    "the run id and the comment anchor are what make the "
+                    "fourth-firing claim checkable from the Actions API "
+                    "and the issue timeline",
+                )
+
+    def test_fourth_firing_pins_the_window_counts(self):
+        for fact in (FOURTH_FIRING_COUNT, FOURTH_FIRING_BRANCHES):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the 2026-12-09 record no longer pins {fact!r}; "
+                    "the run count and branch spread are the firing's "
+                    "sizing basis; update them only with re-verified "
+                    "API counts",
+                )
+
+    def test_fourth_firing_pins_the_comment_action(self):
+        # The whole point of this firing is `action: comment`: every
+        # prior filing forked the count record because its predecessor
+        # tracker had been closed. Without this pin the fourth firing
+        # reads like just another detection and the positive control
+        # for the reopen rule disappears from the record.
+        self.assertIn(
+            FOURTH_FIRING_ACTION,
+            self.runbook_text,
+            "the 2026-12-09 record no longer pins the patrol's "
+            "`action: comment` summary; that action is what "
+            "distinguishes this firing (a continuation on the open "
+            "tracker) from the three fresh filings before it, and it "
+            "is the positive control for the bare-reopen rule the "
+            "prior day's record states",
+        )
+
+    def test_fourth_firing_records_the_close_and_reopen_chain(self):
+        # This firing commented *because* the Dec-8 keyword close
+        # (#909's `Fixes #906`) was reversed by a bare reopen on live
+        # evidence at 04:31:44Z. The causal chain from the third
+        # premature close to the first comment-continuation is the
+        # measured benefit of the reopen rule; without these pins the
+        # firing reads like routine dedup and the rule's payoff
+        # disappears.
+        for fact in (
+            FOURTH_FIRING_CLOSING_PR,
+            FOURTH_FIRING_CLOSED_AT,
+            FOURTH_FIRING_REOPENED_AT,
+        ):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the 2026-12-09 record no longer cites {fact!r}; "
+                    "the chain from #909's keyword close through the "
+                    "bare reopen to this firing's comment is the "
+                    "evidence that reopening a prematurely closed "
+                    "tracker preserves the count record, and must stay "
+                    "checkable against the issue timeline",
+                )
+
+    def test_fourth_firing_pins_the_zero_success_streak_anchor(self):
+        # "Still zero `pull_request_target` successes" is checkable
+        # only against a dated anchor; the newest success timestamp is
+        # that anchor for this firing's record (unchanged from Dec-8,
+        # which is itself the point: the streak held a fourth day).
+        self.assertIn(
+            FOURTH_FIRING_LAST_SUCCESS,
+            self.runbook_text,
+            "the 2026-12-09 record no longer dates the newest "
+            "`pull_request_target` success; without the timestamp the "
+            "zero-success streak claim cannot be re-verified from the "
+            "Actions API",
+        )
 
 
 if __name__ == "__main__":
