@@ -38,9 +38,10 @@ Two modes:
   prints one verdict line per closed tracker. The live mode reports; it
   does not fail CI on historical violations (they are recorded facts,
   not gate regressions), so it exits 0 unless the query itself fails.
-  Wiring the audit into the patrol workflow (failing the job on a
-  violation observed live) is specified in the runbook for a
-  workflows-capable lane, the same hand-off shape the parity gate used.
+  It runs from the patrol workflow's "Audit closed burst trackers"
+  step on every successful patrol run (landed by a workflows-capable
+  lane; the runbook's Closing the Loop section carries the wired
+  contract).
 
 Standard library only; discovered by ``unittest_summary.sh``'s
 ``test_*.py`` glob through this module's own test suite.
@@ -280,9 +281,9 @@ def run_cli(argv: list[str] | None = None) -> int:
                 )
             )
         # Historical violations are recorded facts, not gate regressions:
-        # the audit reports them and exits 0 (the runbook's spec for the
-        # patrol-workflow wiring decides when a live violation fails a
-        # job; that wiring needs a workflows-capable lane).
+        # the audit reports them and exits 0 (the patrol workflow's
+        # audit step keys only the query's success, so a dead query
+        # reds the job and a reported violation does not).
         print(
             "burst-tracker close audit: {} closed tracker(s), {} contract violation(s)".format(
                 len(verdicts), violations

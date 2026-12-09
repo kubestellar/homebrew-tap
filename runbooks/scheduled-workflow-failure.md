@@ -623,9 +623,11 @@ done
   is reported as a contract violation with the evidence, whatever closed
   it (keyword or hand). Its pure classification logic runs in CI via the
   `unittest_summary.sh` glob (fixtures, no network); the live `--audit`
-  mode reads the real tracker timeline and is specified to run from the
-  patrol workflow after a workflows-capable lane wires it (the same
-  hand-off shape the parity gate and the canary steps used). The
+  mode reads the real tracker timeline and now runs from the patrol
+  workflow's "**Audit closed burst trackers**" step (after the
+  patrol-summary step, `if: always() && steps.list.outcome ==
+  'success'`, so a dead query never audits), landed by a
+  workflows-capable lane after the script half's hand-off. The
   `--audit` mode reads the closed-issue listing to its end (a paged walk
   over every closed issue and closed PR, not a page-1-only read - the
   tap crossed 900 closed items in December 2026 and every merged PR

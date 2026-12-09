@@ -306,6 +306,71 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "the rule that cites it must move together",
         )
 
+    # ------------------------------------------------------------------
+    # The audit's workflow half (the wiring the script's runbook
+    # hand-off named for a workflows-capable lane): the patrol runs
+    # the live audit on every run, so a collateral close is observed
+    # automatically, not only by a lane reading the tracker by hand.
+    # ------------------------------------------------------------------
+    def test_patrol_workflow_wires_the_close_audit(self):
+        # The "Audit closed burst trackers" step invokes the tested
+        # script's live mode; dropping the step silently returns the
+        # contract to honor-system between patrol runs.
+        self.assertIn(
+            "Audit closed burst trackers",
+            self.patrol_text,
+            "startup-failure-patrol.yml lost its Audit closed burst "
+            "trackers step: the close-event audit no longer runs on "
+            "patrol runs and the contract is observed only by hand; "
+            "restore the step or flip the runbook's wired wording and "
+            "this pin in the same PR",
+        )
+        self.assertIn(
+            "check_burst_tracker_closes.py --audit",
+            self.patrol_text,
+            "the patrol's audit step no longer invokes "
+            "check_burst_tracker_closes.py --audit: the step name "
+            "survived but the tested script half is unwired",
+        )
+
+    def test_patrol_workflow_guards_the_audit_on_list_success(self):
+        # The audit step must observe on every successful patrol run
+        # (burst and clean window alike - the close it audits may have
+        # landed hours before, between runs) but never run on a dead
+        # query: a failed listing read must not audit, because an
+        # error exit in the script's own polarity is the guard.
+        self.assertRegex(
+            self.patrol_text,
+            r"- name: Audit closed burst trackers\n"
+            r"(?:\s*#[^\n]*\n)*"
+            r"\s*if: always\(\) && steps\.list\.outcome == 'success'\n",
+            "the audit step's if: guard must stay "
+            "always() && steps.list.outcome == 'success': keying it on "
+            "run_count would skip the audit exactly when a close "
+            "landed during a burst, and dropping the list-outcome "
+            "check audits on a dead query",
+        )
+
+    def test_runbook_says_the_audit_is_wired(self):
+        # The runbook must not regress to the pre-wiring hand-off
+        # wording (the audit "is specified to run from the patrol
+        # workflow after a workflows-capable lane wires it"): the
+        # wiring landed, and a reader must find the step named.
+        self.assertNotIn(
+            "after a workflows-capable lane wires it",
+            self.runbook_text,
+            "the runbook still carries the pre-wiring hand-off "
+            "wording for the audit; the workflow half landed, so flip "
+            "the sentence to the wired step in the same PR",
+        )
+        self.assertIn(
+            "Audit closed burst trackers",
+            self.runbook_text,
+            "the runbook's Closing the Loop section no longer names "
+            "the wired audit step; the wired wording and the workflow "
+            "step must move together",
+        )
+
     def test_runbook_records_the_full_comment_page_refusal(self):
         # #921 (console-kb #4118's contract): the audit refuses to
         # judge a tracker whose comment page comes back exactly full,
