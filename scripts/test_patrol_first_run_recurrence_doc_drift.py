@@ -182,6 +182,42 @@ FOURTH_FIRING_REOPENED_AT = "2026-12-09T04:31:44Z"
 # from Dec-8: the streak held a fourth day).
 FOURTH_FIRING_LAST_SUCCESS = "2026-11-30T07:49:54Z"
 
+# The 2026-12-09 fifth-day record: the burst ended by root-cause
+# remedy, not by the window drifting clean. The repository owner
+# applied Actions policy 28097 (re-allowing ``pull_request_target``)
+# at ~15:38Z, the owner closed the count-record tracker #906 at
+# 15:40:12Z on that evidence, and the two present-tense count-record
+# sentences the Dec-8/Dec-9 records carried (``#906 is the running
+# count record`` / ``#906 remains the running count record``) flipped
+# to the finalized form. Pinned so (a) the end-by-remedy shape stays
+# recorded with its boundary runs, (b) the close-audit VIOLATION line
+# for #906 has its ruling in the runbook rather than reading as an
+# unexplained defect, (c) the expected fifth-tracker filing on the
+# 2026-12-10 patrol and the first-clean-window date (2026-12-11) stay
+# stated for the responder who reads the runbook first, and (d) the
+# stale present-tense phrasing cannot return silently.
+RECURRENCE_2026_12_09_END_HEADING = (
+    "#### The burst's fifth day, and its end by remedy"
+    " (2026-12-09 record)"
+)
+END_POLICY_ID = "28097"
+END_FIRST_HEALTHY_RUN = "48338942930"
+END_FIRST_SUCCESS_RUN = "48351494657"
+END_LAST_IN_CLASS_RUN = "48329667662"
+END_DAY_COUNT = "43 in-class runs"
+END_TRACKER_CLOSED_AT = "2026-12-09T15:40:12Z"
+END_FINALIZED_CLAUSE = "The record is finalized, not rotated"
+END_AUDIT_RULING = _reflow_safe("that line is **expected**")
+END_FIFTH_TRACKER_GUIDANCE = "fifth tracker for the burst's tail"
+END_FIRST_CLEAN_WINDOW = "2026-12-11 08:13"
+# The stale forms the finalized record replaced: either surviving in
+# the runbook means the count-record contract is being read as live
+# against a closed tracker, the exact drift this record fixes.
+STALE_PRESENT_TENSE_SENTENCES = (
+    "#906 is the running count",
+    "#906 remains the",
+)
+
 
 class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
     @classmethod
@@ -554,6 +590,154 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "zero-success streak claim cannot be re-verified from the "
             "Actions API",
         )
+
+    # ------------------------------------------------------------------
+    # 7. The 2026-12-09 fifth-day record: the burst ended by remedy,
+    #    the tracker closed on the root-cause evidence, and the
+    #    count-record contract flipped to the finalized form
+    #    (kubestellar/homebrew-tap#906, policy 28097, issue #930).
+    # ------------------------------------------------------------------
+    def test_fifth_day_heading_exists(self):
+        self.assertIn(
+            RECURRENCE_2026_12_09_END_HEADING,
+            self.runbook_text,
+            "the fifth-day record subsection was renamed or removed; "
+            "without it the burst's end by remedy has no record and "
+            "the finalized count-record sentences the Dec-8/Dec-9 "
+            "records now carry point at a section that does not exist",
+        )
+
+    def test_fifth_day_cites_the_boundary_runs(self):
+        # The end-by-remedy claim is checkable only against the three
+        # boundary runs: the first healthy start past the event gate,
+        # the first success, and the last in-class run. Without these
+        # ids the "burst ended 2026-12-09" claim cannot be re-verified
+        # from the Actions API.
+        for fact in (
+            END_FIRST_HEALTHY_RUN,
+            END_FIRST_SUCCESS_RUN,
+            END_LAST_IN_CLASS_RUN,
+        ):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the fifth-day record no longer cites {fact!r}; "
+                    "the end-by-remedy boundary is what makes the "
+                    "finalized record checkable, and every boundary "
+                    "run id must stay in the doc",
+                )
+
+    def test_fifth_day_cites_the_policy_and_close(self):
+        # The remedy and the tracker close are the two halves of the
+        # end: the policy id names the fix, the close timestamp names
+        # the moment the count-record tracker stopped being open.
+        for fact in (END_POLICY_ID, END_TRACKER_CLOSED_AT):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the fifth-day record no longer cites {fact!r}; "
+                    "the remedy (policy 28097) and the tracker close "
+                    "at 15:40:12Z are the evidence pair the finalized "
+                    "record rests on",
+                )
+
+    def test_fifth_day_pins_the_finalized_clause(self):
+        # The finalized form is the whole point of the record: no
+        # successor tracker is open, so the count record is finalized
+        # rather than rotated. The marketplace sibling records the
+        # same clause for its own ended burst; without the pin the
+        # sentence can silently regress to a rotation framing.
+        self.assertIn(
+            END_FINALIZED_CLAUSE,
+            self.runbook_text,
+            "the fifth-day record no longer carries the "
+            "'finalized, not rotated' clause; that clause is what "
+            "tells a responder the next patrol filing starts a fresh "
+            "count record instead of continuing a rotated one",
+        )
+
+    def test_fifth_day_pins_the_audit_ruling(self):
+        # The close audit reports the owner's close as a VIOLATION
+        # (no clean-window all-clear on #906's timeline); the runbook
+        # must carry the ruling that says that line is expected and
+        # records the deliberate non-standard close, or the audit
+        # output reads as an unexplained defect. Asserted with
+        # ``assertRegex`` because the pinned phrase is a
+        # whitespace-flexible regex (a cosmetic re-wrap of the doc
+        # must not fail it).
+        self.assertRegex(
+            self.runbook_text,
+            END_AUDIT_RULING,
+            "the fifth-day record no longer rules on the close "
+            "audit's VIOLATION line for #906; without the ruling the "
+            "expected verdict reads as a defect to chase or a tracker "
+            "to reopen",
+        )
+
+    def test_fifth_day_pins_the_responder_guidance(self):
+        # The Dec-10 patrol files a fifth tracker for the burst's tail
+        # (its 26h lookback still contains the Dec-9 pre-14:54Z runs),
+        # and the first clean window is the Dec-11 08:13 run. A
+        # responder reading the runbook first needs both facts, or the
+        # fresh filing looks like a regression and the tracker gets
+        # closed on the wrong clock.
+        for fact in (END_FIFTH_TRACKER_GUIDANCE, END_FIRST_CLEAN_WINDOW):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the fifth-day record no longer states {fact!r}; "
+                    "the expected fifth filing and the first clean "
+                    "window date are what keep the next patrol run "
+                    "from being misread as a policy failure",
+                )
+
+    def test_fifth_day_pins_the_day_count(self):
+        # 43 in-class runs on Dec 9 is the fifth consecutive 100% day
+        # the record sizes the burst's tail with; update only with
+        # re-verified API counts.
+        self.assertIn(
+            END_DAY_COUNT,
+            self.runbook_text,
+            "the fifth-day record no longer pins the Dec-9 in-class "
+            "run count; the day's sizing basis must stay checkable "
+            "against the Actions API",
+        )
+
+    def test_slo_doc_carries_the_end_of_burst_sentence(self):
+        # docs/slo.md's alert-coverage gap entry narrates the patrol's
+        # coverage in the present tense; the end-of-burst sentence
+        # dates the coverage claim so the SLO doc does not read as an
+        # open-ended burst. The runbook carries the full record; the
+        # SLO doc needs the one-sentence pointer.
+        self.assertIn(
+            "record is finalized, not rotated",
+            self.slo_text,
+            "docs/slo.md no longer records the burst's end; without "
+            "the end-of-burst sentence the alert-coverage gap entry "
+            "reads as an open-ended condition the patrol is still "
+            "tracking",
+        )
+
+    def test_stale_present_tense_contract_is_gone(self):
+        # The two sentences this record replaced: either surviving
+        # means the runbook describes closed #906 as the live count
+        # record, the exact drift the finalized record fixed. The
+        # assertNotIn is the whole defense (this repository has no
+        # live-fetch liveness guard on the tracker contract, so the
+        # pins are the only automated red).
+        for stale in STALE_PRESENT_TENSE_SENTENCES:
+            with self.subTest(stale=stale):
+                self.assertNotIn(
+                    stale,
+                    self.runbook_text,
+                    f"the stale present-tense count-record phrase "
+                    f"{stale!r} is back in the runbook; the tracker is "
+                    "closed and the burst ended, so the count-record "
+                    "contract must stay in the finalized form",
+                )
 
 
 if __name__ == "__main__":

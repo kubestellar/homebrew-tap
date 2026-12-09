@@ -432,10 +432,11 @@ repositories concluded `startup_failure` (this repository 32 through
 `console-marketplace` 77, `kubestellar-mcp` 58) with zero successes -
 while `pull_request`-triggered workflows in the same repositories
 succeeded on the same heads. The response ladder's step 2 applies: no
-workflow churn. From this firing forward #906 is the running count
-record for the class in this repository; its dated patrol comments (or
-the clean-window all-clear the Closing the Loop section describes) are
-the tracker's continuation.
+workflow churn. From this firing forward #906 carried the count record
+for the class in this repository; its dated patrol comments (and the
+clean-window all-clear the Closing the Loop section describes) were
+the tracker's continuation until the burst ended 2026-12-09 (see the
+fifth-day record below).
 
 #### The burst's fourth day, and the patrol's first comment-continuation (2026-12-09 record)
 
@@ -490,11 +491,69 @@ sibling-correlated across all five siblings in the same window
 `kubestellar-mcp` through 07:38:05Z, all 2026-12-09; zero
 `pull_request_target` successes anywhere in the org since
 2026-12-02T06:02:28Z, the newest sibling success on record). The
-response ladder's step 2 applies: no workflow churn. #906 remains the
-running count record for the class in this repository; this dated
-patrol comment is the continuation the Dec-8 record promised, and the
-close condition is unchanged (a patrol window with zero in-class runs,
-delivered as the clean-window all-clear comment, not a keyword close).
+response ladder's step 2 applies: no workflow churn. #906 carried the
+count record for the class in this repository until the burst ended
+2026-12-09; this dated patrol comment was the continuation the Dec-8
+record promised, and the close condition was met not by a keyword
+close or an observed clean window but by the root-cause remedy the
+fifth-day record below describes.
+
+#### The burst's fifth day, and its end by remedy (2026-12-09 record)
+
+The burst ended on 2026-12-09 the way no day in this chain had ended:
+by root-cause fix, not by the window drifting clean. The repository
+owner applied a narrowly scoped repository Actions policy again
+allowing the `pull_request_target` event (policy **28097**, applied
+~15:38 UTC) after the org-wide condition documented above had run six
+days. The boundary is verifiable from the Actions API:
+
+- The **first run past the event gate** is
+  [48338942930](https://github.com/kubestellar/homebrew-tap/actions/runs/48338942930)
+  (Copilot PR Automation, 2026-12-09T15:38:49Z, `pull_request_target`,
+  started and completed as `skipped`-as-designed rather than failing
+  `startup_failure` with zero jobs).
+- The **first `success`** on the privileged path is
+  [48351494657](https://github.com/kubestellar/homebrew-tap/actions/runs/48351494657)
+  (PR Verifier, 16:38:00Z, `pull_request_target`, `success` on the
+  branch that landed #927).
+- The **last in-class run** overall is
+  [48329667662](https://github.com/kubestellar/homebrew-tap/actions/runs/48329667662)
+  (PR Verifier, 14:54:44Z); Dec 9 produced 43 in-class runs in this
+  repository (01:01:07Z through 14:54:44Z), the fifth consecutive
+  100% day. Verified 2026-12-09 ~20:50Z: 7 post-policy
+  `pull_request_target` runs (15:38:49Z through 19:25:47Z) across 3
+  branches with zero `startup_failure`.
+
+The owner then closed the burst tracker
+[#906](https://github.com/kubestellar/homebrew-tap/issues/906) at
+2026-12-09T15:40:12Z (direct close, actor recorded on the issue's
+timeline) with that fix as the evidence. That close is legitimate under
+the Closing the Loop rule "fix the underlying cause and confirm the
+workflow passes" - the remedy is confirmed by the runs above - but it
+is not the clean-window form the recorded close contract describes:
+**no clean window was ever observed while the tracker was open**,
+because the remedy ended the burst before any patrol window could come
+back clean (the 2026-12-10 08:13 UTC patrol is the first run whose
+window could report one). The close audit
+(`scripts/check_burst_tracker_closes.py --audit`) therefore reports
+`#906 closed 2026-12-09T15:40:12Z: VIOLATION - closed ... with no
+clean-window all-clear comment on its timeline`, and that line is
+**expected**: it records this deliberate, evidence-backed non-standard
+close, not a defect to chase or a tracker to reopen. The ruling does
+not weaken the audit - a future close with neither a remedy nor an
+all-clear comment is still a violation.
+
+The record is finalized, not rotated: no successor tracker is open, and
+the next patrol filing is expected, not a regression. The 2026-12-10
+08:13 UTC patrol run still sees a burst window (the 26-hour lookback
+reaches back to 06:13 Dec 9, past the 14:54:44Z last in-class run), so
+with #906 closed its dedup step finds no open tracker and **files a
+fifth tracker for the burst's tail** - the count record for the runs
+after the fourth firing's window, not a duplicate to delete. A
+responder keeps that fresh tracker open until the **2026-12-11 08:13
+UTC patrol** (the first slot whose lookback edge, 06:13 Dec 10, falls
+past the last in-class run) posts the clean-window all-clear, then
+closes it on that comment as the normal contract requires.
 
 ### Why it is not a local defect
 
