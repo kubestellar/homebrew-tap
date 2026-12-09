@@ -72,7 +72,13 @@ run's `Check alert workflow ran in last 24h` step log, and the alert workflow
 itself may be perfectly healthy; retry the run once the `gh` failure (auth,
 rate limit, API) clears. Distinguish it from the **no-runs alarm** above,
 which surfaces as a filed issue (and a red run that filed it) and means the
-alert workflow really has not run in 24h.
+alert workflow really has not run in 24h. Nothing detects that red run
+today: the canary cannot safely watch itself (the #708 self-listing loop),
+and the alert workflow's watch list does not name it — the reverse direction
+is loop-free and specced verbatim in
+[#926](https://github.com/kubestellar/homebrew-tap/issues/926); until it
+lands, a dead-query red canary run is silent and the manual backstop is
+checking the canary's Actions page by hand.
 
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback

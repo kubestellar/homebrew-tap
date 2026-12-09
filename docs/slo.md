@@ -17,7 +17,13 @@ that closes most of the alert gaps described below — it watches `CodeQL
 Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`,
 `Stale Issues`, `actionlint`, and `Startup Failure Patrol` (the patrol's
 own ordinary failures are visible to a `workflow_run` arm, unlike the
-`startup_failure` runs it patrols, so a dead patrol is not silent). The
+`startup_failure` runs it patrols, so a dead patrol is not silent). It does
+not watch `Alert Workflow Canary` itself: the canary cannot safely watch
+itself (#708's self-listing loop), and the canary's own red runs are
+watched by nothing while that reverse direction stays unwired — the
+dead-query mode is a red run with no issue filed anywhere
+(tracked in [#926](https://github.com/kubestellar/homebrew-tap/issues/926),
+whose fix is one loop-free list entry). The
 structured per-run summary lines
 described below are now applied for all three of `brew-ci.yml`, `fuzz.yml`,
 and `validate-formulae.yml` (see [#479](https://github.com/kubestellar/homebrew-tap/pull/479)).
