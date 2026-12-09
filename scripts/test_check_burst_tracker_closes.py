@@ -390,5 +390,73 @@ class AuditPaginationTests(AuditRepositoryTests):
         self.assertIn("truncated read", str(raised.exception))
 
 
+class CommentPageGuardTests(AuditRepositoryTests):
+    """The per-tracker comment read must refuse a full page (#921).
+
+    console-kb found this exact gap in its audit (its #4118, fixed as
+    its #4119): the comment timeline is read once at per_page=100, and
+    a page that comes back exactly full can hold the all-clear past
+    page 1 - the all-clear classify_close keys on is the LAST comment
+    chronologically on a correctly-closed tracker, the one most likely
+    past page 1. Judging a possibly-truncated timeline reports a
+    compliant close as a VIOLATION (or the reverse); the audit must
+    refuse instead, the same truncation-polarity rule the listing
+    walk's cap carries.
+    """
+
+    @staticmethod
+    def _comment_page(count: int, all_clear_last: bool = False) -> list[dict]:
+        rows = [
+            {"body": "patrol table row {}".format(n), "created_at": "2026-12-07T08:00:00Z"}
+            for n in range(count)
+        ]
+        if all_clear_last:
+            rows[-1] = {
+                "body": "## Clean window: pull_request_target startup_failure burst",
+                "created_at": "2026-12-08T08:24:00Z",
+            }
+        return rows
+
+    def _tracker_listing(self) -> dict[str, str]:
+        return {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 897,
+                        "title": gate.BURST_TRACKER_TITLE,
+                        "closed_at": "2026-12-08T13:07:16Z",
+                        "state": "closed",
+                    }
+                ]
+            )
+        }
+
+    def test_exactly_full_comment_page_is_refused_not_judged(self):
+        # Red-first for #921: with no guard this fixture audits as a
+        # VIOLATION on a read that cannot see a page-2 all-clear; the
+        # refusal must raise before any verdict is produced.
+        responses = self._tracker_listing()
+        responses["repos/demo/repo/issues/897/comments?per_page=100"] = json.dumps(
+            self._comment_page(100)
+        )
+        self._patch_gh(responses)
+        with self.assertRaises(RuntimeError) as raised:
+            gate.audit_repository("demo/repo")
+        self.assertIn("comment timeline for #897 possibly truncated", str(raised.exception))
+        self.assertIn("the page returned exactly 100 comments", str(raised.exception))
+
+    def test_comment_page_just_below_the_cap_audits_normally(self):
+        # The boundary: 99 comments with the all-clear among them is a
+        # complete read and must audit as OK, not raise.
+        responses = self._tracker_listing()
+        responses["repos/demo/repo/issues/897/comments?per_page=100"] = json.dumps(
+            self._comment_page(99, all_clear_last=True)
+        )
+        self._patch_gh(responses)
+        verdicts = gate.audit_repository("demo/repo")
+        self.assertEqual(len(verdicts), 1)
+        self.assertTrue(verdicts[0]["compliant"])
+
+
 if __name__ == "__main__":
     unittest.main()

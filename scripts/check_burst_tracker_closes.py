@@ -145,6 +145,17 @@ def _gh_api(path: str) -> list[dict]:
 LISTING_PAGE_SIZE = 100
 LISTING_PAGE_CAP = 50  # 5,000 closed items; the tap is at 907 today
 
+# Per-tracker comment read page size (#921, console-kb #4118's contract
+# landed there as its #4119): a page that comes back exactly full can
+# hold more comments past page 1, and the all-clear classify_close keys
+# on is the LAST comment chronologically on a correctly-closed tracker
+# - the one most likely past page 1 - so a possibly-truncated timeline
+# is refused below instead of judged, the same truncation-polarity rule
+# the listing walk's cap carries. Measured 2026-12-08, the three closed
+# trackers carry 11/2/5 comments; the per-tracker comment volume is
+# patrol-driven (one comment per daily run), far below the page size.
+COMMENTS_PAGE_SIZE = 100
+
 
 def audit_repository(repository: str) -> list[dict]:
     """Live mode: verdicts for every closed burst tracker in repository.
@@ -176,14 +187,27 @@ def audit_repository(repository: str) -> list[dict]:
     for issue in issues:
         if issue.get("title") != BURST_TRACKER_TITLE:
             continue  # the listing carries every closed issue; the title is the key
-        # Single-page comments read: measured 2026-12-08, the three closed
-        # trackers carry 11/2/5 comments; the per-tracker comment volume
-        # is patrol-driven (one comment per daily run), far below 100.
+        # Single-page comments read, guarded by the full-page refusal
+        # below: a page that comes back exactly COMMENTS_PAGE_SIZE items
+        # may hold the all-clear past page 1, so the audit refuses to
+        # judge it rather than reporting a compliant close as a
+        # VIOLATION (or the reverse) on a read it cannot see the end of
+        # (#921, the console-kb #4118/#4119 contract).
         comments = _gh_api(
-            "repos/{}/issues/{}/comments?per_page=100".format(
-                repository, issue["number"]
+            "repos/{}/issues/{}/comments?per_page={}".format(
+                repository, issue["number"], COMMENTS_PAGE_SIZE
             )
         )
+        if len(comments) >= COMMENTS_PAGE_SIZE:
+            raise RuntimeError(
+                "comment timeline for #{number} possibly truncated: the "
+                "page returned exactly {size} comments, so the timeline "
+                "may hold more past page 1 and the all-clear can be among "
+                "them; walk the timeline by hand (or raise "
+                "COMMENTS_PAGE_SIZE) before judging this close".format(
+                    number=issue["number"], size=COMMENTS_PAGE_SIZE
+                )
+            )
         issue_comments = [
             {"body": c.get("body", ""), "created_at": c.get("created_at")}
             for c in comments
