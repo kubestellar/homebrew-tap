@@ -15,9 +15,16 @@ applied in #441; see the
 [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure.md))
 that closes most of the alert gaps described below — it watches `CodeQL
 Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`,
-`Stale Issues`, `actionlint`, and `Startup Failure Patrol` (the patrol's
-own ordinary failures are visible to a `workflow_run` arm, unlike the
-`startup_failure` runs it patrols, so a dead patrol is not silent). The
+`Stale Issues`, `actionlint`, `Startup Failure Patrol`, and
+`Alert Workflow Canary` (the patrol's own ordinary failures are visible to a
+`workflow_run` arm, unlike the `startup_failure` runs it patrols, so a dead
+patrol is not silent; the canary cannot safely watch itself — #708's
+self-listing loop — so the alert workflow is the reverse-direction observer,
+and `Alert Workflow Canary`'s red runs are watched by the same workflow_run
+arm as every other scheduled workflow, closing
+[#926](https://github.com/kubestellar/homebrew-tap/issues/926): before that
+entry landed, the canary's dead-query mode was a red run with no issue filed
+anywhere). The
 structured per-run summary lines
 described below are now applied for all three of `brew-ci.yml`, `fuzz.yml`,
 and `validate-formulae.yml` (see [#479](https://github.com/kubestellar/homebrew-tap/pull/479)).
@@ -27,8 +34,9 @@ and `validate-formulae.yml` (see [#479](https://github.com/kubestellar/homebrew-
 [#549](https://github.com/kubestellar/homebrew-tap/issues/549) via
 [#551](https://github.com/kubestellar/homebrew-tap/pull/551)), and the
 daily [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
-joined the watch list when it landed, so all eight
-watched workflows now run on a schedule or `main`-branch push and are
+joined the watch list when it landed, and the canary joined with it
+([#926](https://github.com/kubestellar/homebrew-tap/issues/926)), so all
+nine watched workflows now run on a schedule or `main`-branch push and are
 covered by the alert. The patrol's own liveness — the mode where it
 never runs at all, which no `workflow_run` arm can see, will be covered
 by the canary's patrol-liveness half once the workflow step lands

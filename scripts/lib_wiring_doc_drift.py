@@ -19,6 +19,8 @@ The suites are:
   PR #877)
 - ``scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py``
   (PR-filter parity, #866)
+- ``scripts/test_alert_canary_watch_wiring_doc_drift.py`` (the alert
+  workflow's watch of the canary itself, #926)
 
 Two of those three grew byte-identical copies of the helpers below,
 which the jscpd ratchet (baseline 0) rejects on merge. This module is
@@ -38,6 +40,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
+ALERT_ISSUE_WORKFLOW = (
+    REPO_ROOT / ".github" / "workflows" / "scheduled-workflow-failure-issue.yml"
+)
 
 
 def invocation_lines(workflow_text: str, mode_re: re.Pattern[str]) -> list[str]:
@@ -81,4 +86,30 @@ def read_wiring_state(mode_re: re.Pattern[str]) -> dict:
         "runbook_text": RUNBOOK.read_text(encoding="utf-8"),
         "canary_text": canary_text,
         "wired": bool(invocation_lines(canary_text, mode_re)),
+    }
+
+
+def read_watch_list_state(workflow_name_re: re.Pattern[str]) -> dict:
+    """Read both docs and the alert-issue workflow, decide the watch state.
+
+    The fourth wiring-state family member (#926) does not watch a mode
+    invocation in ``alert-canary.yml``; it watches the reverse
+    direction - whether ``scheduled-workflow-failure-issue.yml``'s
+    ``on.workflow_run.workflows:`` list names the canary. The wiring
+    act is a non-comment line of that workflow's list matching
+    ``workflow_name_re`` (a ``- "Name"`` entry), so a prose mention in
+    the file's header comment does not count, the same
+    comment-does-not-wire rule ``invocation_lines`` applies to modes.
+
+    Returns the same shape as :func:`read_wiring_state` (keys
+    ``slo_text``, ``runbook_text``, ``canary_text``, ``wired``), with
+    ``canary_text`` carrying the alert-issue workflow's text - the
+    file whose list decides the state.
+    """
+    alert_issue_text = ALERT_ISSUE_WORKFLOW.read_text(encoding="utf-8")
+    return {
+        "slo_text": SLO_DOC.read_text(encoding="utf-8"),
+        "runbook_text": RUNBOOK.read_text(encoding="utf-8"),
+        "canary_text": alert_issue_text,
+        "wired": bool(invocation_lines(alert_issue_text, workflow_name_re)),
     }

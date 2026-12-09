@@ -22,6 +22,17 @@
 # default exempt labels, whereas `kind/bug` alone is not (see #327, which
 # fixed the same gap for the Incident Report template and flagged this
 # workflow as still needing the same fix once applied).
+#
+# "Alert Workflow Canary" is watched too (#926): the canary is the only
+# detector for this workflow stopping triggering, so its own red runs
+# were watched by nothing — its two red paths are the no-runs alarm
+# (which files an issue, so it is visible) and the dead-query mode
+# (canary-run-count exiting 1 before any issue is considered, plus the
+# checkout/rename shapes), which goes red with zero signal anywhere.
+# Listing it here is loop-free by construction: the canary observes this
+# workflow through an Actions-API run-count query, not a workflow_run
+# trigger, so a canary completion cannot re-trigger the canary, and this
+# workflow does not list itself (the #708/#709 self-watch loop).
 name: Open Issue on Scheduled Workflow Failure
 
 on:
@@ -35,6 +46,7 @@ on:
       - "Stale Issues"
       - "actionlint"
       - "Startup Failure Patrol"
+      - "Alert Workflow Canary"
     types:
       - completed
 

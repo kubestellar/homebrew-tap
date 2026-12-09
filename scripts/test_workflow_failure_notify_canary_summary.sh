@@ -3,7 +3,7 @@
 # `canary-summary` mode of scripts/workflow_failure_notify.sh.
 #
 # .github/workflows/alert-canary.yml is the watchdog for
-# scheduled-workflow-failure-issue.yml (itself the alert for eight watched
+# scheduled-workflow-failure-issue.yml (itself the alert for nine watched
 # workflows), so a green canary run is the *normal* case: ~365 runs a
 # year, each one leaving behind only the Actions step name and a free-text
 # `echo "Alert workflow runs since ...: $COUNT"` line. The canary is also

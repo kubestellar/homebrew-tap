@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
 """Invariant tests for .github/workflows/scheduled-workflow-failure-issue.yml.
 
-This workflow is the single alert gate for the 8 scheduled / main-push
+This workflow is the single alert gate for the 9 scheduled / main-push
 workflow failures named by ``docs/slo.md`` lines 16-18:
 
     CodeQL Analysis, OpenSSF Scorecard, Fuzzing, Homebrew CI,
-    Validate Formulae, Stale Issues, actionlint, Startup Failure Patrol
+    Validate Formulae, Stale Issues, actionlint, Startup Failure Patrol,
+    Alert Workflow Canary
 
 (``Startup Failure Patrol`` joined the list when the patrol landed; a
 ``workflow_run`` arm can observe the patrol's own ordinary failures,
-unlike the ``startup_failure`` runs it patrols.)
+unlike the ``startup_failure`` runs it patrols. ``Alert Workflow
+Canary`` joined by #926: the canary's own red runs were watched by
+nothing, and the canary cannot watch itself — self-listing in
+``workflow_run.workflows`` re-triggers on every completion of the
+watching workflow (#708/#709), so the reverse direction is the only
+loop-free wiring.)
 
 Its two load-bearing invariants were previously untested:
 
 1. The ``on.workflow_run.workflows:`` list must contain exactly those
-   7 workflow names — a dropped entry silently removes alerting for
+   8 workflow names — a dropped entry silently removes alerting for
    that workflow. ``scripts/test_workflow_failure_notify*.sh`` only
    exercise the body-rendering helper, never the trigger definition.
 2. The job-level ``if:`` condition must fire on ``main``-push for every
@@ -59,6 +65,13 @@ EXPECTED_WATCHED_WORKFLOWS = {
     # can observe the patrol's own ordinary failures (unlike the
     # startup_failure runs it patrols), so a dead patrol is not silent.
     "Startup Failure Patrol",
+    # Added by #926: the canary's own red runs were watched by nothing.
+    # The no-runs alarm path files an issue, but the dead-query mode
+    # (canary-run-count exiting 1 before any issue is considered, plus
+    # checkout/rename shapes) goes red with zero signal; the canary
+    # cannot watch itself (the #708/#709 self-listing loop), so this
+    # workflow's arm is the reverse-direction observer.
+    "Alert Workflow Canary",
 }
 
 

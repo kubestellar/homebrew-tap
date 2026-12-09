@@ -1,7 +1,7 @@
 # Scheduled Workflow Failure Runbook
 
 **Repository:** `kubestellar/homebrew-tap`
-**Applies to:** `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`, `Stale Issues`, `actionlint`, `Startup Failure Patrol`, and the [`pull_request_target` `startup_failure` burst class](#incident-class-correlated-startup_failure-bursts-on-pull_request_target-workflows)
+**Applies to:** `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`, `Stale Issues`, `actionlint`, `Startup Failure Patrol`, `Alert Workflow Canary`, and the [`pull_request_target` `startup_failure` burst class](#incident-class-correlated-startup_failure-bursts-on-pull_request_target-workflows)
 
 ---
 
@@ -16,7 +16,8 @@ These issues are created by
 
 - A scheduled (`cron`) or manually (`workflow_dispatch`) triggered run of
   `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Stale Issues`,
-  `actionlint`, or `Startup Failure Patrol` fails, or
+  `actionlint`, `Startup Failure Patrol`, or `Alert Workflow Canary`
+  fails, or
 - `Homebrew CI` or `Validate Formulae` fails on `main`.
 
 This closes the alert gap described in [`docs/slo.md`](../docs/slo.md#slos-service-level-objectives):
@@ -66,13 +67,27 @@ for a run in the last 24h by hand.
 The canary can also fail its own job: it resolves the run count through
 `scripts/workflow_failure_notify.sh canary-run-count`, which exits 1 when its
 `gh run list` query fails (expired token, API outage) rather than reporting a
-count it could not compute. A **red `Alert Workflow Canary` run** (no
-workflow-failure issue) is that dead-query mode — the diagnostic is in the
+count it could not compute. A **red `Alert Workflow Canary` run** is that
+dead-query mode — the diagnostic is in the
 run's `Check alert workflow ran in last 24h` step log, and the alert workflow
 itself may be perfectly healthy; retry the run once the `gh` failure (auth,
-rate limit, API) clears. Distinguish it from the **no-runs alarm** above,
-which surfaces as a filed issue (and a red run that filed it) and means the
-alert workflow really has not run in 24h.
+rate limit, API) clears. Since the canary joined the alert workflow's watch
+list ([#926](https://github.com/kubestellar/homebrew-tap/issues/926)), a red
+`Alert Workflow Canary` run now files `Workflow failure: Alert Workflow
+Canary` through the same deduplicated pipeline every other watched workflow
+uses — the canary cannot safely watch itself (the #708 self-listing loop),
+so the alert workflow is the reverse-direction observer, loop-free by
+construction: the canary observes the alert workflow through an Actions-API
+run-count query, not a `workflow_run` trigger, so a canary completion cannot
+re-trigger the canary, and the alert workflow does not list itself. A
+checkout failure or a rename of `workflow_failure_notify.sh` produces the
+same shape: a red run, now an issue. Distinguish it from the **no-runs
+alarm** above, which surfaces as a filed issue (and a red run that filed it)
+and means the alert workflow really has not run in 24h — a red canary run
+that fires that alarm files *two* issues (its own no-runs alarm plus the
+watch's `Workflow failure: Alert Workflow Canary`), which is correct: they
+record two distinct facts, each deduplicated to one open issue by the same
+pipeline.
 
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback
