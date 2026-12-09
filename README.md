@@ -262,6 +262,8 @@ this tap are welcome in the KubeStellar community:
 
 - **Slack**: [#kubestellar-dev](https://cloud-native.slack.com/channels/kubestellar-dev) on CNCF Slack — development discussion and help
 - **Mailing list**: [kubestellar-dev@googlegroups.com](https://groups.google.com/g/kubestellar-dev) — announcements and design proposals
+- **Mailing lists**: [kubestellar-dev](https://groups.google.com/g/kubestellar-dev) for development; [kubestellar-users](https://groups.google.com/g/kubestellar-users) for usage questions and help
+- **Community meetings**: calendar, agendas, and recordings at the [community meetings page](https://kubestellar.io/docs/community/meetings) — open to all participants
 - **Issues per project**: [kc-agent](https://github.com/kubestellar/console/issues) tracks the local agent and the console; [kubestellar-ops / kubestellar-deploy](https://github.com/kubestellar/kubestellar-mcp/issues) track the MCP tools. Tap-specific problems (a formula that will not install or upgrade) should be filed [in this repository](https://github.com/kubestellar/homebrew-tap/issues) — or as an [incident report](https://github.com/kubestellar/homebrew-tap/issues/new?template=incident.md) when installs are broken.
 
 ## Links
