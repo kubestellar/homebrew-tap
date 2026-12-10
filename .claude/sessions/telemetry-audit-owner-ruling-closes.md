@@ -67,3 +67,24 @@ violation(s)`.
   the PR body); run_shell_tests 36/36; jscpd ratchet 0 clones;
   coverage gate 100% (scripts/); validate_formulae OK; the four
   workflow gates OK.
+
+## Outcome (2026-12-10 ~22:05Z)
+
+- Finding filed as kubestellar/homebrew-tap#956 (create refused
+  --claim: the relay's filed-for-outside-help marker, the #937
+  lesson repeated; the start comment + PR are the start signals).
+- PR #955 opened (head 2f2b665 + session-note commit 8c3fba0):
+  6 files, +562/-26. All checks green on both heads (unit tests +
+  drift check 704 tests, brew-ci gate, actionlint x2, CodeQL x3,
+  dco, path filters); tide PENDING (merge queue only - never
+  self-merge). Labels: size/XL, stage/050-review-pending,
+  role/trusted, dco. PR body carries Closes #956.
+- Issue #956 labelled stage/040-covered-by-pr by the relay.
+- Watch list: expect same-day/next-day merge at current pace; after
+  merge, the 2026-12-11 08:13 UTC patrol run's audit step prints the
+  new form (4 tracker(s), 7 close(s), 4 contract violation(s)) -
+  the runbook's sixth-day record already documents the Dec-10/Dec-11
+  audit-form log diff, and this change is the next form-change in
+  that lineage; if a reviewer asks about the diff, the recognition
+  paragraph in the second record is the cause.
+- Rotation next: any repo except homebrew-tap.
