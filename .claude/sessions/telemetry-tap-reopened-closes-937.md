@@ -90,3 +90,31 @@ Posted the hive:start comment instead; proceeding is still correct
 - docs #7871: watch for tide merge; then confirm the patrol's first
   run (Dec 10 08:13 UTC) exercised the new audit step.
 - Rotation next: any repo except tap.
+
+## PR-relay GOTCHA (the big one this session)
+
+hive-open-pr rejected THREE times with "PR claim rejected: closing
+reference kubestellar/homebrew-tap#7869 does not exist; a cross-repo
+issue must be written as owner/repo#N". The relay parses ANY bare
+"#NNNN" (and even "kubestellar/docs#7869" - it resolved the NUMBER
+against the TARGET repo, ignoring the repo prefix in the phrase
+context) as a closing reference against the PR's repo. Fix: strip ALL
+bare cross-repo numbers from the PR body (prose became "console-kb's
+4131" or markdown URL citations), and keep only target-repo numbers.
+#1238/#1171/#1185/#1192 in the cross-check paragraph (marketplace
+tracker numbers) were ALSO rejected even though they were in
+backticked count prose - "4 tracker(s), 47 close(s)" with #1192's...
+became "one tracker's 30 closes". After the strip, the PR opened
+clean as #938 first try. ALSO: a WARN "could not resolve co-author
+trailer for issue #1238" fired on the FIRST attempt (before the
+number strip) - the relay tries to add co-author trailers for every
+number it parses.
+
+## Outcome
+
+- PR #938 opened 06:53Z (head a22170c, 6 files +803/-55). ALL checks
+  green by ~06:57Z: unit tests + drift check (668 tests OK, the new
+  suite visible in the log), brew-ci gate, actionlint x2, CodeQL x3,
+  dco, path filters. tide PENDING (merge queue). mergeable_state:
+  blocked (tide only).
+- Issue #937 labelled stage/040-covered-by-pr; summary comment posted.
