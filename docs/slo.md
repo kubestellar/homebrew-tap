@@ -134,7 +134,12 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   recorded in [#678](https://github.com/kubestellar/homebrew-tap/issues/678)
   (see `.github/branch-protection-policy.md` and
   [`runbooks/apply-main-branch-protection.md`](../runbooks/apply-main-branch-protection.md)
-  for the applied shape).
+  for the applied shape). The same admin bypass has a second consumer:
+  Prow tide merges PRs with admin rights, so a PR whose required
+  contexts never reported (a fork PR whose workflow-approval gate was
+  never clicked - [#943](https://github.com/kubestellar/homebrew-tap/issues/943))
+  can merge unvalidated in the same way; the compensating control is
+  documented in CONTRIBUTING.md's "PRs from forks" section.
   `brew-ci.yml`'s `on: push` run for
   that commit is the first automated check it receives, and it runs *after*
   the change is already live to `brew install`/`brew upgrade` — so "Time to

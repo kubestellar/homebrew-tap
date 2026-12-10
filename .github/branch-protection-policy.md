@@ -8,8 +8,19 @@ enabled (applied by the repo admin on 2026-10-09, closing
   status checks" below for why these two, and the path-filter caveat)
 - Do not allow force pushes
 - Do not allow deletions
-- `enforce_admins: false` - the scoped bypass that admits `goreleaserbot`'s
-  formula pushes (see "Known exception" below)
+- `enforce_admins: false` - the bypass that admits `goreleaserbot`'s
+  formula pushes (see "Known exception" below). This is not scoped to
+  that one bot: **every** admin identity bypasses the required checks,
+  including `kubestellar-prow[bot]` (tide), which merges this
+  repository's PRs. A PR whose required contexts never reported can
+  therefore still be merged by tide - observed twice on 2026-12-09
+  with fork PRs #860 and #929, whose workflow-approval gate was never
+  clicked so neither required context existed on the merged heads
+  ([#943](https://github.com/kubestellar/homebrew-tap/issues/943)).
+  The contexts bind only identities that choose to honor them; the
+  compensating control for fork PRs is documented in
+  CONTRIBUTING.md's "PRs from forks" section (approve the workflows
+  before merging so the checks actually run).
 
 **Deliberately not enabled:** required approving review count. The hive
 automation merges its own PRs with zero approving reviews, so a
