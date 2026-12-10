@@ -936,6 +936,10 @@ done
   main-push run both green): a
   `scheduled-workflow failure-signal drift gate` failure in
   that step's log means a list and the tree disagree -
+  add the missing display name to the watch list and the lockstep
+  edits the invariants suite and `docs/slo.md` paragraph pin (the
+  #926 landing is the worked example). The `WARNING_ONLY = False`
+  constant in the suite records the completed enforcement step.
 - The alert workflow only fires for `schedule`/`workflow_dispatch` events (for
   `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Stale Issues`,
   `actionlint`) or `main`-branch runs (for `Homebrew CI`, `Validate Formulae`)
