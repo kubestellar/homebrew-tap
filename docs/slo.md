@@ -434,15 +434,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and copy cannot drift together), and this document's alert-watch
   paragraph plus the runbook's When-to-Use trigger bullets (every
   watched name enumerated; the "all nine watched workflows" count
-  claim matching the tree). It lands **warning-only** per the owner
+  claim matching the tree). It landed warning-only per the owner
   ruling on that proposal ("do it, as a warning-only gate first (one
-  release), then enforce"): a mismatch prints a `::warning::`
-  annotation in the unit-test step's log and the suite stays green;
-  the `WARNING_ONLY = True` constant in the suite is the grace-period
-  switch, and flipping it to `False` (one line, no test-body edits)
-  is the enforcement step once the gate has survived a green release
-  window. Until the flip, treat a
-  `scheduled-workflow failure-signal drift gate` warning as instance
+  release), then enforce") and flipped to enforcing on 2026-12-10,
+  after the gate survived a green release window (the scheduled
+  07:48 UTC run and the 08:31 UTC main-push run both green): a
+  mismatch now fails the suite. The `WARNING_ONLY = False` constant
+  in the suite records the completed enforcement step. Treat a
+  `scheduled-workflow failure-signal drift gate` failure as instance
   five of the #441/#551/#620/#926 class: add the missing display name
   to the watch list and the lockstep edits the invariants suite and
   this paragraph pin.

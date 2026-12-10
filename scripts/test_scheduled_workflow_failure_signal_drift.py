@@ -35,7 +35,9 @@ The ``WARNING_ONLY`` constant is the owner-ruled grace period: while
 true, a mismatch emits a ``::warning::`` annotation (written with
 ``os.write(2, ...)`` so it survives ``unittest discover --buffer``)
 and the suite stays green; flipping it to ``false`` is the enforcement
-step (one line, after one green release window). The derivation cases
+step (one line, after one green release window). The grace period
+ended 2026-12-10: the scheduled 07:48 UTC run and the 08:31 UTC
+main-push run both carried the gate green, and the switch flipped. The derivation cases
 themselves are written as hard checks gated on that constant, so the
 enforcement flip changes no test bodies.
 
@@ -61,11 +63,12 @@ INVARIANTS_SUITE = (
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 
-# The owner-ruled grace period (kubestellar/console-marketplace#1200):
-# warning-only for one release window, then flip to False to enforce.
-# WARNING_ONLY_SWITCH_RE below pins this to a boolean literal so the
-# flip stays a one-line change no test body edits.
-WARNING_ONLY = True
+# The owner-ruled grace period (kubestellar/console-marketplace#1200)
+# ended 2026-12-10: the scheduled 07:48 UTC run and the 08:31 UTC
+# main-push run both carried the gate green, so the switch flipped to
+# enforcing. WARNING_ONLY_SWITCH_RE below pins this to a boolean
+# literal so a future grace period stays a one-line change.
+WARNING_ONLY = False
 
 # Digits to words, for the SLO paragraph's "all nine watched workflows"
 # count claim. Counts outside the table fall back to digits only, which
