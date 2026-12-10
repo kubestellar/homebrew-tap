@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Drift gate: the failure-signal lists must derive from the workflow tree.
+
+Implements the gate this repository accepted by ruling on
+kubestellar/console-marketplace#1200 (the tap instance, issue #932):
+"do it, as a warning-only gate first (one release), then enforce.
+The workflow-without-test pattern has recurred; a ratchet with a grace
+period is the low-risk form."
+
+The failure-signal wiring for unattended workflows lives in three
+hand-maintained places, none derived from the workflow tree and none
+bound to the others by a derivation:
+
+  1. ``scheduled-workflow-failure-issue.yml``'s
+     ``on.workflow_run.workflows:`` watch list (9 names today);
+  2. ``scripts/test_scheduled_workflow_failure_issue_invariants.py``'s
+     hand-maintained ``EXPECTED_WATCHED_WORKFLOWS`` set plus the
+     runbook's When-to-Use enumeration
+     (``runbooks/scheduled-workflow-failure.md``);
+  3. ``docs/slo.md``'s alert-watch paragraph, which names every watched
+     workflow and carries the count claim "all nine watched workflows".
+
+Four landed instances of the class (#441 the alert workflow watching a
+hand-listed subset, #551 actionlint's weekly schedule unwatched, #620
+the main-push arm narrowed to a 2-name subset, #926 the canary's red
+runs unwatched until today's list entry) were each found by hand after
+the gap had already shipped. This suite derives the scheduled set from
+the tree so instance five fails its own PR instead. The shape is the
+console-marketplace sibling's accepted Option A gate
+(``tests/scheduled-workflow-failure-signal-drift.test.mjs``, #1252,
+the mcp sibling's ``scheduled-workflow-doc-drift.test.sh`` before it),
+ported to this repository's unittest discovery.
+
+The ``WARNING_ONLY`` constant is the owner-ruled grace period: while
+true, a mismatch emits a ``::warning::`` annotation (written with
+``os.write(2, ...)`` so it survives ``unittest discover --buffer``)
+and the suite stays green; flipping it to ``false`` is the enforcement
+step (one line, after one green release window). The derivation cases
+themselves are written as hard checks gated on that constant, so the
+enforcement flip changes no test bodies.
+
+Standard-library ``unittest`` only; discovered by
+``scripts/unittest_summary.sh``'s ``test_*.py`` glob from
+``validate-formulae.yml``, whose daily scheduled run exercises this
+file even on doc-only PRs the dorny path filter skips.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
+MONITOR_WORKFLOW = WORKFLOWS_DIR / "scheduled-workflow-failure-issue.yml"
+INVARIANTS_SUITE = (
+    REPO_ROOT / "scripts" / "test_scheduled_workflow_failure_issue_invariants.py"
+)
+SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
+
+# The owner-ruled grace period (kubestellar/console-marketplace#1200):
+# warning-only for one release window, then flip to False to enforce.
+# WARNING_ONLY_SWITCH_RE below pins this to a boolean literal so the
+# flip stays a one-line change no test body edits.
+WARNING_ONLY = True
+
+# Digits to words, for the SLO paragraph's "all nine watched workflows"
+# count claim. Counts outside the table fall back to digits only, which
+# the assertion also accepts.
+_COUNT_WORDS = (
+    "zero one two three four five six seven eight nine ten eleven twelve"
+).split()
+
+
+def _count_forms(count: int) -> list[str]:
+    forms = [str(count)]
+    if 0 <= count < len(_COUNT_WORDS):
+        forms.append(_COUNT_WORDS[count])
+    return forms
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _display_name(workflow_text: str) -> str | None:
+    """The workflow's ``name:`` value, or ``None`` when it has none."""
+    match = re.search(r"^name:\s*(.+)$", workflow_text, re.MULTILINE)
+    if match is None:
+        return None
+    return match.group(1).strip().strip("\"'")
+
+
+def scheduled_workflows() -> list[dict]:
+    """Every workflow whose ``on:`` block carries a top-level ``schedule:``.
+
+    The two-space anchor (``^  schedule:``) keeps job-level and
+    step-level ``schedule:`` keys out; a workflow without a display
+    name cannot be watched by name and is skipped (the monitor's list
+    keys on names). Returned sorted by file name so failure messages
+    are deterministic.
+    """
+    scheduled = []
+    for path in sorted(WORKFLOWS_DIR.glob("*.yml")):
+        text = _read(path)
+        name = _display_name(text)
+        if name is None:
+            continue
+        if re.search(r"^  schedule:", text, re.MULTILINE):
+            scheduled.append({"file": path.name, "name": name})
+    return scheduled
+
+
+def monitor_watch_list() -> list[str]:
+    """The monitor's ``workflow_run.workflows:`` list, in file order."""
+    text = _read(MONITOR_WORKFLOW)
+    match = re.search(r"^\s*workflows:\s*\n((?:\s*-\s*.+\n)+)", text, re.MULTILINE)
+    if match is None:
+        raise AssertionError(
+            "could not locate the `workflows:` list under `on.workflow_run:` "
+            f"in {MONITOR_WORKFLOW.relative_to(REPO_ROOT)} - the drift gate "
+            "cannot anchor"
+        )
+    names = []
+    for line in match.group(1).splitlines():
+        entry = re.match(r"^\s*-\s*[\"']([^\"']+)[\"']", line)
+        if entry:
+            names.append(entry.group(1))
+    return names
+
+
+def invariants_expected_set() -> set[str]:
+    """The hand-maintained ``EXPECTED_WATCHED_WORKFLOWS`` set's contents."""
+    text = _read(INVARIANTS_SUITE)
+    match = re.search(
+        r"EXPECTED_WATCHED_WORKFLOWS\s*=\s*\{.*?\}", text, re.DOTALL
+    )
+    if match is None:
+        raise AssertionError(
+            "could not locate EXPECTED_WATCHED_WORKFLOWS in "
+            f"{INVARIANTS_SUITE.relative_to(REPO_ROOT)} - the drift gate "
+            "cannot anchor"
+        )
+    return set(re.findall(r'"([^"]+)"', match.group(0)))
+
+
+def _warn_or_fail(message: str) -> None:
+    """Emit a mismatch: a warning while the grace period is open.
+
+    Written with ``os.write(2, ...)`` because the CI invocation runs
+    under ``unittest discover --buffer``, which swaps ``sys.stderr`` for
+    a capture object on the green path; only the raw file descriptor
+    reaches the run log and GitHub's annotation surface.
+    """
+    # The leading newline keeps the command at the start of a line:
+    # under ``unittest discover -v`` the runner prints the test's
+    # `test_x (...) ... ` prefix to stderr with no trailing newline
+    # before the test body runs, so without it the command glues to
+    # that half-written line and GitHub refuses to parse it as a
+    # workflow command (annotations must begin a line).
+    line = (
+        "\n::warning file=scripts/test_scheduled_workflow_failure_signal_drift.py::"
+        "scheduled-workflow failure-signal drift gate (warning-only per "
+        "kubestellar/console-marketplace#1200, tap instance #932): "
+        + message.replace("\n", " ")
+        + "\n"
+    )
+    os.write(2, line.encode("utf-8", errors="replace"))
+    if not WARNING_ONLY:
+        raise AssertionError(message)
+
+
+def _enforce(check: bool, message: str) -> None:
+    if check:
+        return
+    _warn_or_fail(message)
+
+
+class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
+    # ------------------------------------------------------------------
+    # List 1: the monitor's watch list vs the derived scheduled set
+    # ------------------------------------------------------------------
+    def test_every_scheduled_workflow_is_watched(self):
+        watched = monitor_watch_list()
+        missing = [
+            w["name"]
+            for w in scheduled_workflows()
+            if w["name"] not in watched
+        ]
+        _enforce(
+            not missing,
+            "scheduled workflow(s) missing from "
+            "scheduled-workflow-failure-issue.yml's watch list: "
+            f"{', '.join(missing)} (scheduled: "
+            f"{', '.join(w['name'] for w in scheduled_workflows())}; "
+            f"watched: {', '.join(watched)}) - a scheduled workflow that "
+            "fails unwatched files no issue, the pre-#441 blindness "
+            "(instance of the #932 class; add the display name to the "
+            "workflow_run trigger and the lockstep edits its invariants "
+            "suite pins)",
+        )
+
+    def test_watch_list_names_only_real_workflows(self):
+        real_names = set()
+        for path in sorted(WORKFLOWS_DIR.glob("*.yml")):
+            name = _display_name(_read(path))
+            if name is not None:
+                real_names.add(name)
+        dead = [n for n in monitor_watch_list() if n not in real_names]
+        _enforce(
+            not dead,
+            "the watch list names workflow(s) that no longer exist: "
+            f"{', '.join(dead)} - a renamed or deleted workflow leaves a "
+            "dead watch arm (instance of the #932 class)",
+        )
+
+    # ------------------------------------------------------------------
+    # List 2: the invariants suite's hand-maintained set vs the tree
+    # ------------------------------------------------------------------
+    def test_invariants_expected_set_matches_watch_list(self):
+        expected = invariants_expected_set()
+        watched = set(monitor_watch_list())
+        _enforce(
+            expected == watched,
+            "test_scheduled_workflow_failure_issue_invariants.py's "
+            "EXPECTED_WATCHED_WORKFLOWS drifted from the watch list: "
+            f"only in the set: {sorted(expected - watched)}; only on the "
+            f"list: {sorted(watched - expected)} - the suite pins the "
+            "list to a hand-maintained copy, so the two can drift "
+            "together while every gate stays green (instance of the "
+            "#932 class)",
+        )
+
+    def test_invariants_expected_set_matches_derived_scheduled_set(self):
+        expected = invariants_expected_set()
+        derived = {w["name"] for w in scheduled_workflows()}
+        _enforce(
+            expected == derived,
+            "EXPECTED_WATCHED_WORKFLOWS drifted from the workflow tree's "
+            f"scheduled set: only in the set: {sorted(expected - derived)}; "
+            f"scheduled but unwatched: {sorted(derived - expected)} - a "
+            "new scheduled workflow landed without its watch-list edit "
+            "(instance five of the #932 class)",
+        )
+
+    # ------------------------------------------------------------------
+    # List 3: the SLO paragraph and the runbook enumeration
+    # ------------------------------------------------------------------
+    def test_slo_alert_watch_paragraph_names_every_watched_workflow(self):
+        # Scoped to the alert-watch paragraph (the one opening "that
+        # closes most of the alert gaps described below - it watches"),
+        # not any mention anywhere in the doc: a watched name dropped
+        # from the coverage paragraph while surviving in an SLI row is
+        # exactly the drift this case exists to catch.
+        slo = _read(SLO_DOC)
+        anchor = slo.find("it watches")
+        # 3000 chars covers the paragraph's full re-wrapped name list
+        # ("it watches `CodeQL\nAnalysis`, ...") and the reasoning that
+        # follows it; the count claim sits in the same paragraph.
+        paragraph = slo[anchor : anchor + 3000] if anchor != -1 else ""
+        # The paragraph's names re-wrap across lines, so collapse
+        # whitespace before matching (``CodeQL\nAnalysis``).
+        collapsed = re.sub(r"\s+", " ", paragraph)
+        missing = [n for n in monitor_watch_list() if n not in collapsed]
+        _enforce(
+            not missing,
+            "docs/slo.md's alert-watch paragraph does not name watched "
+            f"workflow(s): {', '.join(missing)} - that paragraph is the "
+            "SLO record of what the alert covers (instance of the #932 "
+            "class)",
+        )
+
+    def test_slo_count_claim_matches_tree(self):
+        slo = _read(SLO_DOC)
+        count = len(scheduled_workflows())
+        forms = _count_forms(count)
+        # ``\s+`` between the words: the claim re-wraps across lines
+        # ("all\nnine watched workflows" today), and a cosmetic re-flow
+        # must not fail the pin (the same rule ``reflow_safe`` in
+        # ``lib_wiring_doc_drift`` established for the doc-drift pins).
+        patterns = [
+            rf"all\s+{re.escape(form)}\s+watched\s+workflows" for form in forms
+        ]
+        _enforce(
+            any(re.search(p, slo) for p in patterns),
+            f"docs/slo.md's alert-watch paragraph must carry the count "
+            f"claim matching the tree's {count} scheduled workflows "
+            f"(accepted forms: {' or '.join(repr(p) for p in patterns)}) - "
+            "the count claim and the tree disagree (instance of the #932 "
+            "class)",
+        )
+
+    def test_runbook_when_to_use_enumerates_scheduled_set(self):
+        # The enumeration is the two trigger bullets' backticked name
+        # list (the scheduled/dispatch bullet "A scheduled (`cron`) or
+        # manually (`workflow_dispatch`) triggered run of `...` fails,
+        # or" plus the main-push bullet "`Homebrew CI` or `Validate
+        # Formulae` fails on `main`."), not any prose mention later in
+        # the section: a name dropped from a bullet while surviving in
+        # a monitoring paragraph is exactly the drift this case exists
+        # to catch.
+        runbook = _read(RUNBOOK)
+        section = runbook.split("## When to Use This Runbook", 1)
+        when_to_use = (
+            section[1].split("\n## ", 1)[0] if len(section) == 2 else ""
+        )
+        bullets = re.search(
+            r"A scheduled \(`cron`\) or manually \(`workflow_dispatch`\) "
+            r"triggered run of.*?fails on `main`\.",
+            when_to_use,
+            re.DOTALL,
+        )
+        if bullets is None:
+            _enforce(
+                False,
+                "the runbook's When-to-Use trigger bullets could not be "
+                "located - the enumeration a responder starts from is "
+                "gone or reworded beyond the drift gate's anchor "
+                "(instance of the #932 class)",
+            )
+            return
+        enumerated = set(re.findall(r"`([^`]+)`", bullets.group(0)))
+        missing = [
+            w["name"]
+            for w in scheduled_workflows()
+            if w["name"] not in enumerated
+        ]
+        _enforce(
+            not missing,
+            "the runbook's When-to-Use trigger bullets never enumerate "
+            f"scheduled workflow(s): {', '.join(missing)} - that "
+            "enumeration is where an on-call responder starts (instance "
+            "of the #932 class)",
+        )
+
+    # ------------------------------------------------------------------
+    # The gate itself: the grace-period switch stays honest
+    # ------------------------------------------------------------------
+    def test_warning_only_switch_is_a_pinned_boolean(self):
+        # The owner ruling on console-marketplace#1200: warning-only for
+        # one release, then enforce. This pin keeps the switch present
+        # and boolean so the enforcement step is a one-line change with
+        # no test-body edits, and the grace period cannot silently
+        # become a truthy non-boolean or disappear.
+        own_source = _read(Path(__file__))
+        self.assertIsNotNone(
+            re.search(r"^WARNING_ONLY = (True|False)$", own_source, re.MULTILINE),
+            "the WARNING_ONLY grace-period switch must stay a pinned "
+            "boolean literal (owner ruling on console-marketplace#1200: "
+            "warning-only first, then enforce)",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

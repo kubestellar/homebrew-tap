@@ -415,6 +415,32 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `check-existing-issue` and `canary-body` modes stay stdout-only
   unchanged (the workflow captures the first in a command substitution;
   the others' stdout feeds issue bodies).
+- **Failure-signal drift health** has a derivation gate for the
+  alerting layer's coverage lists:
+  `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
+  the tap instance of the class ruled on in
+  kubestellar/console-marketplace#1200) derives the scheduled-workflow
+  set from the workflow tree (a top-level `schedule:` block under
+  `on:`) and checks all three hand-maintained failure-signal lists
+  against it, both directions: the alert workflow's
+  `on.workflow_run.workflows:` watch list (every scheduled workflow
+  watched; every watched name a real workflow), the invariants suite's
+  `EXPECTED_WATCHED_WORKFLOWS` set (equal to the derived set, so list
+  and copy cannot drift together), and this document's alert-watch
+  paragraph plus the runbook's When-to-Use trigger bullets (every
+  watched name enumerated; the "all nine watched workflows" count
+  claim matching the tree). It lands **warning-only** per the owner
+  ruling on that proposal ("do it, as a warning-only gate first (one
+  release), then enforce"): a mismatch prints a `::warning::`
+  annotation in the unit-test step's log and the suite stays green;
+  the `WARNING_ONLY = True` constant in the suite is the grace-period
+  switch, and flipping it to `False` (one line, no test-body edits)
+  is the enforcement step once the gate has survived a green release
+  window. Until the flip, treat a
+  `scheduled-workflow failure-signal drift gate` warning as instance
+  five of the #441/#551/#620/#926 class: add the missing display name
+  to the watch list and the lockstep edits the invariants suite and
+  this paragraph pin.
 - **Workflow-lint health** has the matching structured-summary record for
   the third `actionlint.yml` job: the `workflow-paths` job ("path filters
   cover invoked files", the gate added in #793) already ran
