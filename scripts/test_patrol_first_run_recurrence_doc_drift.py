@@ -259,6 +259,40 @@ SIXTH_FIRING_WIDENED_AUDIT_FORM = _reflow_safe(
 SIXTH_FIRING_FIRST_WIDENED_SLOT = "2026-12-11 08:13 UTC slot is the first"
 SIXTH_FIRING_CLOSE_WINDOW = "keep #945 open until the"
 
+# The 2026-12-10 second record (the owner's detector-replay close of
+# #945): eleven minutes after the sixth-day record merged, the
+# repository owner closed the fifth tracker directly with a closing
+# rationale - the re-file is detector replay, the per-repo
+# ``pull_request_target`` policy (28097) already fixed the root
+# cause, and the patrol's 26-hour lookback still reaches pre-policy
+# runs. The same owner closed the sibling burst trackers org-wide in
+# the same minute. Pinned so (a) the override of the sixth-day
+# responder guidance is recorded with its evidence instead of leaving
+# the keep-open contract reading as live against a closed tracker,
+# (b) the promised-but-unreachable 2026-12-11 clean-window artifact
+# (the comment step requires an open tracker) cannot be waited for,
+# (c) a future patrol re-file is triaged as replay per the ruling,
+# not as a new burst cycle, and (d) the owner's named-but-untracked
+# detector follow-up is visible to the next reader.
+REPLAY_CLOSE_HEADING = (
+    "#### The owner closed the fifth tracker as detector replay"
+    " (2026-12-10 second record)"
+)
+REPLAY_CLOSE_TIMESTAMP = "2026-12-10T14:35:01Z"
+REPLAY_CLOSE_SUPERSEDED_MARK = "superseded 2026-12-10T14:35:01Z"
+REPLAY_CLOSE_POLICY_ID = (
+    "(this repository's is policy 28097, applied 2026-12-09 ~15:38 UTC)"
+)
+REPLAY_CLOSE_SIBLING_LINE = "`kubestellar-mcp#1502` was reopened and"
+REPLAY_CLOSE_EXPECTED_AUDIT = "VIOLATION` line is"
+REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND = _reflow_safe(
+    "a clean Dec-11 window comments on nothing"
+)
+REPLAY_CLOSE_REFILE_GUIDANCE = "close it as a duplicate of the resolved root cause"
+REPLAY_CLOSE_UNTRACKED_FOLLOWUP = (
+    "named but not yet tracked"
+)
+
 
 class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
     @classmethod
@@ -901,11 +935,15 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
                     )
 
     def test_sixth_firing_pins_the_responder_guidance(self):
-        # The live tracker's contract: #945 stays open until the
-        # 2026-12-11 clean-window all-clear, then closes on that
-        # comment. The fifth-day record states it in the future
-        # tense against a tracker that did not exist yet; the
-        # sixth-firing record states it against the live tracker.
+        # The live tracker's contract as the sixth-day record stated
+        # it: #945 stays open until the 2026-12-11 clean-window
+        # all-clear, then closes on that comment. The owner's
+        # 14:35:01Z close superseded this guidance eleven minutes
+        # after it merged; the phrase stays pinned (now inside the
+        # superseded-guidance blockquote) so the record of what the
+        # sixth-day responder was told cannot silently disappear -
+        # the same retention rule every dated record in this chain
+        # follows.
         self.assertIn(
             SIXTH_FIRING_CLOSE_WINDOW,
             self.runbook_text,
@@ -914,6 +952,94 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "2026-12-11 clean-window all-clear); a responder reading "
             "the runbook first needs the current state, not only the "
             "fifth-day record's forward-looking sentence",
+        )
+
+    # ------------------------------------------------------------------
+    # 9. The 2026-12-10 second record: the owner's detector-replay
+    #    close of #945 overrides the sixth-day responder guidance.
+    # ------------------------------------------------------------------
+
+    def test_replay_close_heading_exists(self):
+        self.assertIn(
+            REPLAY_CLOSE_HEADING,
+            self.runbook_text,
+            "the owner's 2026-12-10T14:35:01Z close of #945 has no "
+            "dated record; the sixth-day guidance it overruled reads "
+            "as the live contract against a tracker that is closed",
+        )
+
+    def test_replay_close_cites_the_timestamp(self):
+        self.assertIn(
+            REPLAY_CLOSE_TIMESTAMP,
+            self.runbook_text,
+            "the record of the owner's close must cite the close "
+            "timestamp so the audit's expected VIOLATION line and "
+            "the close it judges are one lookup apart",
+        )
+
+    def test_replay_close_marks_the_superseded_guidance(self):
+        self.assertIn(
+            REPLAY_CLOSE_SUPERSEDED_MARK,
+            self.runbook_text,
+            "the sixth-day keep-open guidance must carry its "
+            "superseded marker next to the quoted text, so the "
+            "blockquote cannot read as live guidance",
+        )
+
+    def test_replay_close_cites_the_policy_remedy(self):
+        self.assertIn(
+            REPLAY_CLOSE_POLICY_ID,
+            self.runbook_text,
+            "the record must name the per-repo Actions policy (28097) "
+            "as the root-cause remedy the owner's replay ruling "
+            "rests on",
+        )
+
+    def test_replay_close_records_the_sibling_closes(self):
+        self.assertIn(
+            REPLAY_CLOSE_SIBLING_LINE,
+            self.runbook_text,
+            "the org-wide sibling closes (and the one reopened "
+            "sibling) are the evidence the ruling is "
+            "repo-family-wide; without them a sibling re-file reads "
+            "as unruled",
+        )
+
+    def test_replay_close_rules_the_audit_line_expected(self):
+        self.assertIn(
+            REPLAY_CLOSE_EXPECTED_AUDIT,
+            self.runbook_text,
+            "the close audit's VIOLATION line for #945 needs its "
+            "expected ruling in the runbook (the #906 precedent), or "
+            "it reads as an unexplained defect",
+        )
+
+    def test_replay_close_states_the_unreachable_allclear(self):
+        self.assertRegex(
+            self.runbook_text,
+            REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND,
+            "the promised 2026-12-11 clean-window artifact cannot "
+            "land (the patrol's resolution step requires an open "
+            "tracker); a responder must be told not to wait for it",
+        )
+
+    def test_replay_close_pins_the_refile_triage(self):
+        self.assertIn(
+            REPLAY_CLOSE_REFILE_GUIDANCE,
+            self.runbook_text,
+            "the triage rule for a future patrol re-file (close as "
+            "duplicate of the resolved root cause per the owner "
+            "ruling) is the operative guidance now; it must stay "
+            "stated",
+        )
+
+    def test_replay_close_records_the_untracked_followup(self):
+        self.assertIn(
+            REPLAY_CLOSE_UNTRACKED_FOLLOWUP,
+            self.runbook_text,
+            "the owner named a detector follow-up as tracked "
+            "separately while no open tracker existed; the record "
+            "must say so or the gap is invisible to the next reader",
         )
 
 
