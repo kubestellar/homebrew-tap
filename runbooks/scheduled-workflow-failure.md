@@ -605,10 +605,12 @@ was "expected, not a regression".
 The inversion held through the patrol moment, and the count is
 re-derivable: 52 `pull_request_target` runs from the first post-policy
 start ([48338942930](https://github.com/kubestellar/homebrew-tap/actions/runs/48338942930),
-15:38:49Z Dec 9) through the patrol run's own creation (08:26:30Z Dec
+15:38:49Z Dec 9, itself the first of the 52 on `fix/issue-858`)
+through the patrol run's own creation (08:26:30Z Dec
 10) - 27 `success`, 25 `skipped`, **zero** `startup_failure` - across
-9 branches (`arch/three-list-drift-gate`,
-`ci/fork-merge-gap-docs-943`, `ops/canary-red-run-watch-gap`,
+10 branches (`arch/three-list-drift-gate`,
+`ci/fork-merge-gap-docs-943`, `fix/issue-858`,
+`ops/canary-red-run-watch-gap`,
 `ops/concurrency-gate-triage-entry-935`, `ops/finalize-906-record`,
 `outreach/readme-community-parity-928`,
 `quality/drift-gate-pr-surface-claim-939`, `scanner/fix-932`,

@@ -13,10 +13,12 @@
   filed for a burst tail rather than a live burst); the post-policy
   inversion through the patrol moment (52 `pull_request_target` runs
   from 15:38:49Z Dec 9 through 08:26:30Z Dec 10: 27 `success`, 25
-  `skipped`, zero `startup_failure`, across 9 branches, re-derivable
-  from the same `created=` range query); the audit-step checkout race
-  (the run checked out head `4d108cb` at 08:26:12Z, five minutes
-  before #938's widened per-close-event audit merged at 08:31:43Z, so
+  `skipped`, zero `startup_failure`, across 10 branches (the first
+  post-gate run itself is one of the 52, on `fix/issue-858`),
+  re-derivable from the same `created=` range query); the audit-step
+  checkout race (the run checked out head `4d108cb` at 08:26:12Z,
+  five minutes before #938's widened per-close-event audit merged at
+  08:31:43Z, so
   its `Audit closed burst trackers` step printed the pre-widening
   form `3 closed tracker(s), 3 contract violation(s)` while main's
   audit prints `3 tracker(s), 6 close(s), 6 contract violation(s)`;
