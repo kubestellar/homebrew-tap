@@ -1,0 +1,109 @@
+[run]
+branch = True
+# Only gate on production (non-test) modules. The scripts/test_*.py
+# files are tests themselves; measuring them against a 100% floor
+# would fail as soon as any test file gains an unreachable defensive
+# branch. The modules listed below, however, are CI-invoked production
+# scripts; a regression below 100% must fail CI.
+#
+# Membership is mandatory-by-default: every non-test scripts/*.py module
+# a workflow invokes (directly or one import level deep) must appear
+# here, and scripts/test_coverage_ratchet_membership.py fails CI when
+# one is missing (kubestellar/homebrew-tap#816). The escape hatch is a
+# named exclusion in that test's RATCHET_EXCLUSIONS with a reason
+# comment, never silent absence from this list.
+#
+#   * validate_formulae.py — the tap-side formula validator invoked by
+#     .github/workflows/validate-formulae.yml (see #334).
+#   * formula_parser.py — production-shared stanza regex / discovery
+#     helpers (``FORMULA_DIR``, ``VERSION_LINE_RE``, ``URL_LINE_RE``,
+#     ``load_formulae()``, ``list_formula_paths()``, etc.). Imported
+#     directly by ``validate_formulae.py`` and by ~25
+#     ``test_formula_*_invariants.py`` modules; a weakening here would
+#     silently weaken every downstream invariant test that depends on
+#     these regexes or the shared loader. Split out of
+#     ``formula_test_fixtures.py`` in kubestellar/homebrew-tap#565.
+#   * formula_test_fixtures.py — synthetic test-only Formula/*.rb
+#     bodies (``VALID_OPS`` / ``VALID_DEPLOY``) shared by
+#     ``test_validate_formulae.py`` and its split-off sibling
+#     ``test_validate_formulae_step_summary.py``. Historically also
+#     held the parser symbols listed above and a backward-compatible
+#     re-export block (see #328, #329, #450, #565); the re-export block
+#     was retired in kubestellar/homebrew-tap#570 once every consumer
+#     imported from ``formula_parser`` directly. Kept on the 100%
+#     ratchet so the remaining fixture module cannot silently rot.
+#   * lib_emit_summary.py — the Python owner of the '<PREFIX>: {json}'
+#     CI summary contract shared with scripts/lib_emit_summary.sh
+#     (kubestellar/homebrew-tap#581). Imported by ``validate_formulae.py``;
+#     scripts/test_emit_summary_parity.py asserts it stays byte-identical
+#     to the bash emitter, so a gap here is a gap in that guarantee.
+#   * coverage_gate.py — the coverage gate helper itself, invoked by
+#     .github/workflows/validate-formulae.yml. If this file silently
+#     drops below 100%, a regression in the gate could allow the modules
+#     above to drift below their ratchet without CI catching it. Guard
+#     the guard.
+#   * check_workflow_paths.py — the workflow path-filter gate invoked by
+#     .github/workflows/actionlint.yml's ``workflow-paths`` job (see
+#     #793/#790's accepted proposal). A silent regression here could let
+#     a workflow's ``paths:`` filter stop covering the scripts it invokes,
+#     so helper edits skip CI again — the exact gap the gate closed.
+#   * check_workflow_timeouts.py — the workflow job-timeout gate added in
+#     #807 and wired in #812. A silent regression here could let a new
+#     workflow job rely on GitHub's 360-minute default again, the
+#     incident class that billed a runner for six hours (#788/#789).
+#   * check_workflow_action_pins.py - the repo-wide action-pin gate
+#     added for #842 (a mistyped actions/checkout pin made Startup
+#     Failure Patrol fail `startup_failure` with an un-actionable
+#     `Unable to resolve action` error before its first step). A silent
+#     regression here could let the next mistyped pin reach a scheduled
+#     run on main instead of failing this PR check.
+#   * check_workflow_concurrency.py - the push-concurrency gate added
+#     for #869 (scorecard.yml was the only push-triggered workflow
+#     without a cancel-in-progress group, so goreleaserbot's per-formula
+#     push bursts ran duplicate Scorecard analyses). A silent regression
+#     here could let the next bare push-triggered workflow reach main.
+#   * lib_wiring_doc_drift.py - the shared wiring-state doc-drift
+#     helpers (non-comment invocation filter, whitespace-flexible
+#     wording pin, wiring-state read) the three doc-drift suites import
+#     (extracted in #873 from two byte-identical suite copies the jscpd
+#     ratchet rejected). Imported only by discovered test suites, so the
+#     workflow-named membership source cannot see it; added with the
+#     discovery-imported duty source in #880. A silent regression here
+#     could let the wiring-state detector or the wording pins drift
+#     while every doc-drift suite keeps passing.
+#   * lib_gate_doc_drift.py - the shared actionlint-gate doc-drift
+#     helpers (the assertion bodies and the per-gate suite factory
+#     ``make_gate_doc_drift_tests``) the timeout, action-pin and
+#     push-concurrency gate doc-drift suites import, extracted from the
+#     job-timeout suite (the family's first member) when the other two
+#     joined it and the jscpd ratchet (baseline 0) rejected the
+#     near-identical copies. Same discovery-imported duty shape as
+#     lib_wiring_doc_drift above. A silent regression here could let a
+#     gate's doc-drift assertions weaken while every suite keeps
+#     passing.
+include =
+    scripts/validate_formulae.py
+    scripts/formula_parser.py
+    scripts/formula_test_fixtures.py
+    scripts/lib_emit_summary.py
+    scripts/coverage_gate.py
+    scripts/check_workflow_paths.py
+    scripts/check_workflow_timeouts.py
+    scripts/check_workflow_action_pins.py
+    scripts/check_workflow_concurrency.py
+    scripts/check_burst_tracker_closes.py
+    scripts/lib_wiring_doc_drift.py
+    scripts/lib_gate_doc_drift.py
+
+[report]
+show_missing = True
+skip_covered = False
+# The `if __name__ == "__main__":` guard at the bottom of each helper
+# is a standard entry-point shim exercised only by subprocess-level
+# invocation (e.g. the CI step that runs the module directly). Unit
+# tests invoke `main()` in-process, so these two lines are structurally
+# unreachable from unittest discovery. Excluding them keeps the 100%
+# ratchet honest instead of forcing a synthetic subprocess test whose
+# only purpose is to touch the shim.
+exclude_also =
+    if __name__ == .__main__.:

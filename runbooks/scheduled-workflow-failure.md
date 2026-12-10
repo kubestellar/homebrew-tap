@@ -974,7 +974,21 @@ done
   summary line counts trackers AND closes (`4 tracker(s), 7 close(s),
   4 contract violation(s)` on this tap today - the two owner-ruled
   closes report OK, the five collateral closes stay violations) so one
-  tracker's several collateral closes never read as one verdict.
+  tracker's several collateral closes never read as one verdict. The
+  audit step also has a structured outcome record, `AUDIT_SUMMARY:`
+  (issue #957): `scripts/check_burst_tracker_closes.py --summary` emits
+  a bounded JSON line (status/tracker_count/close_count/violation_count,
+  via `scripts/lib_emit_summary.py` - the Python owner of the
+  every-sibling-emits-one `PATROL_SUMMARY` convention) that keeps
+  `pass` (violations reported, exit 0) distinguishable from
+  `query_error` (counts `unknown`, never 0, exit 1), so a dead query
+  cannot read as a clean audit. **The patrol's step does not yet pass
+  the flag** (`python3 scripts/check_burst_tracker_closes.py --audit
+  "$REPOSITORY"` without `--summary`; that one-word argv edit needs
+  workflows-write access), so grep a patrol run's log for
+  `AUDIT_SUMMARY:` today and you find only the test suite - the
+  per-close verdict lines and the prose summary line above are the
+  record until the wiring lands.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without
