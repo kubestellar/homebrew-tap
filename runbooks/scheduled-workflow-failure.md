@@ -639,15 +639,86 @@ patrol run that executes the widened audit**; a log diff between the
 Dec-10 and Dec-11 runs that shows the count jump from 3 closes to 6
 is this race, not a defect in `check_burst_tracker_closes.py`.
 
-The responder guidance carries forward unchanged from the fifth-day
-record, now against a live tracker: keep #945 open until the
-**2026-12-11 08:13 UTC patrol** (lookback edge 2026-12-10T06:13Z,
-past the 14:54:44Z Dec-9 last in-class run) posts the clean-window
-all-clear on its timeline, then close it on that comment as the
-normal contract requires - a human or the verify-close lane closes
-it, never the patrol and never a PR keyword. Anything that shuts it
-before that all-clear lands is a contract violation the audit will
-report; the reopen rule applies.
+The responder guidance that record carried - keep #945 open until
+the **2026-12-11 08:13 UTC patrol** posts the clean-window all-clear
+on its timeline - was the correct reading of the close contract at
+the time it was written (commit `ef8cf64`, 14:24:29Z). It is kept
+below in full as the record of what the sixth-day responder was
+told, but it no longer binds: the repository owner overruled it, and
+the record after this one documents that ruling. (Order of events,
+since the timestamps alone mislead: the guidance was *committed* at
+14:24:29Z but only reached `main` when PR #950 merged at 14:36:41Z,
+about 100 seconds *after* the owner's 14:35:01Z close - the close is
+recorded here as overruling the guidance as written, not as beating
+it to `main`.)
+
+> Keep-#945-open guidance (superseded 2026-12-10T14:35:01Z, see the
+> next record): keep #945 open until the **2026-12-11 08:13 UTC
+> patrol** (lookback edge 2026-12-10T06:13Z, past the 14:54:44Z
+> Dec-9 last in-class run) posts the clean-window all-clear on its
+> timeline, then close it on that comment as the normal contract
+> requires - a human or the verify-close lane closes it, never the
+> patrol and never a PR keyword. Anything that shuts it before that
+> all-clear lands is a contract violation the audit will report; the
+> reopen rule applies.
+
+#### The owner closed the fifth tracker as detector replay (2026-12-10 second record)
+
+At 2026-12-10T14:35:01Z the repository owner closed #945 directly
+(state reason `not planned`), eleven minutes after the sixth-day
+record above was committed (`ef8cf64`, 14:24:29Z) and before any
+clean-window all-clear existed. The record reached `main` only with
+PR #950's merge at 14:36:41Z, roughly 100 seconds after this close,
+so the ordering to carry is: the guidance was written first, the
+owner's close came eleven minutes after it was written, and the
+record documenting both landed on `main` after the close. The
+closing comment (14:34:59Z) rules the tracker's
+filing **detector replay, not a live incident**: the root cause - the
+per-repo repository Actions policies that re-allow the
+`pull_request_target` event after GitHub's default policy blocked it
+(this repository's is policy 28097, applied 2026-12-09 ~15:38 UTC) -
+was already fixed; current `pull_request_target` runs conclude
+`success` or `skipped` with no `startup_failure`; and the patrol's
+26-hour lookback still reaches pre-policy runs, which is why it
+re-filed at all. The same owner closed the sibling burst trackers
+org-wide within the same minute (`console#25661` 14:34:50Z,
+`console-marketplace#1276` 14:34:52Z, `console-kb#4143` 14:34:55Z,
+`docs#7882` 14:34:57Z; `kubestellar-mcp#1502` was reopened and
+remains open), so the ruling is repo-family-wide, not tap-local.
+
+This is the second deliberate, evidence-backed non-standard close in
+the tracker line (after #906's root-cause close on 2026-12-09): the
+close audit's `#945 closed 2026-12-10T14:35:01Z: VIOLATION` line is
+**expected** for the same reason #906's is - it records a close that
+deliberately did not take the clean-window form, with the owner's
+evidence in the closing comment, not a defect to chase. A future
+close with neither an owner ruling nor an all-clear comment is still
+a violation.
+
+Two consequences a responder must know:
+
+- **The promised 2026-12-11 clean-window artifact cannot land.** The
+  patrol's `Comment resolution on existing issue for a clean window`
+  step is gated on a dedup issue being *open*
+  (`steps.check.outputs.exists == 'true'`); with every tracker in the
+  #867 → #890 → #906 → #945 line closed, a clean Dec-11 window
+  comments on nothing. Do not wait for an all-clear comment that the
+  workflow structurally cannot post on a closed line.
+- **A patrol re-file on 2026-12-11 or later is expected tail, not a
+  new burst.** The 26-hour lookback reaches pre-policy runs until the
+  slot whose window edge passes 2026-12-09T14:54:44Z; the sixth-day
+  record already classified the Dec-10 filing as pre-recovery tail.
+  Triage a fresh filing per the owner's ruling: verify the policy is
+  still in place and current `pull_request_target` runs are healthy,
+  then close it as a duplicate of the resolved root cause with that
+  evidence - not as a new burst cycle waiting for its own all-clear.
+
+The owner's closing comment names a detector follow-up - "ignore runs
+older than the policy's activation and dedupe against an existing
+open burst issue per repo" - and says it "is tracked separately". No
+open tracker for it existed in any of the six kubestellar repositories
+as of 2026-12-10 ~15:00Z (checked each); this record notes the gap so
+the next reader knows the follow-up was named but not yet tracked.
 
 ### Why it is not a local defect
 
