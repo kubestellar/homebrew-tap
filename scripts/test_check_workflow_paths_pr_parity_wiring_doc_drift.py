@@ -4,11 +4,11 @@ r"""Drift tests pinning the PR-filter-parity gate's coverage claims to
 
 PR #866 landed the script and docs half of the parity gate
 (``scripts/check_workflow_paths.py --pr-filter-parity`` plus its
-``docs/slo.md`` bullet and the failure runbook's triage step 10) while
+``docs/slo.md`` bullet and the failure runbook's triage step 11) while
 the workflow half could not land: the ``workflow-paths`` job of
 ``actionlint.yml`` still runs only the path-filter, job-timeout and
 action-pin gates, so no CI step passes the mode flag. In that state
-the docs must not read as live CI coverage - the runbook's step 10
+the docs must not read as live CI coverage - the runbook's step 11
 originally said the job "runs
 ``scripts/check_workflow_paths.py --pr-filter-parity``", and a
 maintainer triaging a red ``path filters cover invoked files`` run
@@ -27,7 +27,7 @@ directions (the same shape
 
 - while no executed line of ``actionlint.yml`` invokes the mode, the
   SLO bullet must carry the not-yet-invoked wording and the runbook's
-  step 10 must state where the mode actually runs;
+  step 11 must state where the mode actually runs;
 - once a step that passes ``--pr-filter-parity`` exists in
   ``actionlint.yml``, the not-yet wording must be dropped in the same
   PR that lands it.
@@ -115,7 +115,7 @@ RUNBOOK_PENDING_RE = _reflow_safe(
     "`workflow-paths` job of `actionlint`"
 )
 
-# The pre-correction live-coverage claim in the runbook's step 10,
+# The pre-correction live-coverage claim in the runbook's step 11,
 # whose reappearance while the mode is unwired is the exact drift
 # these tests exist to catch.
 RUNBOOK_LIVE_CLAIM_RE = _reflow_safe(
@@ -188,7 +188,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
                 self.runbook_text,
                 RUNBOOK_PENDING_RE,
                 "actionlint.yml invokes --pr-filter-parity but the "
-                "runbook's triage step 10 still says the mode is not "
+                "runbook's triage step 11 still says the mode is not "
                 "yet wired in; drop the where-it-runs paragraph in the "
                 "wiring PR",
             )
@@ -196,7 +196,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
             self.assertRegex(
                 self.runbook_text,
                 RUNBOOK_PENDING_RE,
-                "the failure runbook's triage step 10 does not state "
+                "the failure runbook's triage step 11 does not state "
                 "where the parity mode runs while actionlint.yml passes "
                 "no --pr-filter-parity flag; the step teaches a check "
                 "the workflow-paths job does not run (regression of the "
@@ -214,7 +214,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
         self.assertNotRegex(
             self.runbook_text,
             RUNBOOK_LIVE_CLAIM_RE,
-            "the failure runbook's triage step 10 says the "
+            "the failure runbook's triage step 11 says the "
             "workflow-paths job of actionlint runs the parity mode "
             "while no step of that job passes --pr-filter-parity; the "
             "entry documents a check that does not run (the #866 doc "
@@ -242,14 +242,14 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
 
     def test_runbook_names_the_manual_reproduction(self):
         # While the mode is unwired, the runbook must keep the
-        # one-line local reproduction, so a maintainer reading step 10
+        # one-line local reproduction, so a maintainer reading step 11
         # can still run the check the banner belongs to.
         if self.wired:
             self.skipTest("parity mode is wired; manual line optional")
         self.assertIn(
             "python3 scripts/check_workflow_paths.py --pr-filter-parity",
             self.runbook_text,
-            "the runbook's triage step 10 no longer carries the local "
+            "the runbook's triage step 11 no longer carries the local "
             "reproduction command for the unwired parity mode; a "
             "reader cannot run the check the entry describes",
         )

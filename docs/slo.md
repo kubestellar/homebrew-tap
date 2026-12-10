@@ -442,7 +442,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (`kubestellar/infra` for this tap, per #806's design). The gate
   and its wiring landed in
   [#807](https://github.com/kubestellar/homebrew-tap/pull/807) and
-  [#812](https://github.com/kubestellar/homebrew-tap/pull/812).
+  [#812](https://github.com/kubestellar/homebrew-tap/pull/812). The
+  runbook's "Immediate Triage" step 8 names the banner and the remedy,
+  and both documents' entries are held to the wiring by
+  `scripts/test_check_workflow_timeouts_doc_drift.py`, the gate-family
+  pin the action-pin and push-concurrency siblings now share.
 - **Workflow-lint health** also has a gate for mistyped action pins: the
   `workflow-paths` job of `actionlint.yml` runs
   `scripts/check_workflow_action_pins.py` (tested in
@@ -460,7 +464,13 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   see, since a 40-hex-digit string is a syntactically valid ref). The
   gate aggregates every `uses:` SHA pin per action across all workflow
   files and fails on any disagreement; floating tags remain
-  Scorecard's concern, not this gate's.
+  Scorecard's concern, not this gate's. The runbook's "Immediate
+  Triage" step 9 names the banner and the remedy, and both documents'
+  entries are held to the wiring by
+  `scripts/test_check_workflow_action_pins_doc_drift.py` (the
+  gate-family pin the job-timeout gate established), so a re-homed or
+  renamed gate fails a test instead of leaving the docs misstating CI
+  behaviour.
 - **Workflow-lint health** also has a gate for push-burst run waste: the
   `workflow-paths` job of `actionlint.yml` runs
   `scripts/check_workflow_concurrency.py` (tested in
@@ -482,7 +492,13 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   workflow keyed on `github.ref` sees one ref per branch, where a
   cancel-in-progress group buys nothing. The script half landed in
   [#870](https://github.com/kubestellar/homebrew-tap/pull/870) and the
-  wiring landed with the `scorecard.yml` group it made green.
+  wiring landed with the `scorecard.yml` group it made green. The
+  runbook's "Immediate Triage" step 10 names the banner and the
+  remedy, and both documents' entries are held to the wiring by
+  `scripts/test_check_workflow_concurrency_doc_drift.py` (the same
+  gate-family pin `scripts/test_check_workflow_timeouts_doc_drift.py`
+  established), so a re-homed or renamed gate fails a test instead of
+  leaving the docs misstating CI behaviour.
 - **Workflow-lint health** also has a parity gate for the two copies of
   each PR-relevant path list: `brew-ci.yml` and `validate-formulae.yml`
   each carry the same list twice — the `on.push.paths` filter that
