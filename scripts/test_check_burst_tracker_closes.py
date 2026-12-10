@@ -39,6 +39,53 @@ ALL_CLEAR_TIMELINE = [
     {"body": ALL_CLEAR_BODY, "created_at": "2026-12-09T08:24:00Z"},
 ]
 
+# The #906/#945 shape: the repository owner left a ruling comment on
+# the tracker's timeline (the API's author_association field carries
+# "OWNER" for the owner; #906's evidence was the owner's 15:40:09Z
+# "Fixed:" comment, #945's the 14:34:59Z closing comment one second
+# before the close). The shapes the audit's fixtures read.
+def _owner_comment(body: str, created_at: str, login: str = "clubanderson") -> dict:
+    return {
+        "body": body,
+        "created_at": created_at,
+        "author_association": "OWNER",
+        "user": {"login": login, "type": "User"},
+    }
+
+
+OWNER_RULING_TIMELINE = [
+    {
+        "body": "Verification pass on the fourth firing ...",
+        "created_at": "2026-12-09T09:22:15Z",
+        "author_association": "CONTRIBUTOR",
+        "user": {"login": "hivecommons-hive[bot]", "type": "Bot"},
+    },
+    _owner_comment(
+        "## Fixed: repository Actions policy now allows "
+        "`pull_request_target` for these workflows\n",
+        "2026-12-09T15:40:09Z",
+    ),
+]
+
+# The bot-only timeline: every comment authored by a bot or outside
+# contributor (association CONTRIBUTOR/NONE) - the shape every
+# premature close in the class took, and the guard that an agent lane
+# cannot self-grant the ruling.
+BOT_ONLY_TIMELINE = [
+    {
+        "body": "Hive agent scanner-2 started work on this issue...",
+        "created_at": "2026-12-08T09:58:19Z",
+        "author_association": "CONTRIBUTOR",
+        "user": {"login": "hivecommons-hive[bot]", "type": "Bot"},
+    },
+    {
+        "body": "github-actions patrol table row",
+        "created_at": "2026-12-09T08:25:51Z",
+        "author_association": "NONE",
+        "user": {"login": "github-actions[bot]", "type": "Bot"},
+    },
+]
+
 
 class ClassifyCloseTests(unittest.TestCase):
     def test_close_without_all_clear_is_a_violation(self):
@@ -114,6 +161,102 @@ class ClassifyCloseTests(unittest.TestCase):
             "the patrol workflow no longer files under the title this "
             "gate audits; the audit and the filing key must move together",
         )
+
+
+class OwnerRulingCloseTests(unittest.TestCase):
+    """The #906/#945 contract: an owner-ruling close reads as compliant.
+
+    The runbook's dated records rule two closes in the tracker line as
+    deliberate, evidence-backed non-standard closes whose audit
+    VIOLATION lines are "expected" (#906's root-cause close on
+    2026-12-09T15:40:13Z, #945's detector-replay close on
+    2026-12-10T14:35:01Z), both taken by the repository owner with a
+    ruling comment on the tracker's own timeline as the evidence.
+    Requiring a runbook reader to reinterpret those VIOLATION lines by
+    hand is the gap this closes: the audit reads the ruling from the
+    evidence itself (the API's author_association field on the comment
+    read it already performs) and reports the close as compliant with
+    the ruling named. Red-first: against the pristine script every
+    assertion below failed (a violation was returned for the owner
+    timeline).
+    """
+
+    def test_owner_ruling_close_is_compliant(self):
+        # The #906 shape: the owner's "Fixed:" comment is on the
+        # timeline, the close is deliberate and evidence-backed, and the
+        # audit must say OK with the ruling named - not VIOLATION.
+        verdict = gate.classify_close(OWNER_RULING_TIMELINE, "2026-12-09T15:40:13Z")
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("owner-ruling close", verdict["reason"])
+        self.assertIn("clubanderson", verdict["reason"])
+        self.assertIn("2026-12-09T15:40:09Z", verdict["reason"])
+
+    def test_bot_only_timeline_cannot_self_grant_the_ruling(self):
+        # The self-grant guard: bot and outside-contributor comments
+        # (the shape every premature close in the class took, and the
+        # agents that comment on these trackers daily) never carry the
+        # ruling association, so their closes stay violations.
+        verdict = gate.classify_close(BOT_ONLY_TIMELINE, "2026-12-07T11:23:16Z")
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("no clean-window all-clear", verdict["reason"])
+
+    def test_all_clear_still_wins_without_an_owner_comment(self):
+        # Precedence unchanged: the patrol's all-clear heading is the
+        # primary evidence; the ruling recognition only adds a second
+        # compliant shape, it does not replace the first.
+        timeline = list(OWNER_RULING_TIMELINE) + [
+            {"body": ALL_CLEAR_BODY, "created_at": "2026-12-10T08:24:00Z"}
+        ]
+        verdict = gate.classify_close(timeline, "2026-12-10T09:00:00Z")
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("clean-window all-clear", verdict["reason"])
+
+    def test_select_ruling_evidence_finds_the_owner_comment(self):
+        # The pure half: the first OWNER/MEMBER comment is returned
+        # with its author and timestamp, and a timeline without one
+        # returns None (a bot-only timeline is not owner-ruled).
+        found = gate.select_ruling_evidence(OWNER_RULING_TIMELINE)
+        self.assertEqual(found, ("clubanderson", "2026-12-09T15:40:09Z"))
+        self.assertIsNone(gate.select_ruling_evidence(BOT_ONLY_TIMELINE))
+        self.assertIsNone(gate.select_ruling_evidence([]))
+
+    def test_member_association_counts_as_owner_ruling(self):
+        # MEMBER is accepted beside OWNER (an org maintainer's ruling
+        # comment is the same evidence shape); FIRST_TIME_CONTRIBUTOR
+        # and NONE are not.
+        timeline = [
+            {
+                "body": "ruling from an org member",
+                "created_at": "2026-12-11T10:00:00Z",
+                "author_association": "MEMBER",
+                "user": {"login": "maintainer", "type": "User"},
+            }
+        ]
+        verdict = gate.classify_close(timeline, "2026-12-11T10:05:00Z")
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("owner-ruling close", verdict["reason"])
+
+    def test_ruling_applies_to_every_close_on_a_reopened_tracker(self):
+        # The per-close-event interaction: the ruling evidence is read
+        # from the shared timeline every close is judged against, so
+        # #906's collateral Dec-8 close (pre-reopen, by the bot) also
+        # reads as owner-ruled - the ruling's record names it on each
+        # verdict rather than silently flipping one line.
+        verdicts = gate.classify_tracker_closes(
+            OWNER_RULING_TIMELINE,
+            [
+                {"event": "closed", "created_at": "2026-12-08T19:00:43Z"},
+                {"event": "reopened", "created_at": "2026-12-09T04:31:44Z"},
+                {"event": "closed", "created_at": "2026-12-09T15:40:13Z"},
+            ],
+            "closed",
+            "2026-12-09T15:40:13Z",
+        )
+        self.assertEqual(len(verdicts), 2)
+        self.assertTrue(all(v["compliant"] for v in verdicts))
+        for verdict in verdicts:
+            self.assertIn("owner-ruling close", verdict["reason"])
+            self.assertIn("ruling applies to every close", verdict["reason"])
 
 
 class ClassifyTrackerClosesTests(unittest.TestCase):
@@ -236,6 +379,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("reopened tracker closes=2 violations=2", buf.getvalue())
         self.assertIn("the tracker was reopened (state: open)", buf.getvalue())
+
+    def test_selftest_prints_the_owner_ruling_fixture_verdict(self):
+        # The selftest's third fixture is the #906/#945 shape: the
+        # owner's ruling comment on the timeline makes the close
+        # compliant, so the smoke test exercises the owner-ruling
+        # recognition with no network too.
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--selftest"])
+        self.assertEqual(code, 0)
+        self.assertIn("owner-ruling close compliant=True", buf.getvalue())
+        self.assertIn("clubanderson at 2026-12-09T15:40:09Z", buf.getvalue())
 
     def test_bare_invocation_exits_zero(self):
         buf = io.StringIO()
@@ -560,6 +715,72 @@ class AuditPaginationTests(AuditRepositoryTests):
             gate.audit_repository("demo/repo")
         self.assertIn("truncated read", str(raised.exception))
         self.assertIn("open", str(raised.exception))
+
+
+class OwnerRulingAuditWalkTests(AuditRepositoryTests):
+    """The live walk carries the ruling evidence end to end (#906/#945).
+
+    The pure classification is pinned above; these tests pin the wiring
+    half: ``audit_repository`` shapes each comment record with its
+    ``author_association`` and ``user`` fields (the API returns them on
+    every comment; the pristine shaping dropped them), so the owner's
+    ruling comment survives into ``classify_close`` and the live
+    `--audit` output prints the OK form for an owner-ruled close.
+    Red-first: against the pristine shaping the owner-comment fixture
+    audited as a VIOLATION.
+    """
+
+    def _owner_ruled_tracker(self) -> dict[str, str]:
+        # The #906 live shape: the closed listing carries the tracker,
+        # its comment timeline carries the owner's "Fixed:" ruling
+        # comment, and its event history carries the owner's close.
+        return {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 906,
+                        "title": gate.BURST_TRACKER_TITLE,
+                        "closed_at": "2026-12-09T15:40:13Z",
+                        "state": "closed",
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues/906/comments?per_page=100": json.dumps(
+                OWNER_RULING_TIMELINE
+            ),
+            "repos/demo/repo/issues/906/events?per_page=100&page=1": json.dumps(
+                [{"event": "closed", "created_at": "2026-12-09T15:40:13Z"}]
+            ),
+        }
+
+    def test_live_walk_reports_an_owner_ruled_close_as_ok(self):
+        self._patch_gh(self._owner_ruled_tracker())
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("#906 closed 2026-12-09T15:40:13Z: OK", out)
+        self.assertIn("owner-ruling close", out)
+        self.assertIn("1 tracker(s), 1 close(s), 0 contract violation(s)", out)
+
+    def test_live_walk_still_violates_without_the_association(self):
+        # The self-grant guard, end to end: the same timeline with the
+        # owner's association stripped (a bot's comment shape) keeps
+        # the violation - the wiring passes the field through, it does
+        # not invent it.
+        responses = self._owner_ruled_tracker()
+        responses["repos/demo/repo/issues/906/comments?per_page=100"] = json.dumps(
+            BOT_ONLY_TIMELINE
+        )
+        self._patch_gh(responses)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo"])
+        self.assertEqual(code, 0)
+        self.assertIn("#906 closed 2026-12-09T15:40:13Z: VIOLATION", buf.getvalue())
+        self.assertIn("1 tracker(s), 1 close(s), 1 contract violation(s)", buf.getvalue())
 
 
 class CommentPageGuardTests(AuditRepositoryTests):
