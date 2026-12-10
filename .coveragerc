@@ -71,6 +71,16 @@ branch = True
 #     discovery-imported duty source in #880. A silent regression here
 #     could let the wiring-state detector or the wording pins drift
 #     while every doc-drift suite keeps passing.
+#   * lib_gate_doc_drift.py - the shared actionlint-gate doc-drift
+#     helpers (the assertion bodies and the per-gate suite factory
+#     ``make_gate_doc_drift_tests``) the timeout, action-pin and
+#     push-concurrency gate doc-drift suites import, extracted from the
+#     job-timeout suite (the family's first member) when the other two
+#     joined it and the jscpd ratchet (baseline 0) rejected the
+#     near-identical copies. Same discovery-imported duty shape as
+#     lib_wiring_doc_drift above. A silent regression here could let a
+#     gate's doc-drift assertions weaken while every suite keeps
+#     passing.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -83,6 +93,7 @@ include =
     scripts/check_workflow_concurrency.py
     scripts/check_burst_tracker_closes.py
     scripts/lib_wiring_doc_drift.py
+    scripts/lib_gate_doc_drift.py
 
 [report]
 show_missing = True

@@ -207,7 +207,23 @@ reported stale with `age_hours=unknown` — never fresh.
    unreconciled version mix. Re-pin every occurrence to the same SHA and
    keep the `# vX.Y.Z` version comment in sync, as the banner's guidance
    line says.
-10. For a `workflow PR-filter parity gate: FAIL` banner (the gate mode
+10. For a `workflow push-concurrency gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_concurrency.py`): a
+   workflow triggered by `push` has no top-level `concurrency:` group,
+   or declares one without `cancel-in-progress: true`, so a burst of
+   pushes (goreleaserbot's per-formula commits, merge trains) runs
+   duplicate analyses on heads a later commit supersedes — the waste
+   the gate closed for `scorecard.yml` (the last bare one; #403, #626
+   and 366ac8d5 covered the siblings). Give the listed workflow the
+   same group its siblings carry:
+   `concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }`.
+   Scope is `push` only: a `pull_request`-triggered workflow keyed on
+   `github.ref` sees one ref per PR branch, where a cancel-in-progress
+   group buys nothing (do not add one there to quiet the gate — the
+   gate does not flag `pull_request`-only workflows), as the banner's
+   guidance line says.
+11. For a `workflow PR-filter parity gate: FAIL` banner (the gate mode
    `scripts/check_workflow_paths.py --pr-filter-parity`, run by the
    `workflow-paths` job of `actionlint`, wired in
    [#883](https://github.com/kubestellar/homebrew-tap/pull/883) per

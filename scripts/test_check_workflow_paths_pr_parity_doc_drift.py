@@ -9,7 +9,7 @@ diverge — the #731 shape) is accompanied by documentation:
 1. ``docs/slo.md`` has a "Workflow-lint health" bullet naming the gate
    mode, its test module, and the banner it prints on failure.
 2. ``runbooks/scheduled-workflow-failure.md``'s "Immediate Triage"
-   step 10 names the same banner and the check/job that prints it, so a
+   step 11 names the same banner and the check/job that prints it, so a
    maintainer triaging the failure knows what to do without reading the
    gate script's source.
 
@@ -77,7 +77,7 @@ class CheckWorkflowPathsPrParityDocDriftTests(unittest.TestCase):
             self.gate_text,
             "the gate no longer prints the banner the docs name: keep "
             "scripts/check_workflow_paths.py, docs/slo.md and the "
-            "runbook's step 10 in sync in the same PR",
+            "runbook's step 11 in sync in the same PR",
         )
         self.assertIn(
             'f"{banner}: FAIL"',
