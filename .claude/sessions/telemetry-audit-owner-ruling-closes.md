@@ -61,3 +61,9 @@ violation(s)`.
 - fix-verification drift suite: 19/19 unchanged (73 total across both
   drift suites after the new tests).
 - Full discovery + shells + jscpd + gates before push (see below).
+- Full gates (fresh clone, head 2f2b665): unittest_summary 704 tests
+  OK (main: 676; +28 = 13 new tests x 2 suites counted per-suite
+  plus the drift suites' new tests; the exact per-file counts are in
+  the PR body); run_shell_tests 36/36; jscpd ratchet 0 clones;
+  coverage gate 100% (scripts/); validate_formulae OK; the four
+  workflow gates OK.
