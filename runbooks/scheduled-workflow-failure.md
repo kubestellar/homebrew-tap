@@ -571,6 +571,82 @@ UTC patrol** (the first slot whose lookback edge, 06:13 Dec 10, falls
 past the last in-class run) posts the clean-window all-clear, then
 closes it on that comment as the normal contract requires.
 
+#### The predicted fifth tracker arrived, and the audit step ran five minutes behind #938 (2026-12-10 record)
+
+The closing prediction above came true on schedule, and this record is
+its receipt. The Dec-10 patrol slot ran at 2026-12-10T08:26:11 UTC
+(run
+[48504581852](https://github.com/kubestellar/homebrew-tap/actions/runs/48504581852),
+`schedule`, `success`) with `PATROL_SUMMARY:
+{"status":"burst","run_count":"22","lookback_hours":26,"action":"issue"}`:
+**22 in-window in-class runs across 5 branches** (26-hour lookback,
+edge 2026-12-09T06:26Z; re-derived from the Actions API with
+`status=startup_failure&event=pull_request_target` and
+`created=2026-12-09T06:26:00Z..2026-12-10T08:26:11Z`, total_count
+22). Per
+branch: `ops/canary-red-run-watch-gap` 8 (through the 14:54:44Z PR
+Verifier the fifth-day record already names as the last in-class
+run), `ci/fork-gate-contributing-docs` 4,
+`ops/record-dec9-patrol-fourth-firing-906` 4,
+`scanner/fix-921-comment-page-guard` 4, `scanner/fix-906-audit-wiring`
+2; per workflow: PR Verifier 8, Copilot PR Automation 6, Greetings 4,
+AI Fix with Copilot 4. Every one of the 22 is pre-recovery tail - the
+newest is the 14:54:44Z run, the exact boundary the fifth-day record
+fixed - and zero post-policy runs appear in the window. The dedup step
+found no open tracker (#906 closed 2026-12-09T15:40:12Z), so the
+`Open new issue` step filed
+[#945](https://github.com/kubestellar/homebrew-tap/issues/945) at
+08:26:22Z with the patrol's label set (`workflow-failure`,
+`kind/bug`, `lifecycle/frozen`): the fifth tracker in the
+#867 → #890 → #906 → #945 line, and the first filed for a burst tail
+rather than a live burst - the exact filing the fifth-day record said
+was "expected, not a regression".
+
+The inversion held through the patrol moment, and the count is
+re-derivable: 52 `pull_request_target` runs from the first post-policy
+start ([48338942930](https://github.com/kubestellar/homebrew-tap/actions/runs/48338942930),
+15:38:49Z Dec 9) through the patrol run's own creation (08:26:30Z Dec
+10) - 27 `success`, 25 `skipped`, **zero** `startup_failure` - across
+9 branches (`arch/three-list-drift-gate`,
+`ci/fork-merge-gap-docs-943`, `ops/canary-red-run-watch-gap`,
+`ops/concurrency-gate-triage-entry-935`, `ops/finalize-906-record`,
+`outreach/readme-community-parity-928`,
+`quality/drift-gate-pr-surface-claim-939`, `scanner/fix-932`,
+`telemetry/audit-reopened-closes-937`; the same `created=` range
+query reproduces the count). The 22 runs the patrol reported are
+therefore entirely the pre-recovery tail the window still held; the
+post-policy half of the same window is clean, which is why this
+filing is the count record for a tail, not evidence of a sixth burst
+day. The scanner lane's sibling-corroboration comments on #945
+(09:04Z and 09:05Z, zero in-class runs org-wide since 15:00Z Dec 9)
+carry the org-wide version of this fact.
+
+One fact in that run's log needs its cause recorded or it will read
+as a regression: the `Audit closed burst trackers` step printed the
+**pre-#938 verdict form** - `3 closed tracker(s), 3 contract
+violation(s)` - while the audit on current `main` prints `3
+tracker(s), 6 close(s), 6 contract violation(s)`. The cause is a
+checkout-time race, not a script change: the patrol checks out `main`
+at run start, and run 48504581852 checked out head `4d108cb` at
+08:26:12Z, five minutes before #938 (the widened per-close-event
+audit that judges reopened trackers, merged 08:31:43Z) and #944
+(08:31:24Z) landed. The old form judged one verdict per tracker from
+the closed listing, so #906's 2026-12-08 keyword close went unjudged
+in that run's output. The **2026-12-11 08:13 UTC slot is the first
+patrol run that executes the widened audit**; a log diff between the
+Dec-10 and Dec-11 runs that shows the count jump from 3 closes to 6
+is this race, not a defect in `check_burst_tracker_closes.py`.
+
+The responder guidance carries forward unchanged from the fifth-day
+record, now against a live tracker: keep #945 open until the
+**2026-12-11 08:13 UTC patrol** (lookback edge 2026-12-10T06:13Z,
+past the 14:54:44Z Dec-9 last in-class run) posts the clean-window
+all-clear on its timeline, then close it on that comment as the
+normal contract requires - a human or the verify-close lane closes
+it, never the patrol and never a PR keyword. Anything that shuts it
+before that all-clear lands is a contract violation the audit will
+report; the reopen rule applies.
+
 ### Why it is not a local defect
 
 - The four workflow files are byte-identical between the failing head

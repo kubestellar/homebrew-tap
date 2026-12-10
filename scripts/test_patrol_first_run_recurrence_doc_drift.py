@@ -218,6 +218,47 @@ STALE_PRESENT_TENSE_SENTENCES = (
     "#906 remains the",
 )
 
+# The 2026-12-10 sixth-firing record: the fifth tracker the fifth-day
+# record predicted arrived exactly as specced (run 48504581852 at
+# 08:26:11Z, ``action: issue``, 22 in-window runs across 5 branches,
+# all pre-recovery tail; issue #945 filed 08:26:22Z), the post-policy
+# inversion held through the patrol moment (52 runs from 15:38:49Z
+# Dec 9 through 08:26:30Z Dec 10: 27 success / 25 skipped / zero
+# ``startup_failure``), and the run's audit step printed the pre-#938
+# verdict form because its checkout (head ``4d108cb``, 08:26:12Z)
+# landed five minutes before #938 merged (08:31:43Z). Pinned so
+# (a) the prediction has its receipt - the record chain cannot end at
+# a prediction whose filing already exists, (b) the audit-count
+# discrepancy between the Dec-10 log (3 closes) and the Dec-11 log
+# (6 closes) has its cause recorded instead of reading as a script
+# regression, and (c) the responder guidance against the live
+# tracker (#945 open until the 2026-12-11 clean-window all-clear)
+# stays stated in the chain, not only in the fifth-day record's
+# forward-looking sentence.
+RECURRENCE_2026_12_10_HEADING = (
+    "#### The predicted fifth tracker arrived, and the audit step"
+    " ran five minutes behind #938 (2026-12-10 record)"
+)
+SIXTH_FIRING_RUN_ID = "48504581852"
+SIXTH_FIRING_TRACKER = "#945"
+SIXTH_FIRING_ACTION = '"action":"issue"'
+SIXTH_FIRING_COUNT = "22 in-window in-class runs across 5 branches"
+SIXTH_FIRING_LAST_RUN = "14:54:44Z"
+SIXTH_FIRING_INVERSION = "27 `success`, 25 `skipped`"
+SIXTH_FIRING_AUDIT_RACE_CAUSE = "4d108cb"
+# The two audit-verdict forms the race compares: pinned whitespace-
+# flexible (the reflow_safe rule) because the record wraps both
+# strings across lines - a cosmetic re-wrap must not fail the pin,
+# while dropping or rewording either form still trips it.
+SIXTH_FIRING_OLD_AUDIT_FORM = _reflow_safe(
+    "3 closed tracker(s), 3 contract violation(s)"
+)
+SIXTH_FIRING_WIDENED_AUDIT_FORM = _reflow_safe(
+    "3 tracker(s), 6 close(s), 6 contract violation(s)"
+)
+SIXTH_FIRING_FIRST_WIDENED_SLOT = "2026-12-11 08:13 UTC slot is the first"
+SIXTH_FIRING_CLOSE_WINDOW = "keep #945 open until the"
+
 
 class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
     @classmethod
@@ -738,6 +779,142 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
                     "closed and the burst ended, so the count-record "
                     "contract must stay in the finalized form",
                 )
+
+    # ------------------------------------------------------------------
+    # 8. The 2026-12-10 sixth-firing record: the predicted fifth
+    #    tracker arrived, the inversion held through the patrol
+    #    moment, and the audit step's checkout predates #938
+    #    (kubestellar/homebrew-tap#949).
+    # ------------------------------------------------------------------
+    def test_sixth_firing_heading_exists(self):
+        self.assertIn(
+            RECURRENCE_2026_12_10_HEADING,
+            self.runbook_text,
+            "the 2026-12-10 sixth-firing record subsection was renamed "
+            "or removed; without it the fifth-day record's closing "
+            "prediction (the Dec-10 patrol files a fifth tracker for "
+            "the burst's tail) has no receipt, and the firing history "
+            "silently regresses to a five-day framing",
+        )
+
+    def test_sixth_firing_cites_the_run_and_tracker(self):
+        # The filing claim is checkable only against the patrol run id
+        # and the filed tracker number; without both the prediction
+        # cannot be verified as fulfilled from the Actions API and the
+        # issue timeline.
+        for fact in (SIXTH_FIRING_RUN_ID, SIXTH_FIRING_TRACKER):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the 2026-12-10 record no longer cites {fact!r}; "
+                    "the patrol run id and the fifth tracker number are "
+                    "what make the 'predicted filing arrived' claim "
+                    "checkable",
+                )
+
+    def test_sixth_firing_pins_the_summary_action(self):
+        # `action: issue` is what distinguishes this filing from the
+        # fourth firing's `action: comment`: the tracker line was
+        # closed, so the count record forked into a fifth issue for
+        # the tail. Without the pin the filing reads like routine
+        # dedup and the fifth-day prediction's exact form is
+        # unpinned.
+        self.assertIn(
+            SIXTH_FIRING_ACTION,
+            self.runbook_text,
+            "the 2026-12-10 record no longer pins the patrol's "
+            "`action: issue` summary form; that action is the "
+            "prediction's exact form (a fresh filing for the tail, "
+            "not a comment on a closed tracker)",
+        )
+
+    def test_sixth_firing_pins_the_window_counts(self):
+        # 22 in-window runs across 5 branches sizes the burst tail;
+        # the newest-run timestamp is the boundary proof that every
+        # reported run is pre-recovery (the 14:54:44Z last in-class
+        # run the fifth-day record already fixed).
+        for fact in (SIXTH_FIRING_COUNT, SIXTH_FIRING_LAST_RUN):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the 2026-12-10 record no longer pins {fact!r}; "
+                    "the tail's sizing basis and its newest-run "
+                    "boundary must stay checkable against the Actions "
+                    "API",
+                )
+
+    def test_sixth_firing_pins_the_inversion_counts(self):
+        # The inversion through the patrol moment is what makes the
+        # filing a tail record rather than a sixth burst day: 52
+        # post-policy runs, 27 success / 25 skipped / zero
+        # startup_failure. Without the pin the record cannot be
+        # re-derived and the 'expected, not a regression' ruling
+        # loses its evidence.
+        self.assertIn(
+            SIXTH_FIRING_INVERSION,
+            self.runbook_text,
+            "the 2026-12-10 record no longer pins the post-policy "
+            "inversion counts (27 success / 25 skipped / zero "
+            "startup_failure through the patrol moment); without them "
+            "the filing cannot be ruled a tail record rather than a "
+            "sixth burst day",
+        )
+
+    def test_sixth_firing_records_the_audit_checkout_race(self):
+        # The Dec-10 run's audit step printed the pre-#938 verdict
+        # form (3 closes) because its checkout predates #938's merge
+        # by five minutes; the Dec-11 run prints the widened form (6
+        # closes). Without the cause recorded, a log diff between the
+        # two days reads as a script regression.
+        for fact in (
+            SIXTH_FIRING_AUDIT_RACE_CAUSE,
+            SIXTH_FIRING_OLD_AUDIT_FORM,
+            SIXTH_FIRING_WIDENED_AUDIT_FORM,
+            SIXTH_FIRING_FIRST_WIDENED_SLOT,
+        ):
+            with self.subTest(fact=fact):
+                # The two verdict-form constants are whitespace-
+                # flexible regexes (a cosmetic re-wrap of the record
+                # must not fail the pin); the cause sha and the
+                # first-widened-slot date are plain literals.
+                if isinstance(fact, re.Pattern):
+                    self.assertRegex(
+                        self.runbook_text,
+                        fact,
+                        "the 2026-12-10 record no longer carries the "
+                        "audit-verdict form; the discrepancy between "
+                        "the Dec-10 and Dec-11 patrol logs needs both "
+                        "forms recorded with their cause, or it reads "
+                        "as a regression in the audit script",
+                    )
+                else:
+                    self.assertIn(
+                        fact,
+                        self.runbook_text,
+                        f"the 2026-12-10 record no longer cites {fact!r}; "
+                        "the audit-count discrepancy between the Dec-10 "
+                        "and Dec-11 patrol logs needs its cause (the "
+                        "checkout race against #938's merge) recorded, or "
+                        "it reads as a regression in the audit script",
+                    )
+
+    def test_sixth_firing_pins_the_responder_guidance(self):
+        # The live tracker's contract: #945 stays open until the
+        # 2026-12-11 clean-window all-clear, then closes on that
+        # comment. The fifth-day record states it in the future
+        # tense against a tracker that did not exist yet; the
+        # sixth-firing record states it against the live tracker.
+        self.assertIn(
+            SIXTH_FIRING_CLOSE_WINDOW,
+            self.runbook_text,
+            "the 2026-12-10 record no longer carries the responder "
+            "guidance against the live tracker (#945 open until the "
+            "2026-12-11 clean-window all-clear); a responder reading "
+            "the runbook first needs the current state, not only the "
+            "fifth-day record's forward-looking sentence",
+        )
 
 
 if __name__ == "__main__":
