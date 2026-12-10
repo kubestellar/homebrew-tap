@@ -25,7 +25,13 @@ hand-listed subset, #551 actionlint's weekly schedule unwatched, #620
 the main-push arm narrowed to a 2-name subset, #926 the canary's red
 runs unwatched until today's list entry) were each found by hand after
 the gap had already shipped. This suite derives the scheduled set from
-the tree so instance five fails its own PR instead. The shape is the
+the tree so instance five fails CI instead. One PR-surface caveat
+(#939): the suite runs only in ``validate-formulae.yml``'s unit-test
+job, whose dorny ``detect-changes`` filter carries no
+``.github/workflows/**`` entry, so a workflow-file-only PR (the
+instance-five shape) skips that job and merges without seeing the
+verdict; the gate reaches such a change only on the daily scheduled
+run or the post-merge push. The shape is the
 console-marketplace sibling's accepted Option A gate
 (``tests/scheduled-workflow-failure-signal-drift.test.mjs``, #1252,
 the mcp sibling's ``scheduled-workflow-doc-drift.test.sh`` before it),
@@ -57,6 +63,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 MONITOR_WORKFLOW = WORKFLOWS_DIR / "scheduled-workflow-failure-issue.yml"
+VALIDATE_FORMULAE = WORKFLOWS_DIR / "validate-formulae.yml"
 INVARIANTS_SUITE = (
     REPO_ROOT / "scripts" / "test_scheduled_workflow_failure_issue_invariants.py"
 )
@@ -345,6 +352,88 @@ class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
             "enumeration is where an on-call responder starts (instance "
             "of the #932 class)",
         )
+
+    # ------------------------------------------------------------------
+    # The gate's own PR surface: where it runs must stay honestly
+    # documented (the #939 finding, both directions)
+    # ------------------------------------------------------------------
+    def _dorny_covers_workflows(self) -> bool:
+        """True when validate-formulae.yml's dorny filter matches a
+        workflow-file-only diff.
+
+        The caveat both docs carry (#939) is true exactly while this
+        reads False, so the same derivation decides the docs' wording
+        the way the wiring-state family derives its state: the
+        detection is on what the filter actually lists, not on step
+        names, so a widening edit that adds ``.github/workflows/**``
+        (or the whole ``detect-changes`` job disappearing) flips this
+        honestly.
+        """
+        text = _read(VALIDATE_FORMULAE)
+        # The dorny block is the `filters: |` literal on the
+        # detect-changes job; the push.paths list may legitimately
+        # stay narrower (#790's accepted push-side bound), so only the
+        # PR-side filter decides the caveat.
+        if "dorny/paths-filter" not in text:
+            return True  # no PR-side filter: every PR runs the job
+        filters = text.split("filters: |", 1)
+        if len(filters) == 1:
+            raise AssertionError(
+                "could not locate the dorny `filters: |` block in "
+                f"{VALIDATE_FORMULAE.relative_to(REPO_ROOT)} - the "
+                "PR-surface pin cannot anchor"
+            )
+        entries = re.findall(r"-\s*'([^']+)'", filters[1])
+        workflow_entries = [
+            e
+            for e in entries
+            if e.startswith(".github/workflows/")
+        ]
+        # An entry covers workflow-only diffs when it is the
+        # catch-all glob; a single named file only covers itself
+        # (which the suite's own PR already is, not the class).
+        return any(e.endswith("/**") for e in workflow_entries)
+
+    def test_pr_surface_caveat_matches_dorny_state(self):
+        # #939: the gate runs only in validate-formulae.yml's unit-test
+        # job, which the dorny detect-changes filter gates on PRs. While
+        # that filter carries no .github/workflows/** entry, a
+        # workflow-file-only PR (the instance-five shape) skips the job
+        # and merges without seeing the verdict (a warning under
+        # WARNING_ONLY = True, a failure under False) - so both docs
+        # must say so instead of promising the verdict fires "in its
+        # own PR".
+        # Once the filter (or an actionlint.yml step) covers
+        # workflow-only diffs, the caveat must come out: a landed fix
+        # described as a gap is the same drift, mirrored.
+        covered = self._dorny_covers_workflows()
+        slo = _read(SLO_DOC)
+        runbook = _read(RUNBOOK)
+        # The caveat's anchor in both docs: the #939 reference next to
+        # the dorny filter's omission (whitespace-flexible so a re-flow
+        # of either doc cannot fail the pin, the reflow_safe rule).
+        caveat_re = re.compile(
+            r"dorny\s+`detect-changes`\s+filter\s*(?:,\s*which\s+)?"
+            r"carries\s+no\s+`.github/workflows/\*\*`\s+entry"
+        )
+        for doc_name, doc_text in (("docs/slo.md", slo), (RUNBOOK.name, runbook)):
+            has_caveat = bool(caveat_re.search(doc_text))
+            self.assertEqual(
+                has_caveat,
+                not covered,
+                f"{doc_name}'s failure-signal drift-gate record must "
+                + (
+                    "carry the #939 PR-surface caveat while the dorny "
+                    "filter omits .github/workflows/** (a workflow-only "
+                    "PR skips the unit-test job, so the gate's verdict "
+                    "cannot fire on that PR)"
+                    if not covered
+                    else "drop the #939 PR-surface caveat once the dorny "
+                    "filter (or an equivalent wiring) covers "
+                    ".github/workflows/** (the described gap no longer "
+                    "exists)"
+                ),
+            )
 
     # ------------------------------------------------------------------
     # The gate itself: the grace-period switch stays honest
