@@ -614,7 +614,16 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   runbook's 2026-12-06 recurrence record carries both figures). The
   runbook's Closing the Loop section carries the dispatch-and-verify
   rule that prevents a recurrence; the 2026-12-06 event is its first
-  recorded violation.
+  recorded violation. The burst itself ended **2026-12-09** by
+  root-cause remedy (repository Actions policy 28097 re-allowing
+  `pull_request_target`; first healthy start 15:38:49Z, first
+  `success` 16:38:00Z, last in-class run 14:54:44Z), the owner closed
+  the count-record tracker #906 at 15:40:12Z on that evidence, and the
+  record is finalized, not rotated: no successor tracker is open, the
+  2026-12-10 patrol files a fifth tracker for the burst's tail
+  (expected, not a regression), and the first clean window is the
+  2026-12-11 08:13 UTC run (the runbook's fifth-day record carries the
+  boundary runs and the close-audit ruling).
 - **Alert-coverage gap for weekly workflows that stop running (was
   unwatched; script half landed, wiring pending):** four workflows in
   this repository run on a weekly cron — `codeql.yml` (Mon 04:00 UTC),
