@@ -155,8 +155,14 @@ def _warn_or_fail(message: str) -> None:
     a capture object on the green path; only the raw file descriptor
     reaches the run log and GitHub's annotation surface.
     """
+    # The leading newline keeps the command at the start of a line:
+    # under ``unittest discover -v`` the runner prints the test's
+    # `test_x (...) ... ` prefix to stderr with no trailing newline
+    # before the test body runs, so without it the command glues to
+    # that half-written line and GitHub refuses to parse it as a
+    # workflow command (annotations must begin a line).
     line = (
-        "::warning file=scripts/test_scheduled_workflow_failure_signal_drift.py::"
+        "\n::warning file=scripts/test_scheduled_workflow_failure_signal_drift.py::"
         "scheduled-workflow failure-signal drift gate (warning-only per "
         "kubestellar/console-marketplace#1200, tap instance #932): "
         + message.replace("\n", " ")
