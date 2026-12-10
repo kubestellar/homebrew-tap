@@ -260,7 +260,8 @@ SIXTH_FIRING_FIRST_WIDENED_SLOT = "2026-12-11 08:13 UTC slot is the first"
 SIXTH_FIRING_CLOSE_WINDOW = "keep #945 open until the"
 
 # The 2026-12-10 second record (the owner's detector-replay close of
-# #945): eleven minutes after the sixth-day record merged, the
+# #945): eleven minutes after the sixth-day record was committed
+# (``ef8cf64``, 14:24:29Z), the
 # repository owner closed the fifth tracker directly with a closing
 # rationale - the re-file is detector replay, the per-repo
 # ``pull_request_target`` policy (28097) already fixed the root
@@ -291,6 +292,19 @@ REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND = _reflow_safe(
 REPLAY_CLOSE_REFILE_GUIDANCE = "close it as a duplicate of the resolved root cause"
 REPLAY_CLOSE_UNTRACKED_FOLLOWUP = (
     "named but not yet tracked"
+)
+# The merge-order fact this record must not get backwards (review
+# finding on kubestellar/homebrew-tap#953): ``ef8cf64``'s 14:24:29Z
+# is its *commit* time; the sixth-day record reached ``main`` only
+# when PR #950 merged at 14:36:41Z, roughly 100 seconds *after* the
+# 14:35:01Z close. The original wording claimed the record "merged
+# eleven minutes before" the close, which a responder re-deriving
+# the sequence from the timeline finds to be the opposite order.
+REPLAY_CLOSE_MERGE_ORDER = _reflow_safe(
+    "PR #950's merge at 14:36:41Z, roughly 100 seconds after this close"
+)
+REPLAY_CLOSE_STALE_MERGE_CLAIM = _reflow_safe(
+    "eleven minutes after the sixth-day record above merged"
 )
 
 
@@ -939,8 +953,8 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
         # it: #945 stays open until the 2026-12-11 clean-window
         # all-clear, then closes on that comment. The owner's
         # 14:35:01Z close superseded this guidance eleven minutes
-        # after it merged; the phrase stays pinned (now inside the
-        # superseded-guidance blockquote) so the record of what the
+        # after it was written; the phrase stays pinned (now inside
+        # the superseded-guidance blockquote) so the record of what the
         # sixth-day responder was told cannot silently disappear -
         # the same retention rule every dated record in this chain
         # follows.
@@ -1040,6 +1054,37 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "the owner named a detector follow-up as tracked "
             "separately while no open tracker existed; the record "
             "must say so or the gap is invisible to the next reader",
+        )
+
+    def test_replay_close_states_the_merge_order(self):
+        # The 14:24:29Z stamp on ef8cf64 is its commit time, not its
+        # merge time; PR #950 landed it on main at 14:36:41Z, after
+        # the close. A responder re-deriving the sequence from the
+        # timeline must find the record's ordering claim true.
+        self.assertRegex(
+            self.runbook_text,
+            REPLAY_CLOSE_MERGE_ORDER,
+            "the record must state that the sixth-day guidance "
+            "reached main via PR #950's 14:36:41Z merge, roughly 100 "
+            "seconds after the owner's close - not that it merged "
+            "eleven minutes before the close (ef8cf64's 14:24:29Z is "
+            "its commit time)",
+        )
+
+    def test_replay_close_stale_merge_claim_is_gone(self):
+        # The wording this record shipped with claimed the sixth-day
+        # record "merged" eleven minutes before the close, which the
+        # timeline contradicts (the merge was ~100 seconds after it).
+        # Reflow-safe because the original sentence wrapped across
+        # three source lines.
+        self.assertNotRegex(
+            self.runbook_text,
+            REPLAY_CLOSE_STALE_MERGE_CLAIM,
+            "the stale merge-order claim ('eleven minutes after the "
+            "sixth-day record above merged') is back in the runbook; "
+            "ef8cf64 was committed at 14:24:29Z but reached main via "
+            "PR #950's 14:36:41Z merge, roughly 100 seconds after "
+            "the owner's close",
         )
 
 

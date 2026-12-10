@@ -642,10 +642,15 @@ is this race, not a defect in `check_burst_tracker_closes.py`.
 The responder guidance that record carried - keep #945 open until
 the **2026-12-11 08:13 UTC patrol** posts the clean-window all-clear
 on its timeline - was the correct reading of the close contract at
-the time it was written (14:24:29Z). It is kept below in full as the
-record of what the sixth-day responder was told, but it no longer
-binds: eleven minutes later the repository owner overruled it, and
-the record after this one documents that ruling.
+the time it was written (commit `ef8cf64`, 14:24:29Z). It is kept
+below in full as the record of what the sixth-day responder was
+told, but it no longer binds: the repository owner overruled it, and
+the record after this one documents that ruling. (Order of events,
+since the timestamps alone mislead: the guidance was *committed* at
+14:24:29Z but only reached `main` when PR #950 merged at 14:36:41Z,
+about 100 seconds *after* the owner's 14:35:01Z close - the close is
+recorded here as overruling the guidance as written, not as beating
+it to `main`.)
 
 > Keep-#945-open guidance (superseded 2026-12-10T14:35:01Z, see the
 > next record): keep #945 open until the **2026-12-11 08:13 UTC
@@ -661,8 +666,13 @@ the record after this one documents that ruling.
 
 At 2026-12-10T14:35:01Z the repository owner closed #945 directly
 (state reason `not planned`), eleven minutes after the sixth-day
-record above merged (`ef8cf64`, 14:24:29Z) and before any clean-window
-all-clear existed. The closing comment (14:34:59Z) rules the tracker's
+record above was committed (`ef8cf64`, 14:24:29Z) and before any
+clean-window all-clear existed. The record reached `main` only with
+PR #950's merge at 14:36:41Z, roughly 100 seconds after this close,
+so the ordering to carry is: the guidance was written first, the
+owner's close came eleven minutes after it was written, and the
+record documenting both landed on `main` after the close. The
+closing comment (14:34:59Z) rules the tracker's
 filing **detector replay, not a live incident**: the root cause - the
 per-repo repository Actions policies that re-allow the
 `pull_request_target` event after GitHub's default policy blocked it

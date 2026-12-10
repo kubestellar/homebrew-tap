@@ -33,10 +33,12 @@
 
 ## Why
 
-The sixth-day record merged at 14:24:29Z with responder guidance
-that the repository owner overruled eleven minutes later by closing
-#945 directly (14:35:01Z, `not planned`, with a documented
-rationale). The runbook on main therefore taught a contract the
+The sixth-day record's responder guidance was committed at
+14:24:29Z (`ef8cf64`); the repository owner overruled it eleven
+minutes later by closing #945 directly (14:35:01Z, `not planned`,
+with a documented rationale), and the record reached `main` only
+with PR #950's merge at 14:36:41Z, roughly 100 seconds after the
+close. The runbook on main therefore taught a contract the
 owner had just overridden: it told a responder to keep a closed
 tracker open, warned that any early close was a contract violation
 without recording that the owner's own close was exactly that, and
