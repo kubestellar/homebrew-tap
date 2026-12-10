@@ -151,7 +151,7 @@ def invariants_expected_set() -> set[str]:
 
 
 def _warn_or_fail(message: str) -> None:
-    """Emit a mismatch: a warning while the grace period is open.
+    """Emit a mismatch: an annotation now, an exception when enforcing.
 
     Written with ``os.write(2, ...)`` because the CI invocation runs
     under ``unittest discover --buffer``, which swaps ``sys.stderr`` for
@@ -164,10 +164,17 @@ def _warn_or_fail(message: str) -> None:
     # before the test body runs, so without it the command glues to
     # that half-written line and GitHub refuses to parse it as a
     # workflow command (annotations must begin a line).
+    # The mode word follows the switch: the owner ruling on
+    # kubestellar/console-marketplace#1200 opened warning-only, and the
+    # flip to WARNING_ONLY = False (tap instance #932) made the suite
+    # fail on drift; the annotation must describe whichever mode it is
+    # in when it fires, never tell a failing run it is warning-only.
+    mode_word = "warning-only" if WARNING_ONLY else "enforcing"
     line = (
         "\n::warning file=scripts/test_scheduled_workflow_failure_signal_drift.py::"
-        "scheduled-workflow failure-signal drift gate (warning-only per "
-        "kubestellar/console-marketplace#1200, tap instance #932): "
+        "scheduled-workflow failure-signal drift gate ("
+        + mode_word
+        + " per kubestellar/console-marketplace#1200, tap instance #932): "
         + message.replace("\n", " ")
         + "\n"
     )
@@ -354,6 +361,46 @@ class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
             "the WARNING_ONLY grace-period switch must stay a pinned "
             "boolean literal (owner ruling on console-marketplace#1200: "
             "warning-only first, then enforce)",
+        )
+
+    def test_annotation_mode_word_matches_the_switch(self):
+        # The enforcement flip (#932) made the annotation self-describe
+        # the mode it fires in: "enforcing" under WARNING_ONLY = False,
+        # "warning-only" under True. Before this, a failing run's
+        # annotation told the triager the gate was warning-only at the
+        # exact moment it failed them (the reviewer's nit on the flip
+        # PR). This pin reads only the _warn_or_fail function's own
+        # body (sliced from this file's source, so this test's needles
+        # cannot match themselves) and requires the mode word to be
+        # derived from the switch with the canonical ternary, so a flip
+        # of WARNING_ONLY changes the annotation's word with it.
+        own_source = _read(Path(__file__))
+        start = own_source.find("def _warn_or_fail(")
+        end = own_source.find("\ndef ", start + 1)
+        self.assertNotEqual(
+            start,
+            -1,
+            "the drift gate's _warn_or_fail function must exist so its "
+            "annotation mode word can be pinned",
+        )
+        gate_body = own_source[start : end if end != -1 else len(own_source)]
+        self.assertIn(
+            'mode_word = "warning-only" if WARNING_ONLY else "enforcing"',
+            gate_body,
+            "the annotation's mode word must be derived from "
+            "WARNING_ONLY with this canonical ternary (a failing run "
+            "must never be told the gate is warning-only while it "
+            "enforces)",
+        )
+        self.assertNotIn(
+            "warning-only per ",
+            gate_body,
+            "the annotation must not carry a hard-coded mode word",
+        )
+        self.assertNotIn(
+            "enforcing per ",
+            gate_body,
+            "the annotation must not carry a hard-coded mode word",
         )
 
 
