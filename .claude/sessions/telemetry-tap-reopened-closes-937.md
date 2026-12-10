@@ -118,3 +118,17 @@ number it parses.
   dco, path filters. tide PENDING (merge queue). mergeable_state:
   blocked (tide only).
 - Issue #937 labelled stage/040-covered-by-pr; summary comment posted.
+
+## Post-session adds (07:00-07:07Z)
+
+- docs #7871 MERGED 06:30:53Z (squash ea683ff6f; the 5 branch commits
+  are NOT ancestors of main individually - squash merge, expected).
+  Issue #7869 closed completed by the closing keyword at 06:30:55Z; I
+  posted the verified-complete close summary (close --body-file does
+  NOT post the body - posted it as a comment after, the #1208 lesson)
+  and closed it via hive-open-issue close. Both halves verified on
+  main: the scripts exist, the workflow step exists, live runs
+  cross-checked (docs trackers:0 pre-first-patrol-run; kb 6 closes;
+  mcp 14 closes incl. the reopened #1502's four).
+- The tap's PR #938 (this session's deliverable): head 93caba5 (the
+  session-note follow-up commit), all checks green, tide pending.
