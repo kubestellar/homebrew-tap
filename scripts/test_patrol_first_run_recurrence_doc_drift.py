@@ -207,7 +207,16 @@ END_LAST_IN_CLASS_RUN = "48329667662"
 END_DAY_COUNT = "43 in-class runs"
 END_TRACKER_CLOSED_AT = "2026-12-09T15:40:12Z"
 END_FINALIZED_CLAUSE = "The record is finalized, not rotated"
-END_AUDIT_RULING = _reflow_safe("that line is **expected**")
+# The audit ruling pin, updated with the audit's own owner-ruling
+# recognition (the `OK - owner-ruling close` form): the record still
+# rules the historical VIOLATION line expected (past tense now) and
+# carries the ruling's evidence forward, so the compliant verdict a
+# later audit run prints for #906 has its cause in the runbook.
+END_AUDIT_RULING = _reflow_safe("that line was **expected**")
+END_AUDIT_RULING_RECOGNIZED = _reflow_safe(
+    "The audit has since learned to read that ruling from the evidence"
+    " itself"
+)
 END_FIFTH_TRACKER_GUIDANCE = "fifth tracker for the burst's tail"
 END_FIRST_CLEAN_WINDOW = "2026-12-11 08:13"
 # The stale forms the finalized record replaced: either surviving in
@@ -285,7 +294,14 @@ REPLAY_CLOSE_POLICY_ID = (
     "(this repository's is policy 28097, applied 2026-12-09 ~15:38 UTC)"
 )
 REPLAY_CLOSE_SIBLING_LINE = "`kubestellar-mcp#1502` was reopened and"
-REPLAY_CLOSE_EXPECTED_AUDIT = "VIOLATION` line is"
+REPLAY_CLOSE_EXPECTED_AUDIT = "VIOLATION` line was"
+# The recognition half of both rulings: the audit's owner-ruling form
+# (what a fresh `--audit` run prints for #906 and #945), the API field
+# it keys on, and the self-grant guard that keeps an agent lane from
+# ruling its own close compliant.
+REPLAY_CLOSE_OK_FORM = "OK - owner-ruling close"
+REPLAY_CLOSE_ASSOCIATION_KEY = "`OWNER`/`MEMBER`"
+REPLAY_CLOSE_NO_SELF_GRANT = "cannot self-grant"
 REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND = _reflow_safe(
     "a clean Dec-11 window comments on nothing"
 )
@@ -748,9 +764,9 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
         )
 
     def test_fifth_day_pins_the_audit_ruling(self):
-        # The close audit reports the owner's close as a VIOLATION
+        # The close audit reported the owner's close as a VIOLATION
         # (no clean-window all-clear on #906's timeline); the runbook
-        # must carry the ruling that says that line is expected and
+        # must carry the ruling that says that line was expected and
         # records the deliberate non-standard close, or the audit
         # output reads as an unexplained defect. Asserted with
         # ``assertRegex`` because the pinned phrase is a
@@ -763,6 +779,23 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "audit's VIOLATION line for #906; without the ruling the "
             "expected verdict reads as a defect to chase or a tracker "
             "to reopen",
+        )
+
+    def test_fifth_day_records_the_owner_ruling_recognition(self):
+        # The audit now reads the owner's ruling from the evidence
+        # comment itself (the `OK - owner-ruling close` form), so a
+        # later audit run prints a compliant verdict for #906; the
+        # record must say the audit changed, or a reader comparing
+        # the recorded VIOLATION line with a fresh audit run reads
+        # the difference as a script regression instead of the
+        # recognition landing.
+        self.assertRegex(
+            self.runbook_text,
+            END_AUDIT_RULING_RECOGNIZED,
+            "the fifth-day record no longer says the audit learned "
+            "to read the owner's ruling from the evidence itself; a "
+            "fresh `--audit` run printing OK for #906 needs its "
+            "cause in the runbook or it reads as a regression",
         )
 
     def test_fifth_day_pins_the_responder_guidance(self):
@@ -1020,6 +1053,9 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
         )
 
     def test_replay_close_rules_the_audit_line_expected(self):
+        # Past tense: the audit now recognizes the ruling evidence
+        # itself, so the record rules the historical VIOLATION line
+        # expected and names the OK form a fresh run prints.
         self.assertIn(
             REPLAY_CLOSE_EXPECTED_AUDIT,
             self.runbook_text,
@@ -1027,6 +1063,30 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "expected ruling in the runbook (the #906 precedent), or "
             "it reads as an unexplained defect",
         )
+
+    def test_replay_close_records_the_owner_ruling_recognition(self):
+        # The recognition half: the second record must say the audit
+        # reports the owner-ruled closes as `OK - owner-ruling close`
+        # with the association it keys on, so the two OK lines a
+        # fresh `--audit` run prints for #906 and #945 have their
+        # cause recorded (and the self-grant guard - bot and outside
+        # comments never carry the ruling association - is stated
+        # where a reader of the ruling looks).
+        for fact in (
+            REPLAY_CLOSE_OK_FORM,
+            REPLAY_CLOSE_ASSOCIATION_KEY,
+            REPLAY_CLOSE_NO_SELF_GRANT,
+        ):
+            with self.subTest(fact=fact):
+                self.assertIn(
+                    fact,
+                    self.runbook_text,
+                    f"the second record no longer carries {fact!r}; "
+                    "the audit's owner-ruling recognition needs its "
+                    "form, its key and its self-grant guard stated, or "
+                    "the OK lines a fresh run prints read as "
+                    "unexplained and the ruling looks self-grantable",
+                )
 
     def test_replay_close_states_the_unreachable_allclear(self):
         self.assertRegex(

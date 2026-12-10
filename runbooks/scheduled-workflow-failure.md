@@ -551,12 +551,15 @@ is not the clean-window form the recorded close contract describes:
 because the remedy ended the burst before any patrol window could come
 back clean (the 2026-12-10 08:13 UTC patrol is the first run whose
 window could report one). The close audit
-(`scripts/check_burst_tracker_closes.py --audit`) therefore reports
+(`scripts/check_burst_tracker_closes.py --audit`) therefore reported
 `#906 closed 2026-12-09T15:40:12Z: VIOLATION - closed ... with no
-clean-window all-clear comment on its timeline`, and that line is
-**expected**: it records this deliberate, evidence-backed non-standard
-close, not a defect to chase or a tracker to reopen. The ruling does
-not weaken the audit - a future close with neither a remedy nor an
+clean-window all-clear comment on its timeline`, and that line was
+**expected**: it recorded this deliberate, evidence-backed non-standard
+close, not a defect to chase or a tracker to reopen. The audit has
+since learned to read that ruling from the evidence itself (the
+`OK - owner-ruling close` form the second record below documents), so
+this close now reports as compliant with the ruling named; the ruling
+does not weaken the audit - a future close with neither a remedy nor an
 all-clear comment is still a violation.
 
 The record is finalized, not rotated: no successor tracker is open, and
@@ -688,12 +691,22 @@ remains open), so the ruling is repo-family-wide, not tap-local.
 
 This is the second deliberate, evidence-backed non-standard close in
 the tracker line (after #906's root-cause close on 2026-12-09): the
-close audit's `#945 closed 2026-12-10T14:35:01Z: VIOLATION` line is
-**expected** for the same reason #906's is - it records a close that
+close audit's `#945 closed 2026-12-10T14:35:01Z: VIOLATION` line was
+**expected** for the same reason #906's was - it recorded a close that
 deliberately did not take the clean-window form, with the owner's
-evidence in the closing comment, not a defect to chase. A future
-close with neither an owner ruling nor an all-clear comment is still
-a violation.
+evidence in the closing comment, not a defect to chase. The audit now
+recognizes that evidence itself and reports both closes as `OK -
+owner-ruling close` instead (the `#906/#945` shape): a close whose
+tracker timeline carries a comment authored by the repository owner
+(`author_association` `OWNER`/`MEMBER`, the API field the audit's
+comment read already fetches - #906's evidence is the owner's
+15:40:09Z `Fixed:` comment, #945's the 14:34:59Z closing comment one
+second before the close) reads as a compliant close with the ruling
+named in its reason, so the owner's recorded rulings no longer need a
+runbook reader to reinterpret a VIOLATION line. A future close with
+neither an owner ruling nor an all-clear comment is still
+a violation - bot and outside comments never carry the ruling
+association, so an agent lane cannot self-grant it.
 
 Two consequences a responder must know:
 
@@ -918,8 +931,14 @@ done
   compliant only when the issue's own timeline carries the patrol's
   clean-window all-clear comment (the `## Clean window:
   pull_request_target startup_failure burst` heading the tested
-  `clean-window-body` mode renders) - a close with no all-clear comment
-  is reported as a contract violation with the evidence, whatever closed
+  `clean-window-body` mode renders) - or, the shape the two owner
+  rulings on this tap established (#906's root-cause close,
+  #945's detector-replay close), when the timeline carries the
+  repository owner's own evidence comment (the API's
+  `author_association` `OWNER`/`MEMBER` field on the audit's comment
+  read; bot and outside comments never carry it, so the ruling cannot
+  be self-granted by an agent lane) - a close with neither is
+  reported as a contract violation with the evidence, whatever closed
   it (keyword or hand). Its pure classification logic runs in CI via the
   `unittest_summary.sh` glob (fixtures, no network); the live `--audit`
   mode reads the real tracker timeline and now runs from the patrol
@@ -952,9 +971,10 @@ done
   closed-only walk judged three). The sibling repositories landed the
   same per-close-event contract after each found the identical gap on
   live data (console-kb #4131, kubestellar-mcp #1533, docs #7869); the
-  summary line counts trackers AND closes (`3 tracker(s), 6 close(s),
-  6 contract violation(s)` on this tap today) so one tracker's several
-  collateral closes never read as one verdict.
+  summary line counts trackers AND closes (`4 tracker(s), 7 close(s),
+  4 contract violation(s)` on this tap today - the two owner-ruled
+  closes report OK, the five collateral closes stay violations) so one
+  tracker's several collateral closes never read as one verdict.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

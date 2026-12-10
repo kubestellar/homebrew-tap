@@ -80,6 +80,20 @@ BURST_TRACKER_TITLE = "Workflow failure: pull_request_target startup_failure bur
 # means only the patrol's own resolution comment counts as the all-clear.
 CLEAN_WINDOW_HEADING = "## Clean window: pull_request_target startup_failure burst"
 
+# An owner-ruling close (the #906/#945 shape, pinned by the runbook's
+# dated records): a deliberate, evidence-backed non-standard close by
+# the repository owner - a root-cause remedy or a detector-replay
+# ruling - that the runbook rules "expected" in the audit's output
+# while a close with neither an owner ruling nor an all-clear comment
+# stays a violation. The GitHub API carries author association on both
+# comments and events ("OWNER" for the repository owner; a bot's
+# association is "CONTRIBUTOR"/"NONE"), so the ruling is read from the
+# association field rather than from a hand-maintained login list: the
+# #906 evidence came from clubanderson's 15:40:09Z "Fixed:" comment
+# minutes before the close, and #945's from the 14:34:59Z closing
+# comment one second before the close.
+RULING_EVIDENCE_ASSOCIATIONS = ("OWNER", "MEMBER")
+
 
 def classify_close(
     comments: list[dict],
@@ -95,12 +109,15 @@ def classify_close(
 
     Returns ``{compliant, reason}``: a closed issue is compliant only
     when at least one comment carrying the clean-window heading exists
-    on its timeline (the all-clear the close condition requires). The
-    all-clear is not time-ordered against the close: the runbook's
-    contract is that the maintainer closes *with that comment as the
-    evidence*, and an all-clear that exists on the timeline is the
-    evidence regardless of which second each event landed in. An open
-    issue is always compliant (nothing to judge yet).
+    on its timeline (the all-clear the close condition requires), or -
+    the #906/#945 shape the runbook rules "expected" - when the owner
+    left a ruling comment on the timeline as the close's evidence (see
+    ``select_ruling_evidence``). The all-clear is not time-ordered
+    against the close: the runbook's contract is that the maintainer
+    closes *with that comment as the evidence*, and an all-clear that
+    exists on the timeline is the evidence regardless of which second
+    each event landed in. An open issue is always compliant (nothing
+    to judge yet).
     """
     if state != "closed":
         return {"compliant": True, "reason": "open: no close to judge"}
@@ -113,6 +130,18 @@ def classify_close(
             "compliant": True,
             "reason": "clean-window all-clear present on the timeline",
         }
+    if select_ruling_evidence(comments):
+        author, created_at = select_ruling_evidence(comments)
+        return {
+            "compliant": True,
+            "reason": (
+                "owner-ruling close: the repository owner's evidence "
+                "comment ({}) is on the timeline (the #906/#945 shape "
+                "the runbook's dated records rule expected)".format(
+                    "{} at {}".format(author, created_at or "unknown time")
+                )
+            ),
+        }
     return {
         "compliant": False,
         "reason": (
@@ -123,6 +152,34 @@ def classify_close(
             )
         ),
     }
+
+
+def select_ruling_evidence(comments: list[dict]) -> tuple[str, str] | None:
+    """The owner-ruling evidence comment on a tracker's timeline, if any.
+
+    The runbook rules two closes in this tap's tracker line as
+    deliberate, evidence-backed non-standard closes whose audit
+    VIOLATION lines are "expected" (#906's root-cause close on
+    2026-12-09, #945's detector-replay close on 2026-12-10), both taken
+    by the repository owner with a ruling comment on the tracker's own
+    timeline as the evidence. This helper finds that evidence so
+    ``classify_close`` can mark such a close compliant-with-a-recorded-
+    ruling instead of a violation: an "OWNER"/"MEMBER" author
+    association on any comment on the timeline (the API field; #906's
+    evidence was the owner's 15:40:09Z "Fixed:" comment, #945's the
+    14:34:59Z closing comment one second before the close).
+
+    A close stays a violation without owner evidence: bot and outside
+    comments (association "CONTRIBUTOR", "NONE", "FIRST_TIME_CONTRIBUTOR"
+    - the shape every premature close in the class took) return ``None``
+    here, so the ruling cannot be self-granted by the agent lanes that
+    comment on these trackers daily.
+    """
+    for comment in comments:
+        if comment.get("author_association") in RULING_EVIDENCE_ASSOCIATIONS:
+            author = comment.get("user", {}).get("login") or "unknown author"
+            return (author, comment.get("created_at") or "")
+    return None
 
 
 def select_close_events(events: list[dict]) -> list[dict]:
@@ -178,6 +235,13 @@ def classify_tracker_closes(
         reason = verdict["reason"]
         if not verdict["compliant"] and state != "closed":
             reason = "{}; the tracker was reopened (state: open)".format(reason)
+        if verdict["compliant"] and "owner-ruling close" in reason:
+            # The ruling is read from the timeline every close on this
+            # tracker is judged against, so the record names it on each
+            # verdict (a reader of one line sees why it is OK).
+            reason = "{} (ruling applies to every close judged on this timeline)".format(
+                reason
+            )
         verdicts.append(
             {
                 "closed_at": close_event.get("created_at"),
@@ -377,8 +441,17 @@ def audit_repository(repository: str) -> list[dict]:
                     number=issue["number"], size=COMMENTS_PAGE_SIZE
                 )
             )
+        # author_association and the author login pass through with the
+        # body: select_ruling_evidence reads them to recognize the
+        # owner-ruling evidence comment (#906/#945) the API carries on
+        # every comment record.
         issue_comments = [
-            {"body": c.get("body", ""), "created_at": c.get("created_at")}
+            {
+                "body": c.get("body", ""),
+                "created_at": c.get("created_at"),
+                "author_association": c.get("author_association", "NONE"),
+                "user": c.get("user", {}),
+            }
             for c in comments
         ]
         close_events = _read_close_events(repository, issue["number"])
@@ -443,6 +516,30 @@ def run_cli(argv: list[str] | None = None) -> int:
                 len(reopened_verdicts),
                 sum(1 for v in reopened_verdicts if not v["compliant"]),
                 reopened_verdicts[0]["reason"] if reopened_verdicts else "no verdict",
+            )
+        )
+        # The #906/#945 shape: the repository owner's ruling comment on
+        # the timeline reads as a compliant close with the ruling named
+        # (the bot-only timeline cannot self-grant it).
+        owner_fixture = [
+            {
+                "body": "verification pass comment",
+                "created_at": "2026-12-09T09:22:15Z",
+                "author_association": "CONTRIBUTOR",
+                "user": {"login": "hivecommons-hive[bot]"},
+            },
+            {
+                "body": "## Fixed: repository Actions policy now allows it",
+                "created_at": "2026-12-09T15:40:09Z",
+                "author_association": "OWNER",
+                "user": {"login": "clubanderson"},
+            },
+        ]
+        owner_verdict = classify_close(owner_fixture, "2026-12-09T15:40:13Z")
+        print(
+            "burst-tracker close audit selftest: owner-ruling close "
+            "compliant={} ({})".format(
+                owner_verdict["compliant"], owner_verdict["reason"]
             )
         )
         return 0
