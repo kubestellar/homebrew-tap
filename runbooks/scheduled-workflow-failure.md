@@ -845,17 +845,17 @@ done
   both directions, so the next unwatched scheduled workflow fails (or,
   during the grace period, warns) in its own PR instead of shipping
   silently. It runs in the `validate-formulae.yml` unit-test step via
-  the standard `test_*.py` glob. **It is warning-only for now**, per
-  the owner ruling on that proposal ("do it, as a warning-only gate
-  first (one release), then enforce"): a
-  `scheduled-workflow failure-signal drift gate` `::warning::`
-  annotation in that step's log means a list and the tree disagree -
+  the standard `test_*.py` glob. **It is enforcing** (it ran
+  warning-only for its grace period per the owner ruling on that
+  proposal, then flipped on 2026-12-10 after surviving a green
+  release window - the scheduled 07:48 UTC run and the 08:31 UTC
+  main-push run both green): a
+  `scheduled-workflow failure-signal drift gate` failure in
+  that step's log means a list and the tree disagree -
   add the missing display name to the watch list and the lockstep
   edits the invariants suite and `docs/slo.md` paragraph pin (the
-  #926 landing is the worked example). The `WARNING_ONLY = True`
-  constant in the suite is the grace-period switch; flipping it to
-  `False` (one line) is the enforcement step once the gate has
-  survived a green release window.
+  #926 landing is the worked example). The `WARNING_ONLY = False`
+  constant in the suite records the completed enforcement step.
 - The alert workflow only fires for `schedule`/`workflow_dispatch` events (for
   `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Stale Issues`,
   `actionlint`) or `main`-branch runs (for `Homebrew CI`, `Validate Formulae`)
