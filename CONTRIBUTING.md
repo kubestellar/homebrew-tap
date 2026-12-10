@@ -110,5 +110,16 @@ running. This is GitHub's first-contribution gate, not a CI failure:
 - The required checks (`brew-ci gate`, `unit tests + drift check`)
   cannot report before the approval, so a fork PR whose checks sit
   unstarted for hours is waiting on this gate, not on broken CI.
+- **Merging a fork PR without that click merges a head GitHub never
+  validated.** The required contexts only bind identities that honor
+  them; Prow tide merges with admin rights (`enforce_admins: false`),
+  so nothing structurally stops a fork PR from merging while its
+  workflows still sit awaiting approval - both #860 and #929 went
+  through exactly that on 2026-12-09. A maintainer about to merge a
+  fork PR should click "Approve and run" first and let the checks
+  report on the head; the click is one second and it is the only
+  pre-merge validation the PR gets. (A post-merge `main` push run does
+  cover the change, but only after it is already live - the same
+  posture the release-sync bot pushes have, without being one.)
 - The local-run commands in **Local validation** above reproduce every
   gate before you push, so the wait does not have to be blind.
