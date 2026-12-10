@@ -762,11 +762,12 @@ done
   on one. The ban's scope statement ("ANY PR kind - fix, record, or
   docs") was written from exactly this shape two days before it fired
   again; this line is the receipt.
-- **The close event itself is audited, not just trusted.**
+- **The close event itself is audited, not just trusted, one verdict
+  per close event.**
   `scripts/check_burst_tracker_closes.py` re-derives the contract
-  post-hoc: for each closed issue matching the burst-tracker title, a
-  close is compliant only when the issue's own timeline carries the
-  patrol's clean-window all-clear comment (the `## Clean window:
+  post-hoc: for each issue matching the burst-tracker title, a close is
+  compliant only when the issue's own timeline carries the patrol's
+  clean-window all-clear comment (the `## Clean window:
   pull_request_target startup_failure burst` heading the tested
   `clean-window-body` mode renders) - a close with no all-clear comment
   is reported as a contract violation with the evidence, whatever closed
@@ -789,7 +790,22 @@ done
   refused rather than judged - walk it by hand before judging the
   close) (measured 2026-12-08 at 11/2/5 comments across
   the three then-closed trackers - patrol-driven, one comment per daily
-  run).
+  run). The audit walks the **open listing beside the closed one** and
+  judges **one verdict per close event** from each tracker's
+  close-event history (the events endpoint, paged to its end with the
+  same loud cap refusal - a missed close event is a missed verdict):
+  a collateral-closed tracker that a lane reopens - the established
+  remediation for the class, and this tap's own #867 and #906 both
+  lived it - returns to `state=open` and would otherwise vanish from
+  the audit's read with its past closes, while a
+  closed-reopened-closed tracker would have only its final close
+  judged (the tap's three trackers carry six close events; the
+  closed-only walk judged three). The sibling repositories landed the
+  same per-close-event contract after each found the identical gap on
+  live data (console-kb #4131, kubestellar-mcp #1533, docs #7869); the
+  summary line counts trackers AND closes (`3 tracker(s), 6 close(s),
+  6 contract violation(s)` on this tap today) so one tracker's several
+  collateral closes never read as one verdict.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

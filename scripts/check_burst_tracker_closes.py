@@ -22,20 +22,37 @@ waiting for lands on a dead timeline.
 
 The runbook rule that forbids closing keywords was already in place for
 two of those three closes; what was missing is any observer of the close
-*event*. This script is that observer: for each closed burst-tracking
-issue, a close is compliant only when the issue's own timeline carries
-the clean-window all-clear comment. Whatever closed it - keyword or hand
+*event*. This script is that observer: for each burst-tracking issue, a
+close is compliant only when the issue's own timeline carries the
+clean-window all-clear comment. Whatever closed it - keyword or hand
 - a close with no all-clear is a contract violation, reported with the
 evidence.
 
+One verdict per close *event*, both listing states walked (issue #937,
+the console-kb #4131 contract ported into the Python original): a
+collateral-closed tracker that a lane reopens - the established
+remediation for the class - returns to ``state=open`` and vanishes from
+a closed-only listing walk, taking its past closes with it, and a
+tracker closed and reopened several times carries several past closes
+the listing's ``closed_at`` (only ever the final close) cannot show.
+The live audit therefore walks the open listing beside the closed one
+and judges each tracker's close-event history from the events endpoint:
+the sibling repos that run this audit each fixed the identical gap on
+live data (console-kb #4131's five recorded reopened closes reported as
+``trackers:0``; kubestellar-mcp #1533's 14 close events reported as
+``trackers:2``; docs #7869 carried the per-close-event contract from
+day one), and the tap's own three trackers carry six close events of
+which the closed-only walk judges three.
+
 Two modes:
 
-- pure (default in tests): ``classify_close(events, closed_at)`` decides
-  compliance from a timeline the caller supplies, so the classification
-  logic runs in CI on fixtures with no network;
+- pure (default in tests): ``classify_close(events, closed_at)`` and
+  ``classify_tracker_closes(...)`` decide compliance from timelines and
+  event histories the caller supplies, so the classification logic runs
+  in CI on fixtures with no network;
 - live: ``--audit REPOSITORY`` reads the real tracker timeline via the
   ``gh`` CLI (the same read-only query the patrol's dedup step uses) and
-  prints one verdict line per closed tracker. The live mode reports; it
+  prints one verdict line per close event. The live mode reports; it
   does not fail CI on historical violations (they are recorded facts,
   not gate regressions), so it exits 0 unless the query itself fails.
   It runs from the patrol workflow's "Audit closed burst trackers"
@@ -108,6 +125,69 @@ def classify_close(
     }
 
 
+def select_close_events(events: list[dict]) -> list[dict]:
+    """The ``closed`` events from a tracker's event history, in order.
+
+    The events endpoint is the only read that carries a tracker's PAST
+    closes (the issue object and the issue listing expose only the
+    current state and the final ``closed_at``), so the per-close-event
+    audit keys on it. Non-``closed`` events (reopens, labels, cross
+    references) pass through unjudged; a non-array input reads as no
+    events, which the caller's fallback handles.
+    """
+    if not isinstance(events, list):
+        return []
+    return [event for event in events if event.get("event") == "closed"]
+
+
+def classify_tracker_closes(
+    comments: list[dict],
+    close_events: list[dict],
+    state: str,
+    closed_at: str | None,
+) -> list[dict]:
+    """One verdict per ``closed`` event on a tracker's history.
+
+    The console-kb #4131 contract (issue #937's port into the Python
+    original): every close event is judged against the same all-clear
+    rule ``classify_close`` applies to the tracker's comment timeline
+    (the timeline is shared by every close), so a collateral close that
+    a lane later reopens keeps its violation instead of vanishing from
+    the audit's read when the tracker returns to ``state=open``.
+
+    ``closed_at`` (the listing's close timestamp) is the fallback when
+    the events read returns nothing for a finally-closed tracker, so
+    the audit keeps a verdict even on an event history the endpoint
+    cannot serve; an open tracker with no readable close events has
+    nothing to judge.
+
+    Returns one dict per close, ``{closed_at, compliant, reason}``, in
+    event order. A violation on a currently-open tracker notes the
+    reopen in its reason (the state is the remediation's own signature:
+    the runbook's established response to a collateral close).
+    """
+    events = select_close_events(close_events)
+    if not events:
+        if state != "closed":
+            return []
+        verdict = classify_close(comments, closed_at)
+        return [{"closed_at": closed_at, **verdict}]
+    verdicts = []
+    for close_event in events:
+        verdict = classify_close(comments, close_event.get("created_at"))
+        reason = verdict["reason"]
+        if not verdict["compliant"] and state != "closed":
+            reason = "{}; the tracker was reopened (state: open)".format(reason)
+        verdicts.append(
+            {
+                "closed_at": close_event.get("created_at"),
+                "compliant": verdict["compliant"],
+                "reason": reason,
+            }
+        )
+    return verdicts
+
+
 def _gh_api(path: str) -> list[dict]:
     """Run one read-only ``gh api`` query and parse its JSON output.
 
@@ -157,21 +237,38 @@ LISTING_PAGE_CAP = 50  # 5,000 closed items; the tap is at 907 today
 # patrol-driven (one comment per daily run), far below the page size.
 COMMENTS_PAGE_SIZE = 100
 
+# Per-tracker close-event history pagination (the #937 port of the
+# console-kb #4131 contract): the events endpoint
+# /repos/{repo}/issues/{n}/events is the only read that carries a
+# tracker's PAST closes, so the per-close-event audit keys on it, and
+# that read is walked to its end with the same truncation-polarity
+# rule the listing walk's cap carries - a missed close event is a
+# missed verdict, so a history still full at the cap is refused loudly
+# instead of audited as if complete. The closed walks measured on this
+# tap's three trackers hold 9/4/12 events (mostly cross-references);
+# a page size of 100 gives each tracker a one-page read today.
+EVENTS_PAGE_SIZE = 100
+EVENTS_PAGE_CAP = 20  # 2,000 events; measured 9/4/12 today
 
-def audit_repository(repository: str) -> list[dict]:
-    """Live mode: verdicts for every closed burst tracker in repository.
 
-    One entry per closed issue matching the tracker title exactly, in
-    the order the API returns them. Network reads only; nothing is
-    written.
+def _walk_issue_listing(repository: str, state: str) -> list[dict]:
+    """Walk one state's issue listing to its end and return its items.
+
+    Both states matter (#937, the console-kb #4131 contract): a
+    collateral-closed tracker that a lane reopens - the established
+    remediation for the class this audit observes - returns to
+    ``state=open`` and vanishes from the closed-only walk, taking its
+    past closes with it. The walk contract (short page ends the walk,
+    a still-full page at the cap fails loudly) is identical per state,
+    so the open listing's polarity cannot differ from the closed one's.
     """
     issues: list[dict] = []
     page = 0
     while True:
         page += 1
         batch = _gh_api(
-            "repos/{}/issues?state=closed&per_page={}&page={}".format(
-                repository, LISTING_PAGE_SIZE, page
+            "repos/{}/issues?state={}&per_page={}&page={}".format(
+                repository, state, LISTING_PAGE_SIZE, page
             )
         )
         issues.extend(batch)
@@ -179,15 +276,86 @@ def audit_repository(repository: str) -> list[dict]:
             break  # short page: the listing is exhausted
         if page >= LISTING_PAGE_CAP:
             raise RuntimeError(
-                "closed-issue listing for {} still full at page {} "
-                "(> {} items); refusing to audit a truncated read".format(
-                    repository, page, LISTING_PAGE_CAP * LISTING_PAGE_SIZE
+                "{state} issue listing for {repo} still full at page {page} "
+                "(> {items} items); refusing to audit a truncated read".format(
+                    state=state,
+                    repo=repository,
+                    page=page,
+                    items=LISTING_PAGE_CAP * LISTING_PAGE_SIZE,
                 )
             )
+    return issues
+
+
+def _read_close_events(repository: str, issue_number: int) -> list[dict]:
+    """One tracker's close-event history, walked to its end.
+
+    Returns the ``closed`` events only (``select_close_events``), in
+    history order. A history still full at ``EVENTS_PAGE_CAP`` raises
+    rather than being judged: a missed close event is a missed verdict
+    (the truncation-polarity rule the listing walk and the #921
+    comment guard carry, applied to the one read the per-close-event
+    audit keys on).
+    """
+    close_events: list[dict] = []
+    page = 0
+    while True:
+        page += 1
+        batch = _gh_api(
+            "repos/{}/issues/{}/events?per_page={}&page={}".format(
+                repository, issue_number, EVENTS_PAGE_SIZE, page
+            )
+        )
+        close_events.extend(select_close_events(batch))
+        if len(batch) < EVENTS_PAGE_SIZE:
+            break  # short page: the history is exhausted
+        if page >= EVENTS_PAGE_CAP:
+            raise RuntimeError(
+                "close-event history for #{number} still full at page "
+                "{page} (> {events} events); refusing to audit a possibly "
+                "truncated read".format(
+                    number=issue_number,
+                    page=page,
+                    events=EVENTS_PAGE_CAP * EVENTS_PAGE_SIZE,
+                )
+            )
+    return close_events
+
+
+def list_trackers(repository: str) -> list[dict]:
+    """Every burst tracker in the repository, both listing states.
+
+    The closed walk runs first, then the open walk, deduped by issue
+    number: a close landing between the two reads puts a tracker in
+    both listings, and dedup keeps it audited once (with the closed
+    listing's state and ``closed_at``, which the events read then
+    supersedes per close). In tracker-then-event order, the closed
+    trackers keep their existing audit order; open trackers follow.
+    """
+    trackers: list[dict] = []
+    seen: set[int] = set()
+    for state in ("closed", "open"):
+        for issue in _walk_issue_listing(repository, state):
+            if issue.get("title") != BURST_TRACKER_TITLE:
+                continue  # each listing carries every issue; the title is the key
+            if issue["number"] in seen:
+                continue
+            seen.add(issue["number"])
+            trackers.append(issue)
+    return trackers
+
+
+def audit_repository(repository: str) -> list[dict]:
+    """Live mode: verdicts for every burst-tracker close in repository.
+
+    One entry per close EVENT per tracker matching the title exactly
+    (the #937 port of the console-kb #4131 contract): the events
+    endpoint is the source of the close list, with the finally-closed
+    listing ``closed_at`` as the fallback when the events read returns
+    nothing. Network reads only; nothing is written.
+    """
     verdicts = []
-    for issue in issues:
-        if issue.get("title") != BURST_TRACKER_TITLE:
-            continue  # the listing carries every closed issue; the title is the key
+    for issue in list_trackers(repository):
         # Single-page comments read, guarded by the full-page refusal
         # below: a page that comes back exactly COMMENTS_PAGE_SIZE items
         # may hold the all-clear past page 1, so the audit refuses to
@@ -213,16 +381,19 @@ def audit_repository(repository: str) -> list[dict]:
             {"body": c.get("body", ""), "created_at": c.get("created_at")}
             for c in comments
         ]
-        verdict = classify_close(
-            issue_comments, issue.get("closed_at"), issue.get("state", "closed")
-        )
-        verdicts.append(
-            {
-                "number": issue["number"],
-                "closed_at": issue.get("closed_at"),
-                **verdict,
-            }
-        )
+        close_events = _read_close_events(repository, issue["number"])
+        for verdict in classify_tracker_closes(
+            issue_comments,
+            close_events,
+            issue.get("state", "closed"),
+            issue.get("closed_at"),
+        ):
+            verdicts.append(
+                {
+                    "number": issue["number"],
+                    **verdict,
+                }
+            )
     return verdicts
 
 
@@ -232,12 +403,12 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     sub.add_argument(
         "--audit",
         metavar="REPOSITORY",
-        help="live mode: audit the repository's closed burst trackers (owner/name)",
+        help="live mode: audit the repository's burst-tracker closes, one verdict per close event (owner/name)",
     )
     sub.add_argument(
         "--selftest",
         action="store_true",
-        help="print the pure classification verdict for a built-in fixture timeline",
+        help="print the pure classification verdicts for built-in fixture timelines",
     )
     return parser.parse_args(argv)
 
@@ -256,6 +427,24 @@ def run_cli(argv: list[str] | None = None) -> int:
                 verdict["compliant"], verdict["reason"]
             )
         )
+        # The #937 shape: a reopened tracker's two past closes keep
+        # their verdicts (the closed-only read judged zero of them).
+        reopened_events = [
+            {"event": "closed", "created_at": "2026-12-08T14:07:19Z"},
+            {"event": "reopened", "created_at": "2026-12-08T14:30:00Z"},
+            {"event": "closed", "created_at": "2026-12-08T20:21:38Z"},
+        ]
+        reopened_verdicts = classify_tracker_closes(
+            fixture, reopened_events, "open", None
+        )
+        print(
+            "burst-tracker close audit selftest: reopened tracker "
+            "closes={} violations={} ({})".format(
+                len(reopened_verdicts),
+                sum(1 for v in reopened_verdicts if not v["compliant"]),
+                reopened_verdicts[0]["reason"] if reopened_verdicts else "no verdict",
+            )
+        )
         return 0
     if args.audit:
         try:
@@ -265,7 +454,7 @@ def run_cli(argv: list[str] | None = None) -> int:
             return 1
         if not verdicts:
             print(
-                "burst-tracker close audit: no closed {} issues found".format(
+                "burst-tracker close audit: no {} issues found".format(
                     BURST_TRACKER_TITLE
                 )
             )
@@ -283,10 +472,12 @@ def run_cli(argv: list[str] | None = None) -> int:
         # Historical violations are recorded facts, not gate regressions:
         # the audit reports them and exits 0 (the patrol workflow's
         # audit step keys only the query's success, so a dead query
-        # reds the job and a reported violation does not).
+        # reds the job and a reported violation does not). The summary
+        # names trackers AND closes (the #937 shape: one tracker with
+        # several collateral closes must not read as one verdict).
         print(
-            "burst-tracker close audit: {} closed tracker(s), {} contract violation(s)".format(
-                len(verdicts), violations
+            "burst-tracker close audit: {} tracker(s), {} close(s), {} contract violation(s)".format(
+                len({v["number"] for v in verdicts}), len(verdicts), violations
             )
         )
         return 0

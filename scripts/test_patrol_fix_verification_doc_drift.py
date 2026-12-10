@@ -120,9 +120,22 @@ DIRECT_CLOSE_INSTANCE_RE = _reflow_safe(
     "a direct close with no all-clear comment closed #867 again at"
 )
 AUDIT_SCRIPT_RULE_RE = _reflow_safe(
-    "The close event itself is audited, not just trusted.**"
+    "The close event itself is audited, not just trusted, one verdict"
+    " per close event.**"
 )
 AUDIT_SCRIPT_NAME = "check_burst_tracker_closes.py"
+
+# #937: the audit bullet's per-close-event contract (the console-kb
+# #4131 port): the verdict is per close event off the events endpoint,
+# and the open listing is walked beside the closed one so a reopened
+# tracker's past closes stay judged.
+PER_CLOSE_EVENT_RULE_RE = _reflow_safe(
+    "judges **one verdict per close event** from each tracker's"
+    " close-event history"
+)
+OPEN_LISTING_WALK_RE = _reflow_safe(
+    "walks the **open listing beside the closed one**"
+)
 
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
@@ -305,6 +318,16 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "check_burst_tracker_closes.py; the close-event audit and "
             "the rule that cites it must move together",
         )
+
+    def test_audit_rule_names_the_per_close_event_contract(self):
+        # #937: the audit bullet must state the per-close-event rule
+        # (both listing states walked, one verdict per close event from
+        # the events endpoint) and cite the sibling lineage, so the
+        # bullet cannot silently revert to the closed-only,
+        # one-verdict-per-tracker walk the tap's own #867 and #906
+        # proved blind.
+        self.assertRegex(self.runbook_text, PER_CLOSE_EVENT_RULE_RE)
+        self.assertRegex(self.runbook_text, OPEN_LISTING_WALK_RE)
 
     # ------------------------------------------------------------------
     # The audit's workflow half (the wiring the script's runbook
