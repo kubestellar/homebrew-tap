@@ -994,7 +994,13 @@ done
   both directions, so the next unwatched scheduled workflow fails (or,
   during the grace period, warns) in its own PR instead of shipping
   silently. It runs in the `validate-formulae.yml` unit-test step via
-  the standard `test_*.py` glob. **It is enforcing** (it ran
+  the standard `test_*.py` glob — with one caveat
+  ([#939](https://github.com/kubestellar/homebrew-tap/issues/939)):
+  that job is gated on PRs by the dorny `detect-changes` filter, which
+  carries no `.github/workflows/**` entry, so a workflow-file-only
+  PR (the instance-five shape) skips it and merges without seeing the
+  verdict; such a change reaches the gate only on the daily scheduled
+  run or the post-merge push. **It is enforcing** (it ran
   warning-only for its grace period per the owner ruling on that
   proposal, then flipped on 2026-12-10 after surviving a green
   release window - the scheduled 07:48 UTC run and the 08:31 UTC

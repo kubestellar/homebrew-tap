@@ -440,7 +440,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   after the gate survived a green release window (the scheduled
   07:48 UTC run and the 08:31 UTC main-push run both green): a
   mismatch now fails the suite. The `WARNING_ONLY = False` constant
-  in the suite records the completed enforcement step. Treat a
+  in the suite records the completed enforcement step. **One
+  PR-surface caveat** ([#939](https://github.com/kubestellar/homebrew-tap/issues/939)):
+  the gate's verdict is produced only by `validate-formulae.yml`'s
+  unit-test job, whose dorny `detect-changes` filter carries no
+  `.github/workflows/**` entry, so a workflow-file-only PR — the
+  instance-five shape — skips that job and merges without seeing the
+  verdict; the gate reaches such changes only on the daily scheduled
+  run and the post-merge push. Treat a
   `scheduled-workflow failure-signal drift gate` failure as instance
   five of the #441/#551/#620/#926 class: add the missing display name
   to the watch list and the lockstep edits the invariants suite and
