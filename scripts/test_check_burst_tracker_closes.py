@@ -5,6 +5,13 @@ the classification logic removed, every compliance assertion below fails;
 with it, all pass. The fixtures mirror the real timelines of #867 and
 #890 (comment bodies paraphrased; the timestamps, close times and the
 heading shape are the contract being tested).
+
+The per-close-event arms (ClassifyTrackerClosesTests, OpenListingWalkTests,
+CloseEventHistoryWalkTests) red-first verified the same way against the
+closed-only original: with the open-state walk, the events read, or the
+per-close classifier removed, every one of those assertions fails (the
+pristine audit judged one verdict per finally-closed tracker from
+closed_at, and a reopened tracker produced none at all).
 """
 from __future__ import annotations
 
@@ -128,6 +135,18 @@ class CliTests(unittest.TestCase):
         self.assertIn("compliant=False", buf.getvalue())
         self.assertIn("no clean-window all-clear", buf.getvalue())
 
+    def test_selftest_prints_the_reopened_tracker_closes(self):
+        # The selftest's second fixture is the #867 shape the
+        # closed-only walk hid: two past closes on a tracker now back
+        # to state=open, both violations, the first reason carrying
+        # the reopen note.
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--selftest"])
+        self.assertEqual(code, 0)
+        self.assertIn("reopened tracker closes=2 violations=2", buf.getvalue())
+        self.assertIn("the tracker was reopened (state: open)", buf.getvalue())
+
     def test_bare_invocation_exits_zero(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -168,7 +187,9 @@ class AuditRepositoryTests(unittest.TestCase):
     def test_audit_reports_violations_with_evidence(self):
         # The real 2026-12-07 shape: two closed trackers, neither with
         # an all-clear. The audit must report both as VIOLATION and
-        # print the summary line with the violation count.
+        # print the summary line with the violation count. Each
+        # tracker's event history carries one close event, judged by
+        # the per-close-event contract.
         self._patch_gh(
             {
                 "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
@@ -188,24 +209,35 @@ class AuditRepositoryTests(unittest.TestCase):
                         },
                     ]
                 ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                    []
+                ),
                 "repos/demo/repo/issues/890/comments?per_page=100": json.dumps(
                     [{"body": "classification", "created_at": "2026-12-07T09:46:51Z"}]
                 ),
                 "repos/demo/repo/issues/867/comments?per_page=100": json.dumps([]),
+                "repos/demo/repo/issues/890/events?per_page=100&page=1": json.dumps(
+                    [{"event": "closed", "created_at": "2026-12-07T11:23:16Z"}]
+                ),
+                "repos/demo/repo/issues/867/events?per_page=100&page=1": json.dumps(
+                    [{"event": "closed", "created_at": "2026-12-07T06:11:38Z"}]
+                ),
             }
         )
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual([v["number"] for v in verdicts], [890, 867])
         self.assertFalse(all(v["compliant"] for v in verdicts))
-        # The CLI wrapper prints one line per tracker plus the summary.
+        # The CLI wrapper prints one line per close plus the summary.
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = gate.run_cli(["--audit", "demo/repo"])
         self.assertEqual(code, 0)
         out = buf.getvalue()
-        self.assertIn("#890 closed 2026-12-07T11:23:15Z: VIOLATION", out)
+        self.assertIn("#890 closed 2026-12-07T11:23:16Z: VIOLATION", out)
         self.assertIn("#867 closed 2026-12-07T06:11:38Z: VIOLATION", out)
-        self.assertIn("2 closed tracker(s), 2 contract violation(s)", out)
+        self.assertIn(
+            "2 tracker(s), 2 close event(s) judged, 2 contract violation(s)", out
+        )
 
     def test_audit_reports_clean_when_tracker_had_all_clear(self):
         self._patch_gh(
@@ -220,6 +252,9 @@ class AuditRepositoryTests(unittest.TestCase):
                         }
                     ]
                 ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                    []
+                ),
                 "repos/demo/repo/issues/100/comments?per_page=100": json.dumps(
                     [
                         {
@@ -231,6 +266,9 @@ class AuditRepositoryTests(unittest.TestCase):
                         }
                     ]
                 ),
+                "repos/demo/repo/issues/100/events?per_page=100&page=1": json.dumps(
+                    [{"event": "closed", "created_at": "2026-12-10T09:00:01Z"}]
+                ),
             }
         )
         buf = io.StringIO()
@@ -239,14 +277,20 @@ class AuditRepositoryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("#100", buf.getvalue())
         self.assertIn(": OK", buf.getvalue())
-        self.assertIn("1 closed tracker(s), 0 contract violation(s)", buf.getvalue())
+        self.assertIn(
+            "1 tracker(s), 1 close event(s) judged, 0 contract violation(s)",
+            buf.getvalue(),
+        )
 
     def test_audit_with_no_closed_trackers_reports_and_exits_zero(self):
         self._patch_gh(
             {
                 "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
                     [{"number": 1, "title": "unrelated", "closed_at": "x"}]
-                )
+                ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                    []
+                ),
             }
         )
         buf = io.StringIO()
@@ -260,7 +304,10 @@ class AuditRepositoryTests(unittest.TestCase):
         # reports none found (the dead-query case is the non-zero exit
         # below). This pins the empty-string branch in _gh_api.
         self._patch_gh(
-            {"repos/demo/repo/issues?state=closed&per_page=100&page=1": ""}
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": "",
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": "",
+            }
         )
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual(verdicts, [])
@@ -308,6 +355,14 @@ class AuditPaginationTests(AuditRepositoryTests):
             for n in range(start_number, start_number + count)
         ]
 
+    def _open_listing(self, items: list[dict] | None = None) -> dict[str, str]:
+        """The open-state listing fixture: the walk beside the closed one."""
+        return {
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                items or []
+            )
+        }
+
     def test_tracker_on_page_two_produces_a_verdict(self):
         # The #913 shape: page 1 is 100 unrelated closed items, the
         # closed tracker sits on page 2 behind them, and page 2 ends
@@ -323,17 +378,20 @@ class AuditPaginationTests(AuditRepositoryTests):
                 "state": "closed",
             }
         ]
-        self._patch_gh(
-            {
-                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
-                    self._filler(100)
-                ),
-                "repos/demo/repo/issues?state=closed&per_page=100&page=2": json.dumps(
-                    page_two
-                ),
-                "repos/demo/repo/issues/890/comments?per_page=100": json.dumps([]),
-            }
-        )
+        responses = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                self._filler(100)
+            ),
+            "repos/demo/repo/issues?state=closed&per_page=100&page=2": json.dumps(
+                page_two
+            ),
+            "repos/demo/repo/issues/890/comments?per_page=100": json.dumps([]),
+            "repos/demo/repo/issues/890/events?per_page=100&page=1": json.dumps(
+                [{"event": "closed", "created_at": "2026-12-07T11:23:16Z"}]
+            ),
+        }
+        responses.update(self._open_listing())
+        self._patch_gh(responses)
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual([v["number"] for v in verdicts], [890])
         self.assertFalse(verdicts[0]["compliant"])
@@ -342,19 +400,19 @@ class AuditPaginationTests(AuditRepositoryTests):
         # A 202-item listing is 3 reads: two full pages plus a 1-item
         # page. A fourth read must never happen (the fixture map would
         # fail it loudly if it did).
-        self._patch_gh(
-            {
-                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
-                    self._filler(100)
-                ),
-                "repos/demo/repo/issues?state=closed&per_page=100&page=2": json.dumps(
-                    self._filler(100, start_number=101)
-                ),
-                "repos/demo/repo/issues?state=closed&per_page=100&page=3": json.dumps(
-                    self._filler(1, start_number=201)
-                ),
-            }
-        )
+        responses = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                self._filler(100)
+            ),
+            "repos/demo/repo/issues?state=closed&per_page=100&page=2": json.dumps(
+                self._filler(100, start_number=101)
+            ),
+            "repos/demo/repo/issues?state=closed&per_page=100&page=3": json.dumps(
+                self._filler(1, start_number=201)
+            ),
+        }
+        responses.update(self._open_listing())
+        self._patch_gh(responses)
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual(verdicts, [])  # no trackers, but the walk completed
 
@@ -363,7 +421,10 @@ class AuditPaginationTests(AuditRepositoryTests):
         # empty-stdout branch of _gh_api returns [] (short page), so the
         # audit reports no closed trackers rather than looping forever.
         self._patch_gh(
-            {"repos/demo/repo/issues?state=closed&per_page=100&page=1": ""}
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": "",
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": "",
+            }
         )
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual(verdicts, [])
@@ -418,7 +479,7 @@ class CommentPageGuardTests(AuditRepositoryTests):
         return rows
 
     def _tracker_listing(self) -> dict[str, str]:
-        return {
+        responses = {
             "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
                 [
                     {
@@ -428,8 +489,13 @@ class CommentPageGuardTests(AuditRepositoryTests):
                         "state": "closed",
                     }
                 ]
-            )
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues/897/events?per_page=100&page=1": json.dumps(
+                [{"event": "closed", "created_at": "2026-12-08T13:07:16Z"}]
+            ),
         }
+        return responses
 
     def test_exactly_full_comment_page_is_refused_not_judged(self):
         # Red-first for #921: with no guard this fixture audits as a
@@ -456,6 +522,270 @@ class CommentPageGuardTests(AuditRepositoryTests):
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual(len(verdicts), 1)
         self.assertTrue(verdicts[0]["compliant"])
+
+
+class ClassifyTrackerClosesTests(unittest.TestCase):
+    """One verdict per close event on a tracker's history.
+
+    Red-first verified against the closed-only original: with the
+    per-close-event classifier removed, every test below fails (the
+    pristine code judges one verdict per finally-closed tracker from
+    closed_at). Fixtures mirror the real #867 and #906 timelines (the
+    timestamps are the contract; comment bodies paraphrased).
+    """
+
+    # The #867 shape: two collateral closes, each followed by a reopen,
+    # on a tracker that is back to state=open. The listing's closed_at
+    # is None (an open issue carries none) - the events history is the
+    # only read that carries these closes.
+    REOPENED_EVENTS = [
+        {"event": "labeled", "created_at": "2026-12-07T01:00:00Z"},
+        {"event": "closed", "created_at": "2026-12-07T02:07:15Z"},
+        {"event": "reopened", "created_at": "2026-12-07T02:48:18Z"},
+        {"event": "closed", "created_at": "2026-12-07T02:57:38Z"},
+        {"event": "reopened", "created_at": "2026-12-07T06:06:23Z"},
+        {"event": "closed", "created_at": "2026-12-07T06:11:38Z"},
+    ]
+
+    NO_ALL_CLEAR_TIMELINE_LOCAL = [
+        {"body": "classification comment", "created_at": "2026-12-07T01:46:51Z"},
+        {"body": "claim comment", "created_at": "2026-12-07T01:55:12Z"},
+    ]
+
+    def test_reopened_tracker_yields_one_verdict_per_close_event(self):
+        # The #867 shape: three recorded closes, so three verdicts -
+        # the closed-only audit reported only the final one.
+        verdicts = gate.classify_tracker_closes(
+            self.NO_ALL_CLEAR_TIMELINE_LOCAL, self.REOPENED_EVENTS, "open", None
+        )
+        self.assertEqual(len(verdicts), 3)
+        self.assertEqual(
+            [v["closed_at"] for v in verdicts],
+            [
+                "2026-12-07T02:07:15Z",
+                "2026-12-07T02:57:38Z",
+                "2026-12-07T06:11:38Z",
+            ],
+        )
+
+    def test_reopened_tracker_violation_notes_the_reopen(self):
+        verdicts = gate.classify_tracker_closes(
+            self.NO_ALL_CLEAR_TIMELINE_LOCAL, self.REOPENED_EVENTS, "open", None
+        )
+        self.assertFalse(all(v["compliant"] for v in verdicts))
+        for verdict in verdicts:
+            self.assertIn("the tracker was reopened (state: open)", verdict["reason"])
+
+    def test_all_clear_on_timeline_covers_every_close_event(self):
+        # The all-clear is present-or-absent on the timeline, not
+        # time-ordered against each close: every close of a tracker
+        # whose timeline carries the all-clear is compliant.
+        timeline = list(self.NO_ALL_CLEAR_TIMELINE_LOCAL) + [
+            {"body": ALL_CLEAR_BODY, "created_at": "2026-12-08T08:24:00Z"}
+        ]
+        verdicts = gate.classify_tracker_closes(
+            timeline, self.REOPENED_EVENTS, "open", None
+        )
+        self.assertEqual(len(verdicts), 3)
+        self.assertTrue(all(v["compliant"] for v in verdicts))
+
+    def test_finally_closed_tracker_falls_back_to_closed_at(self):
+        # The events endpoint can lag or page oddly: a finally-closed
+        # tracker with no readable close events is still judged once,
+        # on the listing's closed_at, so the finally-closed verdicts
+        # cannot silently disappear.
+        verdicts = gate.classify_tracker_closes(
+            self.NO_ALL_CLEAR_TIMELINE_LOCAL, [], "closed", "2026-12-07T11:23:15Z"
+        )
+        self.assertEqual(len(verdicts), 1)
+        self.assertEqual(verdicts[0]["closed_at"], "2026-12-07T11:23:15Z")
+        self.assertFalse(verdicts[0]["compliant"])
+
+    def test_open_tracker_with_no_close_events_is_not_judged(self):
+        verdicts = gate.classify_tracker_closes(
+            self.NO_ALL_CLEAR_TIMELINE_LOCAL, [], "open", None
+        )
+        self.assertEqual(verdicts, [])
+
+    def test_non_close_events_are_not_verdicts(self):
+        # Only `closed` events are verdicts; `reopened` is the
+        # remediation, and label churn is noise.
+        verdicts = gate.classify_tracker_closes(
+            self.NO_ALL_CLEAR_TIMELINE_LOCAL,
+            [
+                {"event": "labeled", "created_at": "2026-12-07T01:00:00Z"},
+                {"event": "reopened", "created_at": "2026-12-07T02:48:18Z"},
+            ],
+            "open",
+            None,
+        )
+        self.assertEqual(verdicts, [])
+
+
+class OpenListingWalkTests(AuditRepositoryTests):
+    """The open-state listing walk beside the closed one (#932's folded
+    console-kb #4131 contract).
+
+    A collateral-closed tracker that a lane reopens returns to
+    state=open and vanishes from the closed-only walk, taking its past
+    closes with it. The audit must read both states - deduped by
+    number, closed walk first - and judge the reopened tracker's past
+    closes from its event history.
+    """
+
+    def test_reopened_tracker_in_open_listing_is_audited(self):
+        # Red-first against the closed-only original: the reopened
+        # #906 shape sits ONLY in the open listing (the closed listing
+        # does not carry it), with two close events in its history.
+        # The pristine audit returns no verdict for it.
+        responses = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [{"number": 1, "title": "unrelated", "closed_at": "x"}]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 906,
+                        "title": gate.BURST_TRACKER_TITLE,
+                        "state": "open",
+                        "closed_at": None,
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues/906/comments?per_page=100": json.dumps([]),
+            "repos/demo/repo/issues/906/events?per_page=100&page=1": json.dumps(
+                [
+                    {"event": "closed", "created_at": "2026-12-08T19:00:43Z"},
+                    {"event": "reopened", "created_at": "2026-12-09T04:31:44Z"},
+                ]
+            ),
+        }
+        self._patch_gh(responses)
+        verdicts = gate.audit_repository("demo/repo")
+        self.assertEqual([v["number"] for v in verdicts], [906])
+        self.assertEqual(
+            [v["closed_at"] for v in verdicts], ["2026-12-08T19:00:43Z"]
+        )
+        self.assertFalse(verdicts[0]["compliant"])
+        self.assertIn("the tracker was reopened (state: open)", verdicts[0]["reason"])
+
+    def test_tracker_in_both_listings_is_judged_once(self):
+        # A close landing between the two reads surfaces the tracker in
+        # both listings; the dedupe (closed walk first) keeps one read.
+        tracker = {
+            "number": 906,
+            "title": gate.BURST_TRACKER_TITLE,
+            "closed_at": "2026-12-09T15:40:12Z",
+            "state": "closed",
+        }
+        responses = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [tracker]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                [dict(tracker, state="open", closed_at=None)]
+            ),
+            "repos/demo/repo/issues/906/comments?per_page=100": json.dumps([]),
+            "repos/demo/repo/issues/906/events?per_page=100&page=1": json.dumps(
+                [{"event": "closed", "created_at": "2026-12-09T15:40:13Z"}]
+            ),
+        }
+        self._patch_gh(responses)
+        verdicts = gate.audit_repository("demo/repo")
+        self.assertEqual([v["number"] for v in verdicts], [906])
+        self.assertEqual(len(verdicts), 1)
+
+    def test_open_listing_still_full_at_its_cap_fails_loudly(self):
+        # Truncation polarity holds for the open walk too: an open
+        # listing still full at its cap must raise, never read as a
+        # complete audit that silently missed a reopened tracker.
+        real_cap = gate.OPEN_LISTING_PAGE_CAP
+        gate.OPEN_LISTING_PAGE_CAP = 2
+        self.addCleanup(setattr, gate, "OPEN_LISTING_PAGE_CAP", real_cap)
+        filler = [
+            {"number": n, "title": "unrelated open issue"} for n in range(100)
+        ]
+        responses = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps([]),
+        }
+        for page in range(1, gate.OPEN_LISTING_PAGE_CAP + 1):
+            responses[
+                "repos/demo/repo/issues?state=open&per_page=100&page={}".format(page)
+            ] = json.dumps(filler)
+        self._patch_gh(responses)
+        with self.assertRaises(RuntimeError) as raised:
+            gate.audit_repository("demo/repo")
+        self.assertIn("open issue listing", str(raised.exception))
+        self.assertIn("truncated read", str(raised.exception))
+
+
+class CloseEventHistoryWalkTests(AuditRepositoryTests):
+    """The per-tracker close-event history read (#932's folded contract).
+
+    The events endpoint is the only read that carries a tracker's PAST
+    closes; a missed close event is a missed verdict, so the history is
+    walked to its end and refuses a read it cannot see the end of - the
+    same truncation polarity the listing walk and the comment-page
+    guard carry.
+    """
+
+    def _closed_tracker_listing(self) -> dict[str, str]:
+        return {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 867,
+                        "title": gate.BURST_TRACKER_TITLE,
+                        "closed_at": "2026-12-07T06:11:38Z",
+                        "state": "closed",
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues/867/comments?per_page=100": json.dumps([]),
+        }
+
+    def test_close_events_beyond_page_one_are_read(self):
+        # The walk pages until a short page: page 1 full of label churn
+        # (a busy tracker's history), the close events on page 2, page
+        # 2 ends short. A page-1-only read misses the closes entirely.
+        events_page_one = [
+            {"event": "labeled", "created_at": "2026-12-07T0{}:00:00Z".format(n)}
+            for n in range(100)
+        ]
+        responses = self._closed_tracker_listing()
+        responses["repos/demo/repo/issues/867/events?per_page=100&page=1"] = (
+            json.dumps(events_page_one)
+        )
+        responses["repos/demo/repo/issues/867/events?per_page=100&page=2"] = (
+            json.dumps([{"event": "closed", "created_at": "2026-12-07T06:11:38Z"}])
+        )
+        self._patch_gh(responses)
+        verdicts = gate.audit_repository("demo/repo")
+        self.assertEqual([v["closed_at"] for v in verdicts], ["2026-12-07T06:11:38Z"])
+
+    def test_events_history_still_full_at_its_cap_fails_loudly(self):
+        # Truncation polarity: an events history still full at
+        # EVENTS_PAGE_CAP must raise, never judge the closes it can see
+        # while missing ones past the cap. The cap is shrunk to 2 pages
+        # for the test so the fixture map stays small.
+        real_cap = gate.EVENTS_PAGE_CAP
+        gate.EVENTS_PAGE_CAP = 2
+        self.addCleanup(setattr, gate, "EVENTS_PAGE_CAP", real_cap)
+        filler = [
+            {"event": "labeled", "created_at": "2026-12-07T00:00:00Z"}
+            for _ in range(100)
+        ]
+        responses = self._closed_tracker_listing()
+        for page in range(1, gate.EVENTS_PAGE_CAP + 1):
+            responses[
+                "repos/demo/repo/issues/867/events?per_page=100&page={}".format(page)
+            ] = json.dumps(filler)
+        self._patch_gh(responses)
+        with self.assertRaises(RuntimeError) as raised:
+            gate.audit_repository("demo/repo")
+        self.assertIn("close-event history for #867", str(raised.exception))
+        self.assertIn("truncated read", str(raised.exception))
 
 
 if __name__ == "__main__":

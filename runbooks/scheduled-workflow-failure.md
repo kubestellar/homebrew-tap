@@ -790,6 +790,35 @@ done
   close) (measured 2026-12-08 at 11/2/5 comments across
   the three then-closed trackers - patrol-driven, one comment per daily
   run).
+- **The audit judges one verdict per close *event*, and reads the open
+  listing beside the closed one.** A collateral-closed tracker that a
+  lane reopens - the established remediation for the class, and the
+  exact class this audit exists to observe - returns to `state=open`
+  and vanishes from the closed-only listing, and the issue's
+  `closed_at` field holds only the final close of a
+  close-and-reopen cycle anyway. The audit therefore walks the
+  `state=open` listing beside the closed one (deduped by tracker
+  number, closed walk first) and reads each tracker's close-event
+  history from `repos/{repo}/issues/{n}/events` (the only read that
+  carries PAST closes), emitting one verdict per `closed` event, each
+  judged by the same all-clear rule against the tracker's comment
+  timeline; a violation on a currently-open tracker notes the reopen
+  in its reason, and a finally-closed tracker whose history returns no
+  close events is still judged once on the listing's `closed_at` so
+  the old verdicts never silently disappear. The events history is
+  walked to its end with its own page cap and the same loud refusal on
+  a possibly-truncated read (a missed close event is a missed verdict)
+  - the sibling lineage this shape follows: console-kb #4131 (the
+  reference fix, after its own audit reported `trackers:0` over a live
+  incident whose five recorded closes all ended in reopens),
+  kubestellar-mcp #1533, docs #7871. Measured live 2026-12-10 on this
+  tap: six close events across the three trackers (#867's three -
+  02:07:15Z, 02:57:38Z, 06:11:38Z, the first two followed by reopens;
+  #890's one; #906's two, the first followed by a reopen), where the
+  prior closed-only walk reported three verdicts, and the summary line
+  now counts `close event(s) judged` beside `tracker(s)` so
+  `trackers:3, closes:6` is distinguishable from `trackers:3,
+  closes:3`.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

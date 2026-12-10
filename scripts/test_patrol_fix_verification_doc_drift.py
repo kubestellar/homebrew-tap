@@ -385,6 +385,38 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "sentence and this pin in the same PR",
         )
 
+    def test_runbook_records_the_per_close_event_contract(self):
+        # The console-kb #4131 contract (folded into this issue): a
+        # collateral-closed tracker that a lane reopens returns to
+        # state=open and vanishes from the closed-only listing, and
+        # closed_at holds only the final close. The runbook must state
+        # the per-close-event rule and the open-listing walk beside
+        # the closed one, so a responder reading the audit's counts
+        # knows what a verdict line is a verdict OF, and the sibling
+        # lineage the shape follows stays cited.
+        self.assertIn(
+            "one verdict per close *event*",
+            self.runbook_text,
+            "the close-audit section no longer states the per-close-"
+            "event rule (the console-kb #4131 contract); flip the "
+            "runbook sentence and this pin in the same PR",
+        )
+        self.assertIn(
+            "console-kb #4131",
+            self.runbook_text,
+            "the close-audit section no longer cites console-kb #4131 "
+            "as the reference fix for the per-close-event shape; the "
+            "rule and its lineage must move together",
+        )
+        self.assertIn(
+            "close event(s) judged",
+            self.runbook_text,
+            "the close-audit section no longer records the summary "
+            "line's closes count; a responder cannot tell a "
+            "three-verdict read (closed-only) from a six-verdict one "
+            "(per-close-event) without it",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
