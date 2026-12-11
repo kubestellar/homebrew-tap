@@ -15,12 +15,16 @@
   (per-close verdict lines, the prose summary line, both exit codes)
   is byte-identical.
 - `scripts/test_check_burst_tracker_closes.py`: a new
-  `AuditSummaryRecordTests` class (6 tests, red-first verified: with
+  `AuditSummaryRecordTests` class (7 tests, red-first verified: with
   the `--summary` handling removed every assertion fails) pinning the
   record on the violations path, the no-trackers path, the dead-query
   path, the flag's additivity (no record without it), the line's
-  byte-shape against the shared wire contract, and the `--selftest`
-  path's unchanged stdout.
+  byte-shape against the shared wire contract, the sys.path-insert
+  branch of the lazy import, and the `--selftest`
+  path's unchanged stdout. The class subclasses
+  `AuditRepositoryTests` for its fixture map, so its 5 inherited
+  repository-walk cases re-run under the new name (the suite total is
+  63 -> 75, not 63 -> 70).
 - `scripts/test_audit_summary_wiring_doc_drift.py`: a new
   wiring-state doc-drift suite (the family's fifth member) holding
   `docs/slo.md`'s AUDIT_SUMMARY entry and the runbook's close-audit
