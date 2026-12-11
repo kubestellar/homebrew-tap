@@ -591,39 +591,51 @@ assert_contains "list-runs capped page argv keeps page size" \
 # --- (the console #25668 canonical fix, ported): a run created    ---
 # --- before the repository Actions policy allowing               ---
 # --- pull_request_target existed cannot evidence a current        ---
-# --- failure. The stub answers the policies endpoints with one    ---
-# --- active policy created 2026-12-09T15:27:20Z (the recorded     ---
-# --- activation instant), so a 15:01Z run is settled history and  ---
-# --- a 16:00Z run is current evidence.                            ---
+# --- failure. The earliest enabling policy starts at 15:15Z. Its ---
+# --- 15:20Z run would be lost with the default or later policy.  ---
 make_policy_stub_gh() {
   # make_policy_stub_gh <dir> <runs_tsv> <policy_created> <allow_event>
-  # Serves the policies list, the single policy's detail (with a
-  # restrict_action_events rule naming <allow_event>), and the runs
-  # TSV, so the cutoff's three resolution arms are exercised through
-  # the real call order: policies list, policy detail, then runs.
+  # Serves two active policies, later one first. For both the list and
+  # detail endpoints, evaluate the caller's --jq projection as gh does.
   local dir="$1" runs_tsv="$2" policy_created="$3" allow_event="$4"
   mkdir -p "$dir"
   cat > "$dir/gh" <<STUB
 #!/usr/bin/env bash
 url=""
-for a in "\$@"; do
-  case "\$a" in
-    repos/*) url="\$a" ;;
+projection=""
+while [ "\$#" -gt 0 ]; do
+  case "\$1" in
+    repos/*) url="\$1" ;;
+    --jq) projection="\$2"; shift ;;
   esac
+  shift
 done
 case "\$url" in
   repos/kubestellar/homebrew-tap/actions/policies)
-    printf '%s' '{"total_count":1,"policies":[{"id":28097,"created_at":"$policy_created","enforcement":"active"}]}'
-    exit 0 ;;
-  repos/kubestellar/homebrew-tap/actions/policies/28097)
-    printf '%s' '{"id":28097,"created_at":"$policy_created","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}'
-    exit 0 ;;
+    payload='{"total_count":2,"policies":[
+      {"id":28098,"created_at":"2026-12-09T15:40:00Z","enforcement":"active"},
+      {"id":28097,"created_at":"$policy_created","enforcement":"active"}
+    ]}' ;;
+  repos/kubestellar/homebrew-tap/actions/policies/28097|repos/kubestellar/homebrew-tap/actions/policies/28098)
+    id="\${url##*/}"
+    created_at="$policy_created"
+    if [ "\$id" = "28098" ]; then
+      created_at="2026-12-09T15:40:00Z"
+    fi
+    printf -v payload '{"id":%s,"created_at":"%s","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}' \
+      "\$id" "\$created_at" ;;
   *"actions/runs"*)
     printf '%s' "$runs_tsv"
     exit 0 ;;
+  *)
+    echo "unexpected gh invocation for URL: \$url" >&2
+    exit 99 ;;
 esac
-echo "unexpected gh invocation: \$*" >&2
-exit 99
+if [ -n "\$projection" ]; then
+  jq -r "\$projection" <<< "\$payload" || exit 98
+else
+  printf '%s' "\$payload"
+fi
 STUB
   chmod +x "$dir/gh"
 }
@@ -633,16 +645,18 @@ make_policy_stub_gh "$stub_cutoff" \
 "# window_total 2
 # page_runs 2
 111	PR Verifier	2026-12-09T15:01:24Z	br-old
-222	Greetings	2026-12-09T16:00:00Z	br-new
-" "2026-12-09T15:27:20Z" "pull_request_target"
+222	Greetings	2026-12-09T15:20:00Z	br-new
+" "2026-12-09T15:15:00Z" "pull_request_target"
 output=$(GH="$stub_cutoff/gh" REPOSITORY="kubestellar/homebrew-tap" \
   LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs cutoff exit" 0 "$code"
 assert_not_contains "list-runs cutoff drops pre-policy run" "$output" \
   $'111\tPR Verifier\t2026-12-09T15:01:24Z\tbr-old'
-assert_contains "list-runs cutoff keeps post-policy run" "$output" \
-  $'222\tGreetings\t2026-12-09T16:00:00Z\tbr-new'
+assert_contains "list-runs cutoff keeps runs between policy and default" "$output" \
+  $'222\tGreetings\t2026-12-09T15:20:00Z\tbr-new'
+assert_not_contains "list-runs cutoff uses the policy without falling back" "$output" \
+  "no active policy allows pull_request_target"
 
 # --- list-runs: a window holding ONLY pre-policy runs reads as ---
 # --- clean (the re-filing bug's exact live shape: the 2026-12-10 ---
