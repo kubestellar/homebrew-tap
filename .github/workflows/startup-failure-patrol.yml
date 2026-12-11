@@ -232,8 +232,14 @@ jobs:
         # #913 pagination-polarity rule the audit script enforces
         # itself). The job's existing permissions already cover it
         # (issues: write carries the read-only gh api issue reads).
+        # --summary (#957's wiring half, issue #971): also emit the
+        # bounded AUDIT_SUMMARY record so a green audit run leaves a
+        # grep-able outcome behind. The flag is additive (issue #957):
+        # exit codes and per-close output are byte-identical without
+        # it, and the record's own polarity (query_error exits 1,
+        # violations reported still exit 0) matches the step's.
         if: always() && steps.list.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/check_burst_tracker_closes.py --audit "$REPOSITORY"
+        run: python3 scripts/check_burst_tracker_closes.py --audit --summary "$REPOSITORY"
