@@ -1028,9 +1028,21 @@ done
   same per-close-event contract after each found the identical gap on
   live data (console-kb #4131, kubestellar-mcp #1533, docs #7869); the
   summary line counts trackers AND closes (`4 tracker(s), 7 close(s),
-  4 contract violation(s)` on this tap today - the two owner-ruled
-  closes report OK, the five collateral closes stay violations) so one
-  tracker's several collateral closes never read as one verdict.
+  4 contract violation(s)` on this tap today - the three owner-ruled
+  close events report OK across two trackers (#945's one close, #906's
+  two: it was closed 2026-12-08T19:00:43Z, reopened 04:31:44Z and
+  closed again 15:40:13Z, and the ruling applies to both its closes),
+  the four collateral closes stay violations) so one tracker's several
+  collateral closes never read as one verdict. The split's units are
+  close events, not trackers: #955's first cut of this sentence
+  counted the two owner-ruled trackers and wrote "two OK, five
+  violations" against a live audit that prints three OK lines - a
+  responder running `--audit` read the third OK (#906's Dec-8 close)
+  as an unexplained deviation, the exact failure the record exists to
+  prevent. `scripts/test_patrol_first_run_recurrence_doc_drift.py`
+  pins the split to the count line it quotes (the OK and violation
+  numbers must sum to the quoted close count), so a future miscount
+  of this shape fails a test instead of a responder.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without
