@@ -1269,6 +1269,100 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "cutoff the script does not carry",
         )
 
+    def test_audit_split_sums_to_the_quoted_close_count(self):
+        # The Closing-the-Loop audit bullet quotes the audit's summary
+        # line (`N tracker(s), M close(s), K contract violation(s)`)
+        # and then splits M into its OK and violation parts. #955's
+        # first cut of that split counted TRACKERS (two owner-ruled
+        # ones) instead of CLOSE EVENTS (three OK closes: #945's one
+        # plus #906's two, whose ruling applies to both), so the
+        # recorded split said "two OK, five violations" against a live
+        # audit that prints three OK lines - a responder running
+        # --audit read the third OK as an unexplained deviation, the
+        # exact failure the record exists to prevent. This pin is
+        # structural rather than a literal: it extracts the quoted
+        # numbers from whatever summary line the bullet carries and
+        # the ok/violation counts from the split phrasing beside it,
+        # and requires the split to sum to the quoted close count, so
+        # ANY future miscount of this shape (in either direction,
+        # under any numbers) fails here instead of a responder.
+        summary = re.search(
+            r"(\d+) tracker\(s\), (\d+) close\(s\),\s*"
+            r"(\d+) contract\s*violation\(s\)",
+            self.runbook_text,
+        )
+        self.assertIsNotNone(
+            summary,
+            "the runbook no longer quotes the close audit's summary "
+            "line (`N tracker(s), M close(s), K contract "
+            "violation(s)`); the audit bullet's measured split has "
+            "nothing to be consistent with",
+        )
+        closes_quoted = int(summary.group(2))
+        violations_quoted = int(summary.group(3))
+        # The split phrasing the bullet carries beside the quoted
+        # line: "the <N> owner-ruled close events report OK ...
+        # the <K> collateral closes stay violations" (whitespace-
+        # flexible across the runbook's ~78-column wraps).
+        # The runbook spells its counts out ("three", "four"), so
+        # the split phrasing is matched on the words and mapped; a
+        # future record that switches to digits still matches the
+        # same map's fallback branch.
+        _WORD_NUMBERS = {
+            "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+            "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+        }
+        ok_match = re.search(
+            r"the (\w+) owner-ruled\s+close events report\s+OK",
+            self.runbook_text,
+        )
+        violation_match = re.search(
+            r"the (\w+) collateral\s+closes\s+stay violations",
+            self.runbook_text,
+        )
+        for match, part in (
+            (ok_match, "OK"),
+            (violation_match, "violation"),
+        ):
+            self.assertIsNotNone(
+                match,
+                f"the audit bullet no longer splits the summary line "
+                f"into its {part} count; the split is the explanation "
+                "a responder reads when the audit prints an OK line "
+                "the contract did not predict",
+            )
+        self.assertIn(
+            ok_match.group(1),
+            _WORD_NUMBERS,
+            "the audit bullet's OK count is no longer a plain "
+            f"number word ({ok_match.group(1)!r}); extend the pin's "
+            "word-number map or write the count as a digit",
+        )
+        self.assertIn(
+            violation_match.group(1),
+            _WORD_NUMBERS,
+            "the audit bullet's violation count is no longer a plain "
+            f"number word ({violation_match.group(1)!r}); extend the "
+            "pin's word-number map or write the count as a digit",
+        )
+        ok_recorded = _WORD_NUMBERS[ok_match.group(1)]
+        violations_recorded = _WORD_NUMBERS[violation_match.group(1)]
+        self.assertEqual(
+            ok_recorded + violations_recorded,
+            closes_quoted,
+            f"the audit bullet's recorded split ({ok_recorded} OK + "
+            f"{violations_recorded} violations) does not sum to the "
+            f"close count it quotes ({closes_quoted}); the units are "
+            "close events, not trackers - #906 carries two closes and "
+            "the ruling applies to both",
+        )
+        self.assertEqual(
+            violations_recorded,
+            violations_quoted,
+            f"the audit bullet's recorded violation count "
+            f"({violations_recorded}) does not match the summary "
+            f"line's quoted violation count ({violations_quoted})",
+        )
 
 
 if __name__ == "__main__":

@@ -38,8 +38,9 @@
   Closing-the-Loop audit bullet carries the second compliant shape
   beside the all-clear, and the measured summary line is updated
   (`4 tracker(s), 7 close(s), 4 contract violation(s)` on this tap:
-  the two owner-ruled closes report OK, the five collateral closes
-  stay violations).
+  the three owner-ruled close events report OK across two trackers
+  (#945's one close, #906's two - the ruling applies to both its
+  closes), the four collateral closes stay violations).
 - `scripts/test_patrol_first_run_recurrence_doc_drift.py`: the two
   ruling pins follow the records' past-tense forms, and three new
   tests hold the recognition (the fifth-day sentence, the second
@@ -65,11 +66,11 @@ ruling from the evidence it already has rather than from a
 hand-maintained exemption list. The association field is also the
 self-grant guard: bots and outside contributors never carry it, so
 the recognition cannot weaken the audit for the closes that actually
-violated the contract (the five collateral closes on #867/#890 stay
+violated the contract (the four collateral closes on #867/#890 stay
 violations). Measured live after the change:
 `4 tracker(s), 7 close(s), 4 contract violation(s)` (was 7
-violations), with both owner closes carrying the ruling in their
-reason strings.
+violations), with the three owner-ruled close events (two trackers)
+carrying the ruling in their reason strings.
 
 Issue #953 follow-on (the audit half of the replay-close ruling the
 runbook's 2026-12-10 second record documents).
