@@ -27,6 +27,7 @@ jobs:
           persist-credentials: false
 
       - name: Check alert workflow ran in last 24h
+        id: alert-liveness
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -80,6 +81,7 @@ jobs:
           exit 1
 
       - name: Check startup-failure patrol ran in last 24h
+        id: patrol-liveness
         # Liveness half for #837: the patrol is the only detector for
         # the pull_request_target startup_failure burst class, and a
         # patrol that never runs at all is invisible to every arm -
@@ -131,3 +133,94 @@ jobs:
               --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
           fi
           exit 1
+
+      - name: Emit canary CI-observability summary
+        # The canary's own outcome record (#839's wiring half, issue
+        # #971): a bounded, stdout-only CANARY_SUMMARY line (the
+        # every-sibling-emits-one convention of the patrol's
+        # PATROL_SUMMARY, the close audit's AUDIT_SUMMARY and the
+        # unit-test job's records) so a healthy window, the canary's
+        # stale alarm condition and a dead query are distinguishable
+        # in the job log. CANARY_STATUS keys on the alert-liveness
+        # step's own exit path: 'pass' when the alert workflow ran in
+        # the window, 'stale' when the count was zero (the detected
+        # state - the alarm already filed), 'query_error' when the
+        # count query itself failed (run_count unknown - never a
+        # clean zero - and the mode exits 1 so the dead query reds
+        # the job). PATROL_LIVENESS carries the patrol-liveness
+        # step's outcome the same way. Both delegated to the tested
+        # canary-summary mode of scripts/workflow_failure_notify.sh
+        # (test_workflow_failure_notify_canary_summary.sh).
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          ALERT_FILE: scheduled-workflow-failure-issue.yml
+          CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
+          RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
+          PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'skipped' }}
+        run: |
+          COUNT=$(scripts/workflow_failure_notify.sh canary-run-count || echo run_count=unknown)
+          COUNT=${COUNT#run_count=}
+          CANARY_STATUS="${CANARY_STATUS:-query_error}" RUN_COUNT="${COUNT:-unknown}" \
+            scripts/workflow_failure_notify.sh canary-summary
+
+      - name: Check weekly workflows are not stale
+        # Weekly-liveness half (#877's wiring, issue #971): four
+        # workflows run on a weekly cron (codeql.yml Mon 04:00,
+        # scorecard.yml Mon 06:00, fuzz.yml Mon 08:00, actionlint.yml
+        # Mon 12:00), and the scheduled-workflow-failure alert fires
+        # only on workflow_run completed events, so a weekly workflow
+        # that stops triggering entirely produces zero events and no
+        # signal anywhere. Each file gets its own fresh/stale verdict
+        # through the tested weekly-stale mode (period 168h + 60h
+        # grace: a missed cron slot plus GitHub's schedule jitter
+        # must not file an issue, two missed slots must), and a stale
+        # verdict files the same deduplicated workflow-failure issue
+        # shape the liveness steps above use - one tracker per
+        # weekly file, so four stale workflows stay four distinct
+        # alarms. A failed query reds the job (exit 1, never a
+        # verdict), the failed-query-is-fatal contract every mode
+        # here carries.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for WEEKLY_FILE in codeql.yml scorecard.yml fuzz.yml actionlint.yml; do
+            VERDICT=$(scripts/workflow_failure_notify.sh weekly-stale) || { failed=1; continue; }
+            echo "$WEEKLY_FILE: $VERDICT"
+            case "$VERDICT" in
+              verdict=fresh*) continue ;;
+              *)
+                export WEEKLY_FILE
+                AGE_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*age_hours=\([0-9]*\).*/\1/p')
+                LIMIT_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*limit_hours=\([0-9]*\).*/\1/p')
+                # age_hours=unknown (a workflow with no runs at all - the
+                # most-alarming state) extracts no digits; pass the literal
+                # so the body renders and the alarm files, rather than the
+                # body mode's missing-env refusal exiting 1 with no tracker.
+                AGE_HOURS="${AGE_HOURS:-unknown}"
+                export AGE_HOURS LIMIT_HOURS
+                WORKFLOW_NAME="Weekly liveness: $WEEKLY_FILE"
+                export WORKFLOW_NAME
+                EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue \
+                  | sed -n 's/^issue_number=//p')
+                BODY=$(scripts/workflow_failure_notify.sh weekly-stale-body)
+                if [ -n "$EXISTING" ]; then
+                  gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
+                else
+                  gh label create workflow-failure --repo "$REPOSITORY" \
+                    --description "Automated: scheduled or main-branch workflow failed" \
+                    --color d93f0b 2>/dev/null || true
+                  gh issue create --repo "$REPOSITORY" \
+                    --title "Workflow failure: $WORKFLOW_NAME" \
+                    --label "workflow-failure,kind/bug,lifecycle/frozen" \
+                    --body "$BODY"
+                fi
+                ;;
+            esac
+          done
+          exit "$failed"

@@ -30,18 +30,43 @@ The alert workflow itself is monitored by
 `Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
 workflow was disabled (60 days of inactivity) or its trigger list was broken.
 
-A red run of the alert workflow, the patrol, or the canary whose
+A red run of the alert workflow or the patrol whose
 `Check for existing open issue` step log says `gh issue list failed` is
 the **dead dedup query** mode: the dedup step's query itself failed
 (rate limit, API outage, expired token), and the step fails the job
 instead of reporting `exists=false`. A dedup query that fails and reads
-as "no open issue" would have each of the three workflows file a
+as "no open issue" would have the workflow file a
 *duplicate* tracker/issue for something an open issue was already
 tracking, so the failed-query-is-fatal policy is deliberate — the same
 rule the canary's run-count query follows. Nothing was filed by that
 run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
+
+**The canary is not in that contract yet** (pending the read-shape fix
+in `alert-canary.yml`): its two liveness steps read the tested
+`check-existing-issue` mode through a `| sed` pipeline
+(`EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue |
+sed -n 's/^issue_number=//p')`), and under the step's default
+`bash -e` (no pipefail) a pipeline returns the *last* command's status,
+so `sed`'s 0 swallows the mode's exit 1 — the exact swallow the
+run-count read in the same step was reworked away from (PR #849's
+commit message names it: "a `| sed` pipeline would return sed's status
+0 under this step's default bash -e (no pipefail) and swallow the
+mode's exit 1"). A dead dedup query in the canary therefore reads as
+*no open issue*, and the step files a duplicate
+`Workflow failure: ...` issue for an alarm an open issue already
+tracks, then exits 1 — a red run that **did** file, the inverse of the
+paragraph above. Until the two read sites flip to the capture-then-strip
+shape the patrol and the alert workflow use
+(`OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)`
+then strip the line), triage a red canary run whose step log says
+`gh issue list failed` by checking whether a same-titled issue was
+filed by that run before re-running it, and deduping any re-file onto
+the open one by hand. The flip lands in
+`alert-canary.yml` (a workflows-capable lane or a maintainer;
+`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this paragraph
+to the workflow's actual read shape, both directions).
 
 The canary covers the patrol's own liveness too (its
 `Check startup-failure patrol ran in last 24h` step, tracked in
@@ -125,19 +150,23 @@ patrol *step* (not the query) is the alert workflow's own
 `workflow_run` arm firing on `Workflow failure: Startup Failure Patrol`.
 
 The weekly workflows are covered by the canary's weekly-liveness half (the
-modes landed; the canary step that invokes them is pending): this runbook's
+modes landed; the canary's `Check weekly workflows are not stale` step
+invokes them): this runbook's
 alert fires only on `workflow_run` `completed` events, so a weekly-cron
 workflow that stops triggering entirely (`codeql.yml`, `scorecard.yml`,
 `fuzz.yml`, `actionlint.yml` — disabled in the Actions UI, `schedule:`
 dropped in a refactor, or GitHub's 60-day scheduled-workflow inactivity
-auto-disable) produces zero events and zero signal. Until the canary step
-lands, treat the weekly workflows' non-arrival as unwatched: the manual
-backstop is to check each workflow's Actions page for a run in the last
-eight days (one week plus the 60h grace the landed mode allows). The
+auto-disable) produces zero events and zero signal. The canary step
+resolves each file's `verdict=fresh|stale` line on every daily run and
+files or comments on a deduplicated per-file `Workflow failure: Weekly
+liveness: <file>` tracker when the verdict is stale; between canary runs
+the manual backstop is to check each workflow's Actions page for a run
+in the last eight days (one week plus the 60h grace the landed mode
+allows). The
 `weekly-stale` / `weekly-stale-body` modes of
 `scripts/workflow_failure_notify.sh` (regression-tested in
 `scripts/test_workflow_failure_notify_weekly_stale.sh`) are the tested
-half the future canary step will call: one `verdict=fresh|stale` line per
+half the canary step calls: one `verdict=fresh|stale` line per
 weekly workflow, a failed query fatal, a workflow with no runs at all
 reported stale with `age_hours=unknown` — never fresh.
 
@@ -1044,13 +1073,11 @@ done
   every-sibling-emits-one `PATROL_SUMMARY` convention) that keeps
   `pass` (violations reported, exit 0) distinguishable from
   `query_error` (counts `unknown`, never 0, exit 1), so a dead query
-  cannot read as a clean audit. **The patrol's step does not yet pass
-  the flag** (`python3 scripts/check_burst_tracker_closes.py --audit
-  "$REPOSITORY"` without `--summary`; that one-word argv edit needs
-  workflows-write access), so grep a patrol run's log for
-  `AUDIT_SUMMARY:` today and you find only the test suite - the
-  per-close verdict lines and the prose summary line above are the
-  record until the wiring lands.
+  cannot read as a clean audit. The patrol's step passes the flag
+  (`python3 scripts/check_burst_tracker_closes.py --audit --summary
+  "$REPOSITORY"`), so every patrol run's log carries the
+  `AUDIT_SUMMARY:` line alongside the per-close verdict lines and the
+  prose summary line above.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without
