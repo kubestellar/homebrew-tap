@@ -122,6 +122,34 @@ class CountingDerivationTests(unittest.TestCase):
             )
             self.assertEqual(gate.python_suite_count(root), 0)
 
+    def test_python_count_skips_non_callable_test_attributes(self):
+        # unittest's loader only collects attributes it can call, so a
+        # `test_data = {...}` class-level fixture constant (a plausible
+        # name for one) runs zero tests while still being `dir()`-visible
+        # with a `test` prefix. Without the callable() check the gate
+        # would report one more than CI runs and fail "wrong" with the
+        # suite green - the reviewer's note on PR #970. Red-first: the
+        # pristine gate counted 2 here (reproduced 2026-12-11); the
+        # loader runs 1, so the fixed count must say 1.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_repo(
+                tmp,
+                py_count_claim=0,
+                sh_count_claim=0,
+                py_bodies={
+                    "test_fixture.py": (
+                        "import unittest\n"
+                        "\n"
+                        "class FixtureTests(unittest.TestCase):\n"
+                        "    def test_runs(self):\n"
+                        "        pass\n"
+                        "\n"
+                        "FixtureTests.test_data = {\"not\": \"a test method\"}\n"
+                    ),
+                },
+            )
+            self.assertEqual(gate.python_suite_count(root), 1)
+
     def test_python_count_fails_loudly_on_an_unimportable_suite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = _make_repo(

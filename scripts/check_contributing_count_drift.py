@@ -97,7 +97,10 @@ def python_suite_count(root: Path) -> int:
     matched by the ``test_*.py`` pattern is imported, and each of its
     ``unittest.TestCase`` subclasses contributes every ``test*``
     attribute (``dir``-visible, so inherited methods count once per
-    subclass exactly as they do at run time). Import errors propagate:
+    subclass exactly as they do at run time; callable only, because
+    unittest's loader skips non-callable ``test*`` attributes such as
+    a ``test_data = {...}`` fixture constant, and the gate must report
+    the number the loader runs, not one more). Import errors propagate:
     a module that cannot be imported fails the suite itself, and
     failing here keeps the gate from reporting a count that CI cannot
     reproduce.
@@ -120,7 +123,7 @@ def python_suite_count(root: Path) -> int:
                     and obj is not unittest.TestCase
                 ):
                     for attr in dir(obj):
-                        if attr.startswith("test"):
+                        if attr.startswith("test") and callable(getattr(obj, attr)):
                             count += 1
         return count
     finally:
