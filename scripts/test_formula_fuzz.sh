@@ -226,4 +226,24 @@ output=$(cd "$default_arg_dir" && "$SCRIPT" 2>&1)
 exit_code=$?
 assert_exit_code "default-formula-dir" 0 "$exit_code" "expected default arg to resolve to ./Formula. Got exit=$exit_code, output: $output"
 
+# ---------- missing metadata ----------
+# A formula with a Formula subclass and an install method but no
+# desc/homepage/url must fail the structure phase. This is the only
+# structure guard with no case above (the kcov gate reported its arm
+# as never executed under the suite), so a future edit that drops the
+# `grep -E "desc|homepage|url"` check would otherwise land green.
+nometa_dir="$work_dir/nometa"
+mkdir -p "$nometa_dir"
+cat > "$nometa_dir/nometa.rb" <<'RUBY'
+class NoMeta < Formula
+  def install
+    bin.install "x"
+  end
+end
+RUBY
+output=$("$SCRIPT" "$nometa_dir" 2>&1)
+exit_code=$?
+assert_exit_code "missing-metadata" 1 "$exit_code" "expected exit=1 when a formula has no desc/homepage/url. Got exit=$exit_code, output: $output"
+assert_grep "missing-metadata-log" "$output" "Missing metadata in" "expected 'Missing metadata in' log. Got: $output"
+
 finish "formula_fuzz.sh"

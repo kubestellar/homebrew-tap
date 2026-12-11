@@ -182,6 +182,27 @@ else
   echo "OK (quiet)"
 fi
 
+# ---------- case 6: search dir does not exist ----------
+# A nonexistent search dir must exit 1 with the explicit diagnostic and
+# an error-status summary line, not an unset-variable crash under
+# `set -u` or a silent empty pass. This arm was never executed under
+# the kcov coverage gate before this case.
+output=$("$RUNNER" "$work_dir/does-not-exist" 2>&1)
+rc=$?
+if [ "$rc" -ne 1 ]; then
+  echo "FAIL (missing-dir): expected exit 1 for nonexistent search dir, got $rc"
+  echo "$output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -q "search dir does not exist: $work_dir/does-not-exist"; then
+  echo "FAIL (missing-dir): missing explicit diagnostic. Got: $output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -qE '^RUN_SHELL_TESTS_SUMMARY: \{"status":"error","pass":0,"fail":0,"total":0\}$'; then
+  echo "FAIL (missing-dir): missing/wrong RUN_SHELL_TESTS_SUMMARY: line. Got: $output"
+  fail_count=$((fail_count + 1))
+else
+  echo "OK (missing-dir)"
+fi
+
 # ---------- summary ----------
 if [ "$fail_count" -eq 0 ]; then
   echo "All run_shell_tests.sh regression tests passed."
