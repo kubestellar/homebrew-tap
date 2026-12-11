@@ -51,9 +51,11 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (676 tests at the
-# 2026-12-10 count; scripts/unittest_summary.sh prints the live tests_run
-# in its UNITTEST_SUMMARY: line) + coverage ratchet
+# "unit tests + drift check": all scripts/test_*.py (752 tests at the
+# 2026-12-11 count; scripts/unittest_summary.sh prints the live tests_run
+# in its UNITTEST_SUMMARY: line, and
+# scripts/check_contributing_count_drift.py fails when this number drifts
+# from the suite) + coverage ratchet
 scripts/unittest_summary.sh
 coverage run --source=scripts -m unittest discover --buffer -s scripts -p 'test_*.py'
 python3 scripts/coverage_gate.py --min 100 --report-only
