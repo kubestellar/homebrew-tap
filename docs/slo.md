@@ -403,18 +403,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and exit 1), so a green audit run leaves a grep-able outcome behind
   and a dead query cannot read as a clean audit. The flag is additive:
   every existing output contract (per-close verdict lines, the prose
-  summary line, both exit codes) is byte-identical without it. **The
-  flag is not yet passed by the workflow**: `startup-failure-patrol.yml`'s
-  "Audit closed burst trackers" step still runs
-  `python3 scripts/check_burst_tracker_closes.py --audit "$REPOSITORY"`
-  without `--summary`, so no `AUDIT_SUMMARY:` line appears in a patrol
-  run's log until that one-word argv edit lands (it needs workflows-write
-  access this change's author did not have; the wiring-state suite
+  summary line, both exit codes) is byte-identical without it. The
+  workflow passes the flag: `startup-failure-patrol.yml`'s
+  "Audit closed burst trackers" step runs
+  `python3 scripts/check_burst_tracker_closes.py --audit --summary
+  "$REPOSITORY"`, so every patrol run's log carries the `AUDIT_SUMMARY:`
+  line (the wiring-state suite
   `scripts/test_audit_summary_wiring_doc_drift.py` holds this entry to
-  the workflow's argv in both directions). Until then, this entry
-  describes the script flag's contract, not a live record — grep a
-  patrol run's log for `AUDIT_SUMMARY:` and you will find only the test
-  suite.
+  the workflow's argv in both directions).
 - **Alert-canary health** will have the matching structured-summary record
   for the canary itself once the workflow step that invokes it lands:
   `scripts/workflow_failure_notify.sh` (tested in
@@ -440,15 +436,12 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   runs_in_window, 100)`, and on 2026-12-08 the mode printed exactly
   `100` while the window held 116+ runs — so the count now comes from
   the API's own total, the #846 page-ceiling class closed for good
-  before the record inherited it. **The mode is not yet invoked by any workflow**:
-  `alert-canary.yml` still calls only `canary-run-count`,
-  `check-existing-issue` and `canary-body`, so no `CANARY_SUMMARY:` line
-  appears in a canary run's log until an `if: always()` `canary-summary`
-  step is added to
-  `.github/workflows/alert-canary.yml` (that edit needs workflows-write
-  access this change's author did not have). Until then, this entry
-  describes the script's contract, not a live observability record —
-  grep for `CANARY_SUMMARY:` and you will find only the test suite. The
+  before the record inherited it. The mode is invoked by the canary:
+  `alert-canary.yml` carries an `if: always()` `canary-summary` step
+  (the `Emit canary CI-observability summary` step, reading the
+  alert-liveness and patrol-liveness steps' outcomes through their
+  step ids), so every canary run's log carries the `CANARY_SUMMARY:`
+  line. The
   canary is the alerting layer's own watchdog (the one scheduled
   workflow in this repository whose green run otherwise leaves nothing
   grep-able behind but a free-text run-count echo), and the only one
@@ -695,7 +688,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   2026-12-11 08:13 UTC run (the runbook's fifth-day record carries the
   boundary runs and the close-audit ruling).
 - **Alert-coverage gap for weekly workflows that stop running (was
-  unwatched; script half landed, wiring pending):** four workflows in
+  unwatched; script half landed, now wired):** four workflows in
   this repository run on a weekly cron — `codeql.yml` (Mon 04:00 UTC),
   `scorecard.yml` (Mon 06:00), `fuzz.yml` (Mon 08:00) and `actionlint.yml`
   (Mon 12:00) — and the scheduled-workflow-failure alert fires only on
@@ -722,15 +715,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   grace; a failed query is fatal, exit 1, never a verdict; a workflow
   with no runs at all prints `stale` with `age_hours=unknown`, never
   fresh), and `weekly-stale-body` renders the single-line alarm body
-  carrying the weekly-cadence context. **The modes are not yet invoked
-  by any workflow**: the weekly-liveness step that calls them for each
-  of the four files lives under `.github/workflows/alert-canary.yml`
-  (the natural home: it is already the daily watchdog, and a
-  fresh-check on all four files costs four API calls in the same run),
-  which this change's author cannot push. Until that wiring lands, this
-  entry describes the script's contract, not a live check — grep a
-  canary run's log for `verdict=` and you will find only the test
-  suite.
+  carrying the weekly-cadence context. The modes are invoked by the canary: the
+  `Check weekly workflows are not stale` step in
+  `.github/workflows/alert-canary.yml` (the natural home: it is already
+  the daily watchdog, and a fresh-check on all four files costs four
+  API calls in the same run) resolves each of the four files' verdict
+  and files or comments on a deduplicated per-file tracker when the
+  verdict is stale, so a canary run's log carries all four
+  `verdict=` lines.
 
 ## Recommendations (no backend configured)
 

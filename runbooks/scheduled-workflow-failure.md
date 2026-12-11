@@ -125,19 +125,23 @@ patrol *step* (not the query) is the alert workflow's own
 `workflow_run` arm firing on `Workflow failure: Startup Failure Patrol`.
 
 The weekly workflows are covered by the canary's weekly-liveness half (the
-modes landed; the canary step that invokes them is pending): this runbook's
+modes landed; the canary's `Check weekly workflows are not stale` step
+invokes them): this runbook's
 alert fires only on `workflow_run` `completed` events, so a weekly-cron
 workflow that stops triggering entirely (`codeql.yml`, `scorecard.yml`,
 `fuzz.yml`, `actionlint.yml` — disabled in the Actions UI, `schedule:`
 dropped in a refactor, or GitHub's 60-day scheduled-workflow inactivity
-auto-disable) produces zero events and zero signal. Until the canary step
-lands, treat the weekly workflows' non-arrival as unwatched: the manual
-backstop is to check each workflow's Actions page for a run in the last
-eight days (one week plus the 60h grace the landed mode allows). The
+auto-disable) produces zero events and zero signal. The canary step
+resolves each file's `verdict=fresh|stale` line on every daily run and
+files or comments on a deduplicated per-file `Workflow failure: Weekly
+liveness: <file>` tracker when the verdict is stale; between canary runs
+the manual backstop is to check each workflow's Actions page for a run
+in the last eight days (one week plus the 60h grace the landed mode
+allows). The
 `weekly-stale` / `weekly-stale-body` modes of
 `scripts/workflow_failure_notify.sh` (regression-tested in
 `scripts/test_workflow_failure_notify_weekly_stale.sh`) are the tested
-half the future canary step will call: one `verdict=fresh|stale` line per
+half the canary step calls: one `verdict=fresh|stale` line per
 weekly workflow, a failed query fatal, a workflow with no runs at all
 reported stale with `age_hours=unknown` — never fresh.
 
@@ -1044,13 +1048,11 @@ done
   every-sibling-emits-one `PATROL_SUMMARY` convention) that keeps
   `pass` (violations reported, exit 0) distinguishable from
   `query_error` (counts `unknown`, never 0, exit 1), so a dead query
-  cannot read as a clean audit. **The patrol's step does not yet pass
-  the flag** (`python3 scripts/check_burst_tracker_closes.py --audit
-  "$REPOSITORY"` without `--summary`; that one-word argv edit needs
-  workflows-write access), so grep a patrol run's log for
-  `AUDIT_SUMMARY:` today and you find only the test suite - the
-  per-close verdict lines and the prose summary line above are the
-  record until the wiring lands.
+  cannot read as a clean audit. The patrol's step passes the flag
+  (`python3 scripts/check_burst_tracker_closes.py --audit --summary
+  "$REPOSITORY"`), so every patrol run's log carries the
+  `AUDIT_SUMMARY:` line alongside the per-close verdict lines and the
+  prose summary line above.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without
