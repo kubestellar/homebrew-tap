@@ -78,3 +78,56 @@ jobs:
               --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
           fi
           exit 1
+
+      - name: Check startup-failure patrol ran in last 24h
+        # Liveness half for #837: the patrol is the only detector for
+        # the pull_request_target startup_failure burst class, and a
+        # patrol that never runs at all is invisible to every arm -
+        # the alert workflow's workflow_run arm fires only when a
+        # patrol run completes, so zero patrol runs means zero signal,
+        # forever. This step is the mirror of the one above it: it
+        # resolves the patrol's 24h run count through the tested
+        # patrol-canary-run-count mode (the same server-side
+        # created= window and .total_count count canary-run-count
+        # reads, so no page ceiling can undercount it) and, when the
+        # count is zero, files the same deduplicated
+        # Workflow failure: Startup Failure Patrol issue shape the
+        # alert workflow's own patrol arm files for a failing patrol
+        # run - so a dead patrol and a failing patrol land on the
+        # same open issue.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PATROL_FILE: startup-failure-patrol.yml
+        run: |
+          COUNT=$(scripts/workflow_failure_notify.sh patrol-canary-run-count)
+          COUNT=${COUNT#run_count=}
+          echo "Startup-failure patrol runs in the last 24h: $COUNT"
+          if [ "$COUNT" -gt 0 ]; then
+            exit 0
+          fi
+
+          # Dedup + body rendering delegated to the same tested modes
+          # the step above uses (check-existing-issue, pinned by
+          # test_workflow_failure_notify_check_existing.sh; the
+          # patrol body by test_workflow_failure_notify_patrol_canary.sh).
+          # The title matches the alert workflow's own patrol arm
+          # ("Workflow failure: Startup Failure Patrol") so a dead
+          # patrol dedups onto the same open issue a failing patrol
+          # already opened, rather than a second one.
+          WORKFLOW_NAME="Startup Failure Patrol"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME
+          EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue \
+            | sed -n 's/^issue_number=//p')
+          BODY=$(scripts/workflow_failure_notify.sh patrol-canary-body)
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
+          else
+            gh label create workflow-failure --repo "$REPOSITORY" \
+              --description "Automated: scheduled or main-branch workflow failed" \
+              --color d93f0b 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
+          fi
+          exit 1
