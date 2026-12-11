@@ -35,16 +35,18 @@ A red run of the alert workflow, the patrol, or the canary whose
 the **dead dedup query** mode: the dedup step's query itself failed
 (rate limit, API outage, expired token), and the step fails the job
 instead of reporting `exists=false`. A dedup query that fails and reads
-as "no open issue" would have the workflow file a
+as "no open issue" would have each of the three workflows file a
 *duplicate* tracker/issue for something an open issue was already
 tracking, so the failed-query-is-fatal policy is deliberate — the same
 rule the canary's run-count query follows. Nothing was filed by that
 run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
-`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this contract
-to the canary's actual read shape (a plain capture of the mode's
-output, then the `issue_number=` strip), in both directions.
+
+The canary is in that contract too (the read-shape flip issue #974
+specced, landed with the same capture-then-strip shape):
+`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this paragraph
+to the workflow's actual read shape, both directions.
 
 The canary covers the patrol's own liveness too (its
 `Check startup-failure patrol ran in last 24h` step, tracked in
@@ -181,13 +183,13 @@ one `run_count=<N>` line, and exits 0 whether the count is zero or
 non-zero (a non-zero count is the detected state; the alarm branch
 belongs to the caller) while a failed or unparsable query or a
 non-numeric threshold exits 1 — a dead query can never read as a clean
-queue. **The mode is not yet invoked by any workflow**: the canary step
-that would alarm on a non-zero count (a `Check for stuck queued runs`
-step in `alert-canary.yml`, deduping onto a stable
+queue. **The mode is wired into the canary**: the `Check for stuck
+queued runs` step in `alert-canary.yml` invokes it on every daily canary
+run, deduping onto the stable
 `Workflow failure: run stuck in queued and never started` title through
-the tested `check-existing-issue` mode) lives under
-`.github/workflows/` and needs a workflows-capable lane or a maintainer;
-until then this paragraph and the by-hand count are the coverage:
+the tested `check-existing-issue` mode, and reds the canary job (exit 1
+after commenting or filing) so a detected zombie is never silent. The
+by-hand count remains the between-canary-runs backstop:
 
 ```bash
 REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-queued-count

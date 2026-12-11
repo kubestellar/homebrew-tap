@@ -66,6 +66,10 @@ jobs:
           WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure"
           TITLE="Workflow failure: $WORKFLOW_NAME"
           export WORKFLOW_NAME
+          # Capture-then-strip (the #974 read flip): the mode's exit 1
+          # on a dead dedup query must reach this step under its
+          # default `bash -e`, not be swallowed by sed's 0 in the
+          # pipeline this read used to carry.
           OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
           EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh canary-body)
@@ -120,6 +124,8 @@ jobs:
           WORKFLOW_NAME="Startup Failure Patrol"
           TITLE="Workflow failure: $WORKFLOW_NAME"
           export WORKFLOW_NAME
+          # Capture-then-strip (the #974 read flip), same shape as the
+          # alert-liveness step above.
           OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
           EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh patrol-canary-body)
@@ -206,6 +212,11 @@ jobs:
                 export AGE_HOURS LIMIT_HOURS
                 WORKFLOW_NAME="Weekly liveness: $WEEKLY_FILE"
                 export WORKFLOW_NAME
+                # Capture-then-strip (the #974 read flip): under this
+                # step's `set -uo pipefail` the old sed pipeline already
+                # propagated the mode's exit 1, but the dedup-read drift
+                # suite keys on the read shape, so every read uses the
+                # one shape that is safe under any step's shell flags.
                 OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
                 EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
                 BODY=$(scripts/workflow_failure_notify.sh weekly-stale-body)
@@ -224,3 +235,63 @@ jobs:
             esac
           done
           exit "$failed"
+
+      - name: Check for stuck queued runs
+        # The run-that-never-starts leg (issue #971's folded finding, the
+        # workflow half of the tested stuck-queued-count mode): a run that
+        # enters `queued` and never starts has no conclusion, no jobs and
+        # no events, so every other detector in this canary is blind to
+        # it - the liveness steps above count their own workflows' runs,
+        # and the weekly-stale step reads the newest run's age, while a
+        # zombie queued run never concludes anything. The count comes
+        # from the regression-tested stuck-queued-count mode of
+        # scripts/startup_failure_patrol.sh (ten red-first cases in
+        # scripts/test_startup_failure_patrol.sh): the server-side
+        # created=*.. window (STUCK_THRESHOLD_HOURS, default 6) excludes
+        # legitimately-queued young runs server-side, and the exit
+        # contract mirrors the liveness modes - 0 on a successful query
+        # whether the count is zero or non-zero (the alarm branch
+        # belongs to this step), 1 on a failed or unparsable query or a
+        # malformed threshold, which under this step's default `bash -e`
+        # reds the canary job instead of reading as a clean queue. The
+        # mode prints one run_count=<N> line, so the plain
+        # capture-then-strip read (the shape PR #849 established for
+        # canary-run-count and the dedup-read flip landed for
+        # check-existing-issue) propagates the mode's exit status: a sed
+        # pipeline would return sed's 0 and swallow the mode's exit 1.
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          # check-existing-issue reads WORKFLOW_NAME (exported in the
+          # run block): the dedup target is this class's own stable
+          # tracker title, not any liveness tracker's - a different
+          # class, a different issue.
+        run: |
+          COUNT=$(scripts/startup_failure_patrol.sh stuck-queued-count)
+          COUNT=${COUNT#run_count=}
+          echo "Runs stuck queued older than the threshold: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            exit 0
+          fi
+          # Dedup onto one stable title so a multi-day zombie comments
+          # one issue instead of filing one per day: the same shape the
+          # liveness steps above use, through the tested
+          # check-existing-issue mode. The capture-then-strip read
+          # keeps the mode's exit 1 fatal under bash -e.
+          WORKFLOW_NAME="run stuck in queued and never started"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME
+          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          BODY="A workflow run has been \`queued\` with zero jobs for longer than the stuck threshold (${COUNT} run(s) currently match). A run that never starts has no conclusion, so no failure-based alert can see it; on a PR-gating workflow this silently blocks the merge with a pending check no gate can red. Find the stuck run(s): \`gh api \"repos/$REPOSITORY/actions/runs?status=queued&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\`, then cancel each \`gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel\` (a maintainer step; agent tokens are denied the Actions write endpoints). See runbooks/scheduled-workflow-failure.md, the run-that-never-starts paragraph."
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
+          else
+            gh label create workflow-failure --repo "$REPOSITORY" \
+              --description "Automated: a workflow-failure class the alert gates cannot see" \
+              --color d93f0b 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
+          fi
+          exit 1

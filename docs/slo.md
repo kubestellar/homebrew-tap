@@ -451,18 +451,19 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   records closed for their steps once wired. The `canary-run-count`,
   `check-existing-issue` and `canary-body` modes stay stdout-only
   unchanged (the workflow captures the first in a command substitution;
-  the others' stdout feeds issue bodies). The canary's dedup read
-  carries the failed-query-is-fatal policy: every
-  `check-existing-issue` read in `alert-canary.yml` is a plain capture
-  followed by the `issue_number=` strip, so the mode's exit 1 reaches
-  the step and a dead dedup query reds the canary instead of reading
-  as *no open issue* and filing a duplicate `workflow-failure` issue —
-  the same contract the alert workflow and the patrol carry and the
-  runbook's dead-dedup-query paragraph describes.
+  the others' stdout feeds issue bodies). **The canary's dedup read
+  carries the failed-query-is-fatal policy** (the issue #974 read-shape
+  flip, landed): every liveness, weekly-stale and stuck-queued read of
+  `check-existing-issue` strips the mode's `issue_number=` line from a
+  captured variable, so the mode's exit 1 on a dead dedup query reds
+  the canary job instead of reading as *no open issue* and filing a
+  duplicate `workflow-failure` issue — the same
+  failed-query contract the alert workflow and the patrol carry and
+  the runbook's dead-dedup-query paragraph describes.
   `scripts/test_alert_canary_dedup_read_doc_drift.py` pins this
-  paragraph to the workflow's actual read shape in both directions,
-  re-arming the pending wording if any future read reintroduces a
-  `| sed` pipeline between the mode and its capture.
+  paragraph to the workflow's actual read shape in both directions:
+  the wired-state wording must hold while every read stays a plain
+  capture.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
@@ -735,8 +736,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   verdict is stale, so a canary run's log carries all four
   `verdict=` lines.
 
-- **The run-that-never-starts class has a count (script half landed,
-  wiring pending):** a workflow run that enters `queued` and never
+- **The run-that-never-starts class has a detector (mode landed, canary
+  step wired):** a workflow run that enters `queued` and never
   starts produces no conclusion, no jobs and no events, so every
   existing detector in this tap is blind to it — the alert workflow's
   `workflow_run` arm fires only on completed events, the canary's
@@ -768,23 +769,17 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   so the mode is preventive coverage: the sibling zombie populations
   (36 in `console` since 2026-03-05, 27 in `docs` since 2026-05-12, 1
   in `kubestellar-mcp`) were all found by hand, none by a detector.
-  **The mode is not yet invoked by any workflow**: the canary step
-  that would alarm on a non-zero count (a `Check for stuck queued
-  runs` step in `alert-canary.yml`, invoking the mode on the daily
-  canary run, deduping its alarm onto a stable
+  **The mode is wired into the canary**: the `Check for stuck queued
+  runs` step in `alert-canary.yml` invokes it on every daily canary
+  run, dedups its alarm onto the stable
   `Workflow failure: run stuck in queued and never started` title
-  through the tested `check-existing-issue` mode, and exiting 1 so a
-  detected zombie reds the canary job) lives under
-  `.github/workflows/alert-canary.yml` and needs workflows-write
-  access this change's author did not have. Until then, this entry
-  describes the script's contract, not a live alarm — grep a canary
-  run's log for `stuck-queued-count` and you will find only the test
-  suite; the by-hand count
+  through the tested `check-existing-issue` mode, and exits 1 so a
+  detected zombie reds the canary job. The by-hand count
   (`REPOSITORY=kubestellar/homebrew-tap
-  scripts/startup_failure_patrol.sh stuck-queued-count`) is the
-  backstop between wiring and now, and the wiring-state suite
+  scripts/startup_failure_patrol.sh stuck-queued-count`) remains the
+  backstop between canary runs, and the wiring-state suite
   `scripts/test_stuck_queued_wiring_doc_drift.py` holds this entry
-  and the runbook's paragraph to the pending state in both
+  and the runbook's paragraph to the wired state in both
   directions.
 
 ## Recommendations (no backend configured)

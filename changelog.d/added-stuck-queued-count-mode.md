@@ -63,3 +63,29 @@
   dropped in the same PR. Red-first verified both directions:
   stripping either doc's pending wording fails its pin; a simulated
   executed invocation of the mode in the workflow fails four.
+
+## The wiring half (landed in the same change)
+
+- `.github/workflows/alert-canary.yml`: the `Check for stuck queued
+  runs` step (the workflow half the folded finding specced for a
+  workflows-capable lane): invokes the tested mode on every daily
+  canary run with `if: always()`, reads the single `run_count=<N>`
+  line with the capture-then-strip shape, exits clean on zero, and on
+  a non-zero count dedups onto the stable `Workflow failure: run
+  stuck in queued and never started` title through the tested
+  `check-existing-issue` mode before reding the job (exit 1) so a
+  detected zombie is never silent. In the same change, all three
+  `check-existing-issue` reads in the canary (the two liveness steps
+  and the weekly-stale step's) flip from the `| sed` pipeline to the
+  capture-then-strip shape the alert workflow and the patrol use -
+  the issue #974 read flip, closing the swallow under `bash -e` that
+  read a dead dedup query as *no open issue* and filed a duplicate
+  `workflow-failure` issue.
+- The runbook's run-that-never-starts paragraph and dead-dedup
+  paragraph, and `docs/slo.md`'s run-that-never-starts and
+  Alert-canary dedup-read entries, flip from the pending to the wired
+  wording in the same change, as both drift suites'
+  (`test_stuck_queued_wiring_doc_drift.py`,
+  `test_alert_canary_dedup_read_doc_drift.py`) both-directions pins
+  require. Verified on the wired tree: both suites pass in the wired
+  state, and the full python suite (743 tests) passes.
