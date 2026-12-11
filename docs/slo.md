@@ -451,21 +451,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   records closed for their steps once wired. The `canary-run-count`,
   `check-existing-issue` and `canary-body` modes stay stdout-only
   unchanged (the workflow captures the first in a command substitution;
-  the others' stdout feeds issue bodies). **The canary's dedup read
-  does not yet carry the failed-query-is-fatal policy** (pending the
-  read-shape flip in `alert-canary.yml`): its two liveness steps strip
-  the mode's `issue_number=` line through a `| sed` pipeline, which
-  under the step's default `bash -e` (no pipefail) returns `sed`'s 0
-  and swallows the mode's exit 1, so a dead dedup query reads as *no
-  open issue* and the canary files a duplicate `workflow-failure`
-  issue for an alarm already tracked — the inverse of the
-  failed-query contract the alert workflow and the patrol carry and
-  the runbook's dead-dedup-query paragraph describes.
+  the others' stdout feeds issue bodies). The canary's dedup read
+  carries the failed-query-is-fatal policy: every
+  `check-existing-issue` read in `alert-canary.yml` is a plain capture
+  followed by the `issue_number=` strip, so the mode's exit 1 reaches
+  the step and a dead dedup query reds the canary instead of reading
+  as *no open issue* and filing a duplicate `workflow-failure` issue —
+  the same contract the alert workflow and the patrol carry and the
+  runbook's dead-dedup-query paragraph describes.
   `scripts/test_alert_canary_dedup_read_doc_drift.py` pins this
-  paragraph to the workflow's actual read shape in both directions:
-  the pending clause must drop in the same PR that flips the two reads
-  to the capture-then-strip shape (a workflows-capable lane or a
-  maintainer, since the reads live under `.github/workflows/`).
+  paragraph to the workflow's actual read shape in both directions,
+  re-arming the pending wording if any future read reintroduces a
+  `| sed` pipeline between the mode and its capture.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
