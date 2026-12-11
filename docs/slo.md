@@ -735,6 +735,58 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   verdict is stale, so a canary run's log carries all four
   `verdict=` lines.
 
+- **The run-that-never-starts class has a count (script half landed,
+  wiring pending):** a workflow run that enters `queued` and never
+  starts produces no conclusion, no jobs and no events, so every
+  existing detector in this tap is blind to it — the alert workflow's
+  `workflow_run` arm fires only on completed events, the canary's
+  patrol-liveness step counts the patrol's own runs, `list-runs`
+  queries runs that concluded `startup_failure`, and the weekly-stale
+  modes read the newest run's age. The worst case is a PR-gating
+  workflow stuck this way: the check sits `queued` on the PR forever
+  with no failure to alert on, silently blocking the merge (the
+  2026-12-07 event in the docs sibling hit exactly the PR-gating
+  workflows; only later heads re-running them kept nothing blocked).
+  `scripts/startup_failure_patrol.sh` gained the tested
+  `stuck-queued-count` mode (pinned by ten red-first cases in
+  `scripts/test_startup_failure_patrol.sh`; the port of
+  kubestellar-mcp
+  [#1552](https://github.com/kubestellar/kubestellar-mcp/pull/1552)
+  and docs
+  [#7905](https://github.com/kubestellar/docs/pull/7905)): it counts
+  runs still `queued` older than `STUCK_THRESHOLD_HOURS` (default 6h;
+  this tap's queue latency is ~0s) over a server-side
+  `created=*..<before>` window reading the Actions API's
+  server-computed `total_count` (`per_page=1`, so a queue larger than
+  any client page still counts exactly), prints one `run_count=<N>`
+  line, and keeps the dead-query-reds-the-detector polarity every
+  patrol mode carries (exit 0 whether the count is zero or non-zero —
+  a non-zero count is the detected state, the alarm branch belongs to
+  the caller — and exit 1 on a failed or unparsable query or a
+  non-numeric threshold, so a dead query can never read as a clean
+  queue). This tap holds zero stuck runs today (verified 2026-12-11),
+  so the mode is preventive coverage: the sibling zombie populations
+  (36 in `console` since 2026-03-05, 27 in `docs` since 2026-05-12, 1
+  in `kubestellar-mcp`) were all found by hand, none by a detector.
+  **The mode is not yet invoked by any workflow**: the canary step
+  that would alarm on a non-zero count (a `Check for stuck queued
+  runs` step in `alert-canary.yml`, invoking the mode on the daily
+  canary run, deduping its alarm onto a stable
+  `Workflow failure: run stuck in queued and never started` title
+  through the tested `check-existing-issue` mode, and exiting 1 so a
+  detected zombie reds the canary job) lives under
+  `.github/workflows/alert-canary.yml` and needs workflows-write
+  access this change's author did not have. Until then, this entry
+  describes the script's contract, not a live alarm — grep a canary
+  run's log for `stuck-queued-count` and you will find only the test
+  suite; the by-hand count
+  (`REPOSITORY=kubestellar/homebrew-tap
+  scripts/startup_failure_patrol.sh stuck-queued-count`) is the
+  backstop between wiring and now, and the wiring-state suite
+  `scripts/test_stuck_queued_wiring_doc_drift.py` holds this entry
+  and the runbook's paragraph to the pending state in both
+  directions.
+
 ## Recommendations (no backend configured)
 
 No observability backend (metrics/tracing exporter) is confirmed for this repository,

@@ -148,6 +148,64 @@ half the canary step calls: one `verdict=fresh|stale` line per
 weekly workflow, a failed query fatal, a workflow with no runs at all
 reported stale with `age_hours=unknown` — never fresh.
 
+The **run-that-never-starts** class (a workflow run that enters `queued`
+and never starts: no conclusion, no jobs, no events) is covered by the
+`stuck-queued-count` mode of `scripts/startup_failure_patrol.sh` (the
+port of kubestellar-mcp
+[#1552](https://github.com/kubestellar/kubestellar-mcp/pull/1552) and
+docs
+[#7905](https://github.com/kubestellar/docs/pull/7905); regression-tested
+in `scripts/test_startup_failure_patrol.sh`, ten red-first cases). No
+other detector in this tap can see the class: the alert workflow's
+`workflow_run` arm fires only on completed events, the canary's
+patrol-liveness step counts the patrol's own runs, `list-runs` queries
+runs that concluded `startup_failure`, and the weekly-stale modes read
+the newest run's age — a run that never starts produces none of those
+signals. The worst case is a PR-gating workflow stuck this way: the
+check sits `queued` on the PR forever with no failure to alert on,
+silently blocking the merge (the 2026-12-07 19:28Z event left exactly
+that shape in the docs sibling — Vitest, Copilot DCO and Duplication
+Check runs stuck on a PR, unblocked only by later heads re-running
+them). The sibling evidence for the class's frequency: 36 zombies in
+`kubestellar/console` accumulated since 2026-03-05, 27 in
+`kubestellar/docs` since 2026-05-12, 1 in `kubestellar-mcp` since
+2026-12-07, every one found by an agent querying the Actions API by
+hand, none by a detector. This tap holds zero stuck runs today
+(verified 2026-12-11), which is why the mode landed here as preventive
+coverage rather than incident response. The mode counts runs still
+`queued` older than `STUCK_THRESHOLD_HOURS` (default 6h; this tap's
+queue latency is ~0s) over a server-side `created=*..<before>` window,
+reading the Actions API's server-computed `total_count` (`per_page=1`,
+so a queue larger than any client page still counts exactly), prints
+one `run_count=<N>` line, and exits 0 whether the count is zero or
+non-zero (a non-zero count is the detected state; the alarm branch
+belongs to the caller) while a failed or unparsable query or a
+non-numeric threshold exits 1 — a dead query can never read as a clean
+queue. **The mode is not yet invoked by any workflow**: the canary step
+that would alarm on a non-zero count (a `Check for stuck queued runs`
+step in `alert-canary.yml`, deduping onto a stable
+`Workflow failure: run stuck in queued and never started` title through
+the tested `check-existing-issue` mode) lives under
+`.github/workflows/` and needs a workflows-capable lane or a maintainer;
+until then this paragraph and the by-hand count are the coverage:
+
+```bash
+REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-queued-count
+```
+
+A non-zero count is the alarm: find the stuck run from the Actions
+UI or
+`gh api "repos/kubestellar/homebrew-tap/actions/runs?status=queued" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'`,
+check whether it gates an open PR (if it does, that PR's merge is
+silently blocked — re-run or close-and-reopen the PR once the zombie is
+cleared), and cancel the run
+(`gh api -X POST repos/kubestellar/homebrew-tap/actions/runs/<run-id>/cancel`,
+a maintainer step; agent tokens are denied the Actions write
+endpoints). The wiring-state suite
+`scripts/test_stuck_queued_wiring_doc_drift.py` holds this paragraph
+and `docs/slo.md`'s entry to the wiring state in both directions, the
+same shape the patrol-liveness and weekly-liveness pins take.
+
 ## Immediate Triage
 
 1. Open the linked run from the auto-filed issue and read the failing step's
