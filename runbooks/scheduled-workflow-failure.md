@@ -43,26 +43,20 @@ run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
 
-The canary will cover the patrol's own liveness too once the workflow step
-tracked in
-[#837](https://github.com/kubestellar/homebrew-tap/issues/837) lands: a
+The canary covers the patrol's own liveness too (its
+`Check startup-failure patrol ran in last 24h` step, tracked in
+[#837](https://github.com/kubestellar/homebrew-tap/issues/837)): a
 patrol run that merely fails is already visible to the alert workflow's
 `workflow_run` arm, but a patrol that **never runs at all** (disabled, broken
 schedule trigger) is invisible to every arm, and the patrol is the only
-detector for the burst class this section teaches. The planned step's
-tested half is in place: `scripts/workflow_failure_notify.sh
+detector for the burst class this section teaches. The step's tested
+half resolves the alarm: `scripts/workflow_failure_notify.sh
 patrol-canary-run-count` resolves the run count and `patrol-canary-body`
 renders the alarm (both regression-tested in
 `scripts/test_workflow_failure_notify_patrol_canary.sh`), filing the same
-deduplicated `Workflow failure: Startup Failure Patrol` issue shape. But
-**the step is not yet wired into `alert-canary.yml`**, which still calls
-only `canary-run-count`, `check-existing-issue` and `canary-body`. Until
-the step lands (a mirror of the existing `Check alert workflow ran in last
-24h` step, specified in #837; it needs workflows-write access), treat the
-patrol's never-runs mode as unwatched: a patrol whose schedule silently
-dies files no issue, and the manual backstop is checking
-https://github.com/kubestellar/homebrew-tap/actions/workflows/startup-failure-patrol.yml
-for a run in the last 24h by hand.
+deduplicated `Workflow failure: Startup Failure Patrol` issue shape the
+alert workflow's patrol arm uses for a failing run, so a dead patrol and
+a failing patrol share one tracker.
 
 The canary can also fail its own job: it resolves the run count through
 `scripts/workflow_failure_notify.sh canary-run-count`, which exits 1 when its

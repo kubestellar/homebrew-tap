@@ -37,27 +37,23 @@ daily [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol
 joined the watch list when it landed, and the canary joined with it
 ([#926](https://github.com/kubestellar/homebrew-tap/issues/926)), so all
 nine watched workflows now run on a schedule or `main`-branch push and are
-covered by the alert. The patrol's own liveness — the mode where it
-never runs at all, which no `workflow_run` arm can see, will be covered
-by the canary's patrol-liveness half once the workflow step lands
-(tracked in
+covered by the alert. The patrol's own liveness (the mode where it
+never runs at all, which no `workflow_run` arm can see) is covered by
+the canary's patrol-liveness step
+(`Check startup-failure patrol ran in last 24h` in
+[`alert-canary.yml`](../.github/workflows/alert-canary.yml),
+tracked in
 [#837](https://github.com/kubestellar/homebrew-tap/issues/837)):
-`scripts/workflow_failure_notify.sh` gained the tested
-`patrol-canary-run-count` / `patrol-canary-body` modes for a second
-`alert-canary.yml` liveness step that files the same deduplicated
-`workflow-failure` issue shape when zero patrol runs appear in 24h (a
-patrol that stops running re-opens the pre-patrol blindness this
-document records, so the canary checks the patrol too).
-**The step is not yet invoked by any workflow**: `alert-canary.yml`
-still calls only `canary-run-count`, `check-existing-issue` and
-`canary-body`, so a patrol that never runs files no alarm until the
-`if: always()` patrol-liveness step is added to
-`.github/workflows/alert-canary.yml` (its shape is a mirror of the
-existing `Check alert workflow ran in last 24h` step and is specified
-in #837; that edit needs workflows-write access). Until then, this
-entry describes the script modes' contract, not a live alert: the
-patrol's never-runs mode remains unwatched exactly as it was before
-#837's script half landed.
+`scripts/workflow_failure_notify.sh`'s tested
+`patrol-canary-run-count` / `patrol-canary-body` modes resolve the
+run count and render the alarm for that step, which files the same
+deduplicated `workflow-failure` issue shape when zero patrol runs
+appear in 24h (a patrol that stops running re-opens the pre-patrol
+blindness this document records, so the canary checks the patrol
+too). The step dedups onto the same
+`Workflow failure: Startup Failure Patrol` issue the alert workflow's
+patrol arm files for a failing patrol run, so a dead patrol and a
+failing patrol share one tracker.
 
 **The patrol no longer re-files settled history** (the
 2026-12-10 #945 re-filing, closed by the owner as detector replay):
