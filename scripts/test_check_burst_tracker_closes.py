@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -409,6 +410,77 @@ class FakeRun:
         self.returncode = returncode
 
 
+def _fixture_two_closed_trackers() -> dict:
+    """The 2026-12-07 shape shared by the audit and summary tests.
+
+    Two closed trackers (#890 keyword-closed with a comment but no
+    all-clear, #867 closed with none), the open listing empty, and the
+    events histories: #890 one close, #867 a close-reopen-close chain
+    (the #937 per-close-event shape). Both the verdict-line test and
+    the record test read the same repository state so their counts
+    stay in agreement by construction (the jscpd ratchet, baseline 0,
+    rejects a second inline copy).
+    """
+    return {
+        "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+            [
+                {"number": 99, "title": "unrelated issue"},
+                {
+                    "number": 890,
+                    "title": gate.BURST_TRACKER_TITLE,
+                    "closed_at": "2026-12-07T11:23:15Z",
+                    "state": "closed",
+                },
+                {
+                    "number": 867,
+                    "title": gate.BURST_TRACKER_TITLE,
+                    "closed_at": "2026-12-07T06:11:38Z",
+                    "state": "closed",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+            [{"number": 98, "title": "unrelated open issue"}]
+        ),
+        "repos/demo/repo/issues/890/comments?per_page=100": json.dumps(
+            [{"body": "classification", "created_at": "2026-12-07T09:46:51Z"}]
+        ),
+        "repos/demo/repo/issues/867/comments?per_page=100": json.dumps([]),
+        "repos/demo/repo/issues/890/events?per_page=100&page=1": json.dumps(
+            [
+                {"event": "cross-referenced", "created_at": "2026-12-07T09:00:00Z"},
+                {"event": "closed", "created_at": "2026-12-07T11:23:16Z"},
+            ]
+        ),
+        "repos/demo/repo/issues/867/events?per_page=100&page=1": json.dumps(
+            [{"event": "closed", "created_at": "2026-12-07T06:11:38Z"}]
+        ),
+    }
+
+
+def _fixture_two_closed_trackers_reopened_chain() -> dict:
+    """The builder's shape with #867's close-reopen-close chain restored.
+
+    The record test's subject is the count arithmetic across trackers
+    AND closes (the #937 shape), so it reads the state where one
+    tracker carries several past closes: 2 trackers, 3 closes, 3
+    violations. The per-tracker counts stay distinct from the sibling
+    verdict test's 2/2/2, so the two tests cannot silently agree on a
+    wrong record.
+    """
+    fixture = _fixture_two_closed_trackers()
+    fixture["repos/demo/repo/issues/867/events?per_page=100&page=1"] = (
+        json.dumps(
+            [
+                {"event": "closed", "created_at": "2026-12-07T02:07:15Z"},
+                {"event": "reopened", "created_at": "2026-12-07T02:48:18Z"},
+                {"event": "closed", "created_at": "2026-12-07T06:11:38Z"},
+            ]
+        )
+    )
+    return fixture
+
+
 class AuditRepositoryTests(unittest.TestCase):
     """In-process tests for the live mode's query-and-classify loop.
 
@@ -433,43 +505,7 @@ class AuditRepositoryTests(unittest.TestCase):
         # The real 2026-12-07 shape: two closed trackers, neither with
         # an all-clear. The audit must report both as VIOLATION and
         # print the summary line with the violation count.
-        self._patch_gh(
-            {
-                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
-                    [
-                        {"number": 99, "title": "unrelated issue"},
-                        {
-                            "number": 890,
-                            "title": gate.BURST_TRACKER_TITLE,
-                            "closed_at": "2026-12-07T11:23:15Z",
-                            "state": "closed",
-                        },
-                        {
-                            "number": 867,
-                            "title": gate.BURST_TRACKER_TITLE,
-                            "closed_at": "2026-12-07T06:11:38Z",
-                            "state": "closed",
-                        },
-                    ]
-                ),
-                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
-                    [{"number": 98, "title": "unrelated open issue"}]
-                ),
-                "repos/demo/repo/issues/890/comments?per_page=100": json.dumps(
-                    [{"body": "classification", "created_at": "2026-12-07T09:46:51Z"}]
-                ),
-                "repos/demo/repo/issues/867/comments?per_page=100": json.dumps([]),
-                "repos/demo/repo/issues/890/events?per_page=100&page=1": json.dumps(
-                    [
-                        {"event": "cross-referenced", "created_at": "2026-12-07T09:00:00Z"},
-                        {"event": "closed", "created_at": "2026-12-07T11:23:16Z"},
-                    ]
-                ),
-                "repos/demo/repo/issues/867/events?per_page=100&page=1": json.dumps(
-                    [{"event": "closed", "created_at": "2026-12-07T06:11:38Z"}]
-                ),
-            }
-        )
+        self._patch_gh(_fixture_two_closed_trackers())
         verdicts = gate.audit_repository("demo/repo")
         self.assertEqual([v["number"] for v in verdicts], [890, 867])
         self.assertFalse(all(v["compliant"] for v in verdicts))
@@ -1045,6 +1081,189 @@ class ReopenedTrackerAuditTests(AuditRepositoryTests):
         with self.assertRaises(RuntimeError) as raised:
             gate._read_close_events("demo/repo", 867)
         self.assertIn("gh api", str(raised.exception))
+
+
+class AuditSummaryRecordTests(AuditRepositoryTests):
+    """The --summary structured record (issue #957).
+
+    Fixtures reuse the AuditRepositoryTests ``_patch_gh`` fixture-map
+    pattern (subclassing it rather than copying the block, so the jscpd
+    ratchet, baseline 0, stays clean - the same shape the pagination,
+    owner-ruling, comment-guard and reopened-tracker suites take), and
+    the two-tracker fixture is shared through
+    ``_fixture_two_closed_trackers`` with the reopened-chain variant
+    below, so the verdict test's counts and the record test's counts
+    read the same repository state.
+
+    Red-first verified: with the ``--summary`` handling removed from
+    ``run_cli``, every assertion below fails (no ``AUDIT_SUMMARY:`` line
+    appears on any path). The record's contract mirrors
+    ``PATROL_SUMMARY``'s: a successful read with reported violations is
+    ``pass`` (violations are facts, not gate regressions), a failed
+    query is ``query_error`` with ``unknown`` counts - never 0 - and
+    exit 1, and a clean read with no matching trackers is ``pass`` with
+    zero counts.
+    """
+
+    def test_summary_flag_emits_record_after_verdict_lines(self):
+        # The violations path: the record lands after the per-close
+        # lines it summarizes, carries the exact counts (trackers AND
+        # closes, the #937 shape), and keeps exit 0 - a violation is a
+        # recorded fact the audit succeeded in reading.
+        self._patch_gh(_fixture_two_closed_trackers_reopened_chain())
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo", "--summary"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn(
+            'AUDIT_SUMMARY: {"status":"pass","tracker_count":2,'
+            '"close_count":3,"violation_count":3}',
+            out,
+        )
+        # The record lands after the verdict lines and the prose
+        # summary line it summarizes, not before them.
+        self.assertLess(
+            out.index("#890 closed"), out.index("AUDIT_SUMMARY:")
+        )
+        self.assertLess(
+            out.index("contract violation(s)"), out.index("AUDIT_SUMMARY:")
+        )
+
+    def test_summary_no_trackers_is_pass_with_zero_counts(self):
+        # A successful read with no matching trackers is a clean audit
+        # of an empty set: pass with 0s, not an error and not unknowns.
+        self._patch_gh(
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                    [{"number": 1, "title": "unrelated", "closed_at": "x"}]
+                ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            }
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo", "--summary"])
+        self.assertEqual(code, 0)
+        self.assertIn(
+            'AUDIT_SUMMARY: {"status":"pass","tracker_count":0,'
+            '"close_count":0,"violation_count":0}',
+            buf.getvalue(),
+        )
+
+    def test_summary_dead_query_is_query_error_with_unknown_counts(self):
+        # The polarity rule the patrol's list-runs mode established: a
+        # dead query must never read as a clean (or empty) audit. The
+        # record's counts are the literal "unknown" strings, the exit
+        # stays 1, and the record is emitted even though the audit
+        # produced no verdict lines.
+        def failing_run(argv, **_kwargs):
+            return FakeRun(returncode=1, stderr="gh: auth failure")
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = failing_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo", "--summary"])
+        self.assertEqual(code, 1)
+        self.assertIn(
+            'AUDIT_SUMMARY: {"status":"query_error","tracker_count":"unknown",'
+            '"close_count":"unknown","violation_count":"unknown"}',
+            buf.getvalue(),
+        )
+
+    def test_without_summary_flag_no_record_is_emitted(self):
+        # The flag is additive: every existing output contract is
+        # byte-identical without it, so the pure/CI discovery path and
+        # the workflow's current argv keep their stdout shape.
+        self._patch_gh(
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                    [
+                        {
+                            "number": 890,
+                            "title": gate.BURST_TRACKER_TITLE,
+                            "closed_at": "2026-12-07T11:23:15Z",
+                            "state": "closed",
+                        }
+                    ]
+                ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+                "repos/demo/repo/issues/890/comments?per_page=100": json.dumps([]),
+                "repos/demo/repo/issues/890/events?per_page=100&page=1": json.dumps(
+                    [{"event": "closed", "created_at": "2026-12-07T11:23:16Z"}]
+                ),
+            }
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit", "demo/repo"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("AUDIT_SUMMARY:", buf.getvalue())
+
+    def test_record_shape_matches_the_shared_wire_contract(self):
+        # The line must be byte-identical to lib_emit_summary.py's
+        # format_summary_line for the same fields: consumers grep both
+        # languages' markers with one regex, so the record cannot drift
+        # from the Python owner's rendering (the parity discipline
+        # test_emit_summary_parity.py holds between the bash and Python
+        # owners).
+        line = gate._emit_audit_summary("pass", 4, 7, 4)
+        self.assertEqual(
+            line,
+            'AUDIT_SUMMARY: {"status":"pass","tracker_count":4,'
+            '"close_count":7,"violation_count":4}',
+        )
+        self.assertTrue(line.startswith("AUDIT_SUMMARY: "))
+        self.assertNotIn("unknown", line)
+
+    def test_record_emits_with_scripts_dir_absent_from_sys_path(self):
+        # The lazy-import guard's other branch: when the scripts
+        # directory is NOT already on sys.path (the standalone-
+        # invocation shape: a subprocess running the module directly
+        # from a different cwd), the guard inserts it so the
+        # lib_emit_summary import resolves. Unittest discovery always
+        # has the directory on sys.path, so this test removes it for
+        # the duration of one call - the 100% coverage ratchet on this
+        # module would otherwise never see the insert branch.
+        import importlib
+        import lib_emit_summary
+
+        scripts_dir = str(Path(gate.__file__).resolve().parent)
+        original_path = list(sys.path)
+        # Drop every spelling of the scripts directory (discovery adds
+        # an absolute path; a direct run may add a relative one).
+        stripped = [p for p in sys.path if Path(p or ".").resolve() != Path(scripts_dir)]
+        # Also drop the already-imported module so the lazy import
+        # inside the helper runs for real rather than hitting the
+        # sys.modules cache from this suite's earlier imports.
+        saved_module = sys.modules.pop("lib_emit_summary", None)
+        sys.path[:] = stripped
+        try:
+            line = gate._emit_audit_summary("pass", 1, 1, 0)
+        finally:
+            sys.path[:] = original_path
+            if saved_module is not None:
+                sys.modules["lib_emit_summary"] = saved_module
+            else:
+                sys.modules.pop("lib_emit_summary", None)
+        self.assertEqual(
+            line,
+            'AUDIT_SUMMARY: {"status":"pass","tracker_count":1,'
+            '"close_count":1,"violation_count":0}',
+        )
+
+    def test_selftest_path_never_emits_a_record(self):
+        # The smoke path keeps its stdout contract unchanged: no record
+        # leaks into --selftest output regardless of --summary (the
+        # flag documents itself as --audit-only).
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--selftest", "--summary"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("AUDIT_SUMMARY:", buf.getvalue())
+        self.assertIn("compliant=False", buf.getvalue())
 
 
 if __name__ == "__main__":

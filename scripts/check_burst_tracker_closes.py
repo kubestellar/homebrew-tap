@@ -60,6 +60,21 @@ Two modes:
   lane; the runbook's Closing the Loop section carries the wired
   contract).
 
+The live mode also emits, with ``--summary``, one bounded structured
+outcome record (``AUDIT_SUMMARY:`` JSON line via
+``lib_emit_summary.py``, issue #957): the every-sibling-emits-one
+convention the patrol's own ``PATROL_SUMMARY`` record established
+(#839, #829) for every repo script a scheduled workflow runs. The
+record distinguishes a successful read with reported violations
+(``status: "pass"`` - violations are facts, not gate regressions, so
+the exit stays 0) from a failed query (``status: "query_error"``,
+counts ``"unknown"`` - never 0 - and exit 1), so a green audit run
+leaves a grep-able outcome behind and a dead query cannot read as a
+clean audit. The flag is additive: without it every existing output
+contract (per-close verdict lines, the summary prose line, both exit
+codes) is byte-identical, so the pure/CI ``unittest`` discovery path
+and the ``--selftest`` smoke path stay unchanged.
+
 Standard library only; discovered by ``unittest_summary.sh``'s
 ``test_*.py`` glob through this module's own test suite.
 """
@@ -93,6 +108,55 @@ CLEAN_WINDOW_HEADING = "## Clean window: pull_request_target startup_failure bur
 # minutes before the close, and #945's from the 14:34:59Z closing
 # comment one second before the close.
 RULING_EVIDENCE_ASSOCIATIONS = ("OWNER", "MEMBER")
+
+# The structured record's "unknown" counts (issue #957): a failed query
+# must never read as a clean audit, so the record's tracker/close/
+# violation counts carry the literal string "unknown" (kept textual by
+# the emitter's :str typing, the same rule PATROL_SUMMARY's RUN_COUNT
+# carries) instead of a 0 a consumer could mistake for a measured
+# empty audit.
+UNKNOWN_COUNT = "unknown"
+
+
+def _emit_audit_summary(
+    status: str,
+    tracker_count: int | str,
+    close_count: int | str,
+    violation_count: int | str,
+) -> str:
+    """Emit the bounded ``AUDIT_SUMMARY:`` record (issue #957).
+
+    One line via ``lib_emit_summary.py``'s ``emit_ci_summary`` - the
+    Python owner of the shared ``'<PREFIX>: {json}'`` wire contract -
+    plus the generic ``$GITHUB_STEP_SUMMARY`` table when that variable
+    is set (a no-op locally and under unittest). Fields are bounded:
+    the status vocabulary and three counts, nothing else - no issue
+    numbers, titles or author logins (those stay on the per-close
+    verdict lines, which this record summarizes, not replaces). Counts
+    are passed as values mixed with the literal ``"unknown"`` on the
+    query_error path, which the emitter renders as JSON strings (a
+    numeric count renders as a JSON number), so 0-vs-unknown stays
+    distinguishable the same way PATROL_SUMMARY's run_count keeps it
+    (a dead query can never read as a measured empty audit).
+    """
+    # Imported lazily so the pure/classification import surface (and
+    # every existing test that imports this module) does not depend on
+    # a sibling module's presence - the same standalone-fixture
+    # discipline startup_failure_patrol.sh's lazy source follows.
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from lib_emit_summary import emit_ci_summary
+
+    return emit_ci_summary(
+        "AUDIT_SUMMARY",
+        {
+            "status": status,
+            "tracker_count": tracker_count,
+            "close_count": close_count,
+            "violation_count": violation_count,
+        },
+    )
 
 
 def classify_close(
@@ -483,6 +547,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="print the pure classification verdicts for built-in fixture timelines",
     )
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="with --audit: also emit the bounded AUDIT_SUMMARY structured record (issue #957); without --audit the flag has no effect",
+    )
     return parser.parse_args(argv)
 
 
@@ -547,9 +616,22 @@ def run_cli(argv: list[str] | None = None) -> int:
         try:
             verdicts = audit_repository(args.audit)
         except RuntimeError as err:
+            # The query_error record is emitted BEFORE the exit-status
+            # decision (and before the stderr diagnostic's consumer can
+            # act), so a dead query leaves a grep-able
+            # status:"query_error" line behind exactly as PATROL_SUMMARY
+            # does for the patrol's list step - the counts read
+            # "unknown", never 0, so the failed read cannot be mistaken
+            # for a measured empty audit (#957's polarity rule).
+            if args.summary:
+                _emit_audit_summary(
+                    "query_error", UNKNOWN_COUNT, UNKNOWN_COUNT, UNKNOWN_COUNT
+                )
             print("burst-tracker close audit: query failed: {}".format(err), file=sys.stderr)
             return 1
         if not verdicts:
+            if args.summary:
+                _emit_audit_summary("pass", 0, 0, 0)
             print(
                 "burst-tracker close audit: no {} issues found".format(
                     BURST_TRACKER_TITLE
@@ -572,11 +654,19 @@ def run_cli(argv: list[str] | None = None) -> int:
         # reds the job and a reported violation does not). The summary
         # names trackers AND closes (the #937 shape: one tracker with
         # several collateral closes must not read as one verdict).
+        tracker_count = len({v["number"] for v in verdicts})
         print(
             "burst-tracker close audit: {} tracker(s), {} close(s), {} contract violation(s)".format(
-                len({v["number"] for v in verdicts}), len(verdicts), violations
+                tracker_count, len(verdicts), violations
             )
         )
+        # The record lands after the verdict lines it summarizes (the
+        # per-close lines are the evidence; this is the outcome), and
+        # status is "pass" even with violations reported: a violation is
+        # a recorded fact the audit succeeded in reading, not a gate
+        # regression (the exit code above stays 0 either way).
+        if args.summary:
+            _emit_audit_summary("pass", tracker_count, len(verdicts), violations)
         return 0
     print(__doc__.splitlines()[0])
     print("use --audit <owner/name> or --selftest")

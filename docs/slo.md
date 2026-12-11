@@ -390,6 +390,35 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   not cover — which surfaces as `query_error`/run_count `unknown`
   in the record through the list step's failed outcome, not as a
   burst with a silently short count.
+- **Burst-patrol health** also has the matching structured-summary record
+  for the patrol's close-audit step ([#957](https://github.com/kubestellar/homebrew-tap/issues/957)):
+  `scripts/check_burst_tracker_closes.py` (tested in
+  `scripts/test_check_burst_tracker_closes.py`) gained a `--summary` flag
+  that emits a bounded `AUDIT_SUMMARY:` line
+  (status/tracker_count/close_count/violation_count — no exporter, no
+  external data flow) via `scripts/lib_emit_summary.py`, the Python owner
+  of the shared `'<PREFIX>: {json}'` contract, closing the
+  every-sibling-emits-one gap for the last repo script the patrol workflow
+  runs with no record (wired 2026-12-09 by #920, after the
+  `PATROL_SUMMARY` convention landed). The record distinguishes a
+  successful read with reported violations (`pass` — violations are
+  recorded facts, not gate regressions, so the exit stays 0) from a
+  failed query (`query_error`, all three counts `unknown` — never 0 —
+  and exit 1), so a green audit run leaves a grep-able outcome behind
+  and a dead query cannot read as a clean audit. The flag is additive:
+  every existing output contract (per-close verdict lines, the prose
+  summary line, both exit codes) is byte-identical without it. **The
+  flag is not yet passed by the workflow**: `startup-failure-patrol.yml`'s
+  "Audit closed burst trackers" step still runs
+  `python3 scripts/check_burst_tracker_closes.py --audit "$REPOSITORY"`
+  without `--summary`, so no `AUDIT_SUMMARY:` line appears in a patrol
+  run's log until that one-word argv edit lands (it needs workflows-write
+  access this change's author did not have; the wiring-state suite
+  `scripts/test_audit_summary_wiring_doc_drift.py` holds this entry to
+  the workflow's argv in both directions). Until then, this entry
+  describes the script flag's contract, not a live record — grep a
+  patrol run's log for `AUDIT_SUMMARY:` and you will find only the test
+  suite.
 - **Alert-canary health** will have the matching structured-summary record
   for the canary itself once the workflow step that invokes it lands:
   `scripts/workflow_failure_notify.sh` (tested in
