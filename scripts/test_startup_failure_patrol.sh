@@ -22,6 +22,23 @@
 #     2. filters results to the LOOKBACK_HOURS window (old runs are
 #        dropped, fresh runs are kept) both server-side (created=..*) and
 #        in the second-pass loop;
+#     2c. (the #25668 port) the burst cutoff drops runs created before
+#         the repository Actions policy allowing pull_request_target
+#         existed (earliest active enabling created_at from the
+#         policies API), keeping post-policy runs - the 2026-12-10
+#         re-filing of #945 was pre-policy history counted as current
+#         failure;
+#     2d. (the #25668 port) a window holding ONLY pre-policy runs
+#         reads as a clean window (empty stdout, exit 0) - the exact
+#         live shape of the five-repo re-filing;
+#     2e. (the #25668 port) a policy that does not allow the event
+#         sets no cutoff from the API and the fallback is loud;
+#     2f. (the #25668 port) an unreadable policies endpoint (the 403
+#         shape the repository token gets live) falls back loudly to
+#         POLICY_CUTOFF, and the recorded default cutoff drops settled
+#         history with no env set;
+#     2g. (the #25668 port) a malformed POLICY_CUTOFF exits 1 instead
+#         of widening the window (the LOOKBACK_HOURS refusal contract);
 #     2b. paginates past the 100-run page cap (#846): a burst larger
 #        than one page must be reported in full (the 2026-12-04/05 burst
 #        put 107 in-window runs in this repository), and a short page
@@ -122,6 +139,17 @@ if [ "\$1" != "api" ]; then
   echo "unexpected gh invocation: \$*" >&2
   exit 99
 fi
+# The policies endpoint answers the 403 shape the repository token
+# gets live (list-runs resolves its burst cutoff there first and falls
+# back loudly); serving the run TSV for it would make the helper parse
+# run rows as policies.
+for arg in "\$@"; do
+  case "\$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s' "$tsv"
 exit $exit_code
 STUB
@@ -143,7 +171,8 @@ make_stub_gh "$stub_query" "# page_runs 3
 113	AI Fix with Copilot	2026-10-01T00:00:00Z	branch-old
 " 0
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs base exit" 0 "$code"
 assert_contains "list-runs fresh run kept" "$output" \
@@ -200,6 +229,17 @@ make_page_stub_gh() {
     printf " '%s'" "$@"
     printf ')\n'
     cat <<'STUB'
+# The policies endpoint answers the 403 shape the repository token
+# gets live and does NOT consume a numbered page slot (list-runs
+# resolves its burst cutoff there first; the walk's page numbering
+# must stay keyed on run-page requests only).
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
@@ -238,7 +278,8 @@ mkdir -p "$stub_pages"
 } > "$stub_pages/page2.tsv"
 make_page_stub_gh "$stub_pages" "$stub_pages/page1.tsv" "$stub_pages/page2.tsv"
 output=$(GH="$stub_pages/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs pagination exit" 0 "$code"
 assert_contains "list-runs pagination keeps page-1 tail" "$output" \
@@ -249,7 +290,11 @@ assert_contains "list-runs pagination keeps page-2 tail" "$output" \
   $'107\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
 assert_not_contains "list-runs pagination strips marker" "$output" \
   "# page_runs"
-run_total="$(printf '%s\n' "$output" | grep -c . || true)"
+# Count TSV run lines, not every output line: the loud
+# policy-lookup fallback warning is part of the contract now (the
+# policies endpoint answers the 403 shape live), and it must not
+# read as an extra run.
+run_total="$(printf '%s\n' "$output" | grep -c "$(printf '\t')" || true)"
 if [ "$run_total" -ne 107 ]; then
   fail "list-runs pagination total count" \
     "expected 107 runs across both pages, got $run_total (the patrol is capped at one page of 100 - #846)"
@@ -272,7 +317,8 @@ printf '# page_runs 1\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$s
 : > "$stub_partial/page2.tsv"
 make_page_stub_gh "$stub_partial" "$stub_partial/page1.tsv" "$stub_partial/page2.tsv"
 output=$(GH="$stub_partial/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs partial-page exit" 0 "$code"
 assert_contains "list-runs partial-page keeps run" "$output" \
@@ -320,7 +366,8 @@ mkdir -p "$stub_mixed"
 make_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
   "$stub_mixed/page2.tsv" "$stub_mixed/page3.tsv"
 output=$(GH="$stub_mixed/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs mixed-event exit" 0 "$code"
 assert_contains "list-runs mixed-event keeps page-1 tail" "$output" \
@@ -331,7 +378,9 @@ assert_contains "list-runs mixed-event keeps page-2 tail" "$output" \
   $'160\tPR Verifier\t2026-12-05T01:30:00Z\tbranch-c'
 assert_contains "list-runs mixed-event keeps page-3 run" "$output" \
   $'167\tGreetings\t2026-12-04T13:00:00Z\tbranch-b'
-mixed_total="$(printf '%s\n' "$output" | grep -c . || true)"
+# TSV run lines only (the loud 403-fallback warning must not read
+# as an extra run - the same rule as the pagination total above).
+mixed_total="$(printf '%s\n' "$output" | grep -c "$(printf '\t')" || true)"
 if [ "$mixed_total" -ne 167 ]; then
   fail "list-runs mixed-event total count" \
     "expected 167 runs across three pages, got $mixed_total (a mixed-event full page reads as partial and stops pagination early - the #846 regression the reviewer flagged)"
@@ -374,6 +423,17 @@ make_capped_stub_gh() {
     printf "dir='%s'\n" "$dir"
     printf "window_total='%s'\n" "$window_total"
     cat <<'STUB'
+# The policies endpoint answers the 403 shape the repository token
+# gets live and does NOT consume a numbered page slot (list-runs
+# resolves its burst cutoff there first; the walk's page numbering
+# must stay keyed on run-page requests only).
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
@@ -397,7 +457,8 @@ STUB
 stub_capped="$work_dir/stub_capped"
 make_capped_stub_gh "$stub_capped" "1200"
 output=$(GH="$stub_capped/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-window exit" 1 "$code"
 assert_contains "list-runs capped-window diagnostic" "$output" \
@@ -429,7 +490,8 @@ fi
 stub_exact="$work_dir/stub_exact"
 make_capped_stub_gh "$stub_exact" "1000"
 output=$(GH="$stub_exact/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-exact exit" 0 "$code"
 exact_total="$(printf '%s\n' "$output" | grep -c 'branch-cap' || true)"
@@ -448,7 +510,8 @@ fi
 stub_nototal="$work_dir/stub_nototal"
 make_capped_stub_gh "$stub_nototal" ""
 output=$(GH="$stub_nototal/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-nototal exit" 1 "$code"
 assert_contains "list-runs capped-nototal diagnostic" "$output" \
@@ -463,7 +526,8 @@ assert_contains "list-runs capped-nototal diagnostic" "$output" \
 stub_badtotal="$work_dir/stub_badtotal"
 make_capped_stub_gh "$stub_badtotal" "NaN"
 output=$(GH="$stub_badtotal/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs capped-badtotal exit" 1 "$code"
 assert_contains "list-runs capped-badtotal diagnostic" "$output" \
@@ -486,7 +550,8 @@ make_stub_gh "$stub_marker" "# window_total 3
 113	AI Fix with Copilot	2026-12-05T01:30:58Z	branch-b
 " 0
 output=$(GH="$stub_marker/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs marker-strip exit" 0 "$code"
 assert_not_contains "list-runs strips window-total marker" "$output" \
@@ -511,6 +576,140 @@ assert_contains "list-runs capped page argv keeps status filter" \
 assert_contains "list-runs capped page argv keeps page size" \
   "$capped_argv" "per_page=100"
 
+# --- list-runs: the burst cutoff drops settled pre-policy history ---
+# --- (the console #25668 canonical fix, ported): a run created    ---
+# --- before the repository Actions policy allowing               ---
+# --- pull_request_target existed cannot evidence a current        ---
+# --- failure. The stub answers the policies endpoints with one    ---
+# --- active policy created 2026-12-09T15:27:20Z (the recorded     ---
+# --- activation instant), so a 15:01Z run is settled history and  ---
+# --- a 16:00Z run is current evidence.                            ---
+make_policy_stub_gh() {
+  # make_policy_stub_gh <dir> <runs_tsv> <policy_created> <allow_event>
+  # Serves the policies list, the single policy's detail (with a
+  # restrict_action_events rule naming <allow_event>), and the runs
+  # TSV, so the cutoff's three resolution arms are exercised through
+  # the real call order: policies list, policy detail, then runs.
+  local dir="$1" runs_tsv="$2" policy_created="$3" allow_event="$4"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+url=""
+for a in "\$@"; do
+  case "\$a" in
+    repos/*) url="\$a" ;;
+  esac
+done
+case "\$url" in
+  repos/kubestellar/homebrew-tap/actions/policies)
+    printf '%s' '{"total_count":1,"policies":[{"id":28097,"created_at":"$policy_created","enforcement":"active"}]}'
+    exit 0 ;;
+  repos/kubestellar/homebrew-tap/actions/policies/28097)
+    printf '%s' '{"id":28097,"created_at":"$policy_created","enforcement":"active","rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["issues","$allow_event","workflow_dispatch"]}}]}'
+    exit 0 ;;
+  *"actions/runs"*)
+    printf '%s' "$runs_tsv"
+    exit 0 ;;
+esac
+echo "unexpected gh invocation: \$*" >&2
+exit 99
+STUB
+  chmod +x "$dir/gh"
+}
+
+stub_cutoff="$work_dir/stub_cutoff"
+make_policy_stub_gh "$stub_cutoff" \
+"# window_total 2
+# page_runs 2
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+222	Greetings	2026-12-09T16:00:00Z	br-new
+" "2026-12-09T15:27:20Z" "pull_request_target"
+output=$(GH="$stub_cutoff/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs cutoff exit" 0 "$code"
+assert_not_contains "list-runs cutoff drops pre-policy run" "$output" \
+  $'111\tPR Verifier\t2026-12-09T15:01:24Z\tbr-old'
+assert_contains "list-runs cutoff keeps post-policy run" "$output" \
+  $'222\tGreetings\t2026-12-09T16:00:00Z\tbr-new'
+
+# --- list-runs: a window holding ONLY pre-policy runs reads as ---
+# --- clean (the re-filing bug's exact live shape: the 2026-12-10 ---
+# --- patrol filed #945 over 22 pre-policy runs whose 26-hour    ---
+# --- lookback still reached the 14:54:44Z Dec-9 tail against a  ---
+# --- policy created ~15:38 UTC).                               ---
+stub_allpre="$work_dir/stub_allpre"
+make_policy_stub_gh "$stub_allpre" \
+"# window_total 2
+# page_runs 2
+111	PR Verifier	2026-12-09T15:01:24Z	ops/dec9
+112	PR Verifier	2026-12-09T15:14:28Z	scanner/fix
+" "2026-12-09T15:27:20Z" "pull_request_target"
+output=$(GH="$stub_allpre/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs all-pre-policy exit" 0 "$code"
+assert_not_contains "list-runs all-pre-policy window reads clean" "$output" \
+  $'111\t'
+assert_not_contains "list-runs all-pre-policy no second run either" "$output" \
+  $'112\t'
+
+# --- list-runs: a DISALLOWING policy sets no cutoff from the API ---
+# --- (the event must be in the policy's allowed_events allow-list; ---
+# --- a policy without it contributes nothing and the fallbacks    ---
+# --- carry the window).                                          ---
+stub_disallow="$work_dir/stub_disallow"
+make_policy_stub_gh "$stub_disallow" \
+"# window_total 1
+# page_runs 1
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+" "2026-12-09T15:27:20Z" "issues"
+output=$(GH="$stub_disallow/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs disallowing-policy exit" 0 "$code"
+assert_not_contains "list-runs disallowing policy falls back to POLICY_CUTOFF" "$output" \
+  $'111\tPR Verifier'
+assert_contains "list-runs disallowing policy fallback is loud" "$output" \
+  "no active policy allows pull_request_target"
+
+# --- list-runs: an unreadable policies endpoint (the 403 shape the ---
+# --- repository token gets live) falls back to POLICY_CUTOFF       ---
+# --- loudly, and the default cutoff drops settled history with no  ---
+# --- env set.                                                     ---
+stub_403="$work_dir/stub_403"
+make_stub_gh "$stub_403" \
+"# window_total 1
+# page_runs 1
+111	PR Verifier	2026-12-09T15:01:24Z	br-old
+" 0
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs 403-fallback exit" 0 "$code"
+assert_not_contains "list-runs 403 fallback still drops settled history" "$output" \
+  $'111\tPR Verifier'
+assert_contains "list-runs 403 fallback is loud" "$output" \
+  "policy lookup failed"
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs default-cutoff exit" 0 "$code"
+assert_not_contains "list-runs default cutoff drops settled history" "$output" \
+  $'111\tPR Verifier'
+assert_contains "list-runs default cutoff names the recorded instant" "$output" \
+  "using the recorded activation instant 2026-12-09T15:27:20Z"
+
+# --- list-runs: a malformed POLICY_CUTOFF exits 1 instead of ---
+# --- widening the window (the same refusal contract a malformed ---
+# --- LOOKBACK_HOURS would break).                              ---
+output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF="not-a-date" "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs malformed-cutoff exit" 1 "$code"
+assert_contains "list-runs malformed-cutoff diagnostic" "$output" \
+  "invalid POLICY_CUTOFF 'not-a-date'"
+
 # --- list-runs: clean window is exit 0 with empty stdout ---
 stub_empty="$work_dir/stub_empty"
 make_stub_gh "$stub_empty" "" 0
@@ -526,7 +725,8 @@ make_stub_gh "$stub_bad_date" "111	PR Verifier	not-a-date	branch-a
 222	Greetings	2026-12-05T02:01:11Z	branch-b
 " 0
 output=$(GH="$stub_bad_date/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+    "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs bad-date exit" 0 "$code"
 assert_not_contains "list-runs bad-date skipped" "$output" "not-a-date"

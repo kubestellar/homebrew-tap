@@ -323,6 +323,34 @@ REPLAY_CLOSE_STALE_MERGE_CLAIM = _reflow_safe(
     "eleven minutes after the sixth-day record above merged"
 )
 
+# The 2026-12-11 cutoff record (the console #25668 canonical fix,
+# ported to this repository's shell copy after kubestellar-mcp#1553
+# and console-marketplace#1284 landed theirs): the owner's named
+# detector follow-up ("ignore runs older than the policy's
+# activation") is now implemented, and this record pins it so the
+# cutoff cannot silently disappear from the runbook while the
+# re-file triage guidance above still relies on it. The shared
+# activation instant is pinned in BOTH this file's runbook constant
+# and the script's DEFAULT_POLICY_CUTOFF_ISO (the doc-drift rule the
+# mcp and mp ports established): if either side drifts, one of these
+# pins fails.
+CUTOFF_RECORD_HEADING = (
+    "#### The detector follow-up landed: the policy-activation"
+    " cutoff (2026-12-11 record)"
+)
+CUTOFF_RECORDED_INSTANT = "2026-12-09T15:27:20Z"
+CUTOFF_FALLBACK_LOUD = "loud on stderr, never silent"
+CUTOFF_MALFORMED_REFUSAL = _reflow_safe(
+    "A malformed value exits 1 instead of widening the window"
+)
+CUTOFF_EPOCH_ZERO = "1970-01-01) legitimately disables the cutoff"
+CUTOFF_SLO_SENTENCE = _reflow_safe(
+    "The patrol no longer re-files settled history"
+)
+CUTOFF_SLO_MECHANISM = _reflow_safe(
+    "window holding only pre-policy runs reads as a clean"
+)
+
 
 class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
     @classmethod
@@ -1146,6 +1174,101 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
             "PR #950's 14:36:41Z merge, roughly 100 seconds after "
             "the owner's close",
         )
+
+    # ------------------------------------------------------------------
+    # 10. The 2026-12-11 cutoff record: the owner's named detector
+    #     follow-up is implemented and recorded.
+    # ------------------------------------------------------------------
+
+    def test_cutoff_record_heading_exists(self):
+        self.assertIn(
+            CUTOFF_RECORD_HEADING,
+            self.runbook_text,
+            "the 2026-12-11 cutoff record subsection was renamed or "
+            "removed; without it the re-file triage guidance two "
+            "sections up (close a fresh filing as detector replay) "
+            "has no recorded remedy, and the next re-file reads as a "
+            "new burst cycle",
+        )
+
+    def test_cutoff_record_pins_the_resolution_order(self):
+        # The three arms, in order, plus the two contract sentences
+        # that keep them safe: the loud fallback and the malformed
+        # refusal.
+        for fact in (
+            CUTOFF_RECORDED_INSTANT,
+            CUTOFF_FALLBACK_LOUD,
+            CUTOFF_MALFORMED_REFUSAL,
+            CUTOFF_EPOCH_ZERO,
+        ):
+            with self.subTest(fact=fact):
+                if isinstance(fact, re.Pattern):
+                    self.assertRegex(
+                        self.runbook_text,
+                        fact,
+                        "the cutoff record no longer carries the "
+                        "reflow-pinned contract sentence; a re-wrap "
+                        "is fine but the sentence itself is the "
+                        "guardrail against a silent fallback or a "
+                        "widened window",
+                    )
+                else:
+                    self.assertIn(
+                        fact,
+                        self.runbook_text,
+                        f"the cutoff record no longer pins {fact!r}; "
+                        "the shared activation instant and the "
+                        "fallback contracts are what keep the "
+                        "cutoff's three arms auditable from the "
+                        "runbook",
+                    )
+
+    def test_cutoff_record_pins_the_live_re_filing_shape(self):
+        # The record ties the mechanism to the incident it resolves:
+        # the #945 filing's 22-run pre-recovery tail. Without this
+        # tie a reader cannot tell the cutoff from a generic
+        # lookback change.
+        self.assertIn(
+            "22 pre-recovery-tail runs",
+            self.runbook_text,
+            "the cutoff record no longer ties the mechanism to the "
+            "#945 re-filing it resolves; the run count and the "
+            "14:54:44Z boundary are the evidence the cutoff's "
+            "live shape is the re-filing's shape",
+        )
+
+    def test_slo_doc_records_the_cutoff(self):
+        # docs/slo.md's companion entry: the burst class the SLI
+        # counts is now "at least one post-policy startup_failure
+        # before filing".
+        for fact in (CUTOFF_SLO_SENTENCE, CUTOFF_SLO_MECHANISM):
+            with self.subTest(fact=fact):
+                self.assertRegex(
+                    self.slo_text,
+                    fact,
+                    "docs/slo.md no longer records the cutoff; "
+                    "without it the burst-class SLI reads as "
+                    "counting pre-policy history again",
+                )
+
+    def test_script_and_runbook_share_the_activation_instant(self):
+        # The doc-drift rule the mcp and mp ports established: the
+        # recorded activation instant must be the SAME literal in the
+        # runbook record and the script's DEFAULT_POLICY_CUTOFF_ISO,
+        # so the two cannot drift apart silently.
+        script_text = (
+            REPO_ROOT / "scripts" / "startup_failure_patrol.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            f'DEFAULT_POLICY_CUTOFF_ISO="{CUTOFF_RECORDED_INSTANT}"',
+            script_text,
+            "the script's DEFAULT_POLICY_CUTOFF_ISO no longer equals "
+            "the runbook's recorded activation instant "
+            f"{CUTOFF_RECORDED_INSTANT!r}; the two must change "
+            "together or the runbook's fallback contract describes a "
+            "cutoff the script does not carry",
+        )
+
 
 
 if __name__ == "__main__":

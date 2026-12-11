@@ -21,10 +21,19 @@
 #   startup_failure_patrol.sh list-runs
 #     Queries the Actions API for runs concluded `startup_failure` in
 #     this repository, filters to the documented burst class (event
-#     `pull_request_target`) and to the last LOOKBACK_HOURS hours
+#     `pull_request_target`), to the last LOOKBACK_HOURS hours
 #     (default 26, slightly more than a day so a daily patrol never
-#     misses a burst that straddles two patrol runs), and prints one TSV
-#     line per run: `<run-id>\t<workflow-name>\t<created-at>\t<branch>`.
+#     misses a burst that straddles two patrol runs), and to runs
+#     created after the repository Actions policy allowing
+#     `pull_request_target` was created (the burst cutoff: the
+#     earliest active enabling policy's created_at from
+#     repos/<owner>/<repo>/actions/policies, falling back to the
+#     POLICY_CUTOFF override and then a recorded activation instant,
+#     so a resolved burst's pre-fix history can never count as
+#     current evidence and re-file a settled issue - the 2026-12-10
+#     re-filing of five repositories, the console #25668 canonical
+#     fix ported), and prints one TSV line per run:
+#     `<run-id>\t<workflow-name>\t<created-at>\t<branch>`.
 #     Prints nothing (exit 0) when the window is clean.
 #   startup_failure_patrol.sh patrol-body
 #     Renders the markdown body for the burst issue from the TSV on
@@ -80,6 +89,14 @@
 #   LOOKBACK_HOURS    - lookback window for list-runs / window line in
 #                       the body / lookback_hours field in the summary
 #                       (default 26)
+#   POLICY_CUTOFF     - list-runs only: ISO-8601 instant used as the
+#                       burst cutoff when the repository Actions policy
+#                       lookup gives none (the "configurable date"
+#                       fallback; unset means the recorded activation
+#                       instant 2026-12-09T15:27:20Z). A malformed value
+#                       fails the patrol (never silently widens it).
+#                       Epoch 0 (1970-01-01T00:00:00Z) legitimately
+#                       disables the cutoff for the window-filter tests.
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none" for a clean window
 #                       with no open tracking issue, "issue" or
@@ -157,10 +174,151 @@ md_escape_field() {
 # stub-driven cases already rely on.
 emit_summary_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib_emit_summary.sh"
 
+# The burst class the patrol scopes to (the cutoff's event).
+PATROL_EVENT="pull_request_target"
+# Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
+# neither the repository's Actions policy API nor POLICY_CUTOFF yields
+# an instant: the earliest activation instant recorded for the fleet's
+# "Allow pull_request_target for PR automation workflows" policies
+# (2026-12-09T15:27:20Z; this repository's own policy 28097 went on at
+# ~15:38 UTC, inside the same window), so a run created before the
+# remediation can never re-file a settled burst even on a runner whose
+# token cannot read the policies endpoint (the repository GITHUB_TOKEN
+# cannot: the endpoint needs an admin-scoped read, which is why the
+# fallback is loud, not silent).
+DEFAULT_POLICY_CUTOFF_ISO="2026-12-09T15:27:20Z"
+
+# policy_cutoff_epoch_ms <gh_bin> <repo_slug>
+# Resolves the burst cutoff, in epoch seconds, that list-runs filters
+# the window against (the console #25668 canonical fix, ported to this
+# shell copy the same way kubestellar-mcp #1553 and
+# console-marketplace #1284 ported theirs). Resolution order:
+#   1. Policy activation (primary): read
+#      repos/<owner>/<repo>/actions/policies, then each policy's detail
+#      for its allowed_events, and take the EARLIEST created_at among
+#      active policies that allow $PATROL_EVENT. Earliest, not latest,
+#      so a later enabling policy cannot push the cutoff past genuine
+#      post-activation failures.
+#   2. POLICY_CUTOFF env (fallback 1): an ISO-8601 instant. A malformed
+#      value fails the patrol (exit 1) instead of widening the window -
+#      reading it as "no cutoff" would re-open the re-filing bug, the
+#      same contract a non-numeric LOOKBACK_HOURS would break.
+#   3. DEFAULT_POLICY_CUTOFF_ISO (fallback 2), logged on stderr because
+#      a silent fallback would hide a token-permission change that
+#      quietly pins the cutoff to the built-in default.
+# The policy lookup is best-effort BY DESIGN: the policies endpoint is
+# not readable by the repository token the patrol runs with (a 403 is
+# the expected live shape), so a failed lookup falls back loudly and
+# the patrol still runs with the recorded instant - it never widens
+# the window and never dies on the 403.
+policy_cutoff_epoch_ms() {
+  local gh_bin="$1" repo_slug="$2" policy_ids detail_tsv earliest_ms ms
+  earliest_ms=""
+  # The list projection emits one line per policy: `id\tcreated_at`.
+  # A failed or unparsable lookup is NOT fatal here (the policies
+  # endpoint needs an admin-scoped read the repository token lacks, so
+  # a 403 is the expected live shape on the runner): the fallbacks
+  # below carry the window, loudly.
+  if policy_ids="$("$gh_bin" api "repos/${repo_slug}/actions/policies" \
+      --jq '(.policies // []) | map([(.id | tostring), (.created_at // "")] | @tsv) | .[]' 2>/dev/null)"; then
+    # Walk each policy's detail for its allowed_events (the list
+    # endpoint omits the rules array, where the allow-list lives). The
+    # detail projection emits one line per rule that allows the event:
+    # `created_at\tenforcement` - so a policy without an allowing
+    # restrict_action_events rule contributes no line at all.
+    while IFS="$(printf '\t')" read -r policy_id _list_created; do
+      [ -n "$policy_id" ] || continue
+      # One detail read per policy: the projection emits exactly one
+      # `created_at\tenforcement\tallows` line, where the third field
+      # is the event name ONLY when a restrict_action_events rule's
+      # allow-list names it (the collected stream is empty otherwise,
+      # and join of an empty array is the empty string), so a policy
+      # that does not allow the event still yields a parseable line
+      # with an empty third field.
+      detail_tsv="$("$gh_bin" api \
+        "repos/${repo_slug}/actions/policies/${policy_id}" \
+        --jq "[.created_at, .enforcement, ([(.rules // []) | map(select(.type == \"restrict_action_events\") | (.parameters.allowed_events // []) | .[]) | .[] | select(. == \"${PATROL_EVENT}\")] | join(\"\"))] | @tsv" 2>/dev/null || true)"
+      if [ -n "$detail_tsv" ]; then
+        local pol_created pol_enforcement allows
+        pol_created="$(printf '%s' "$detail_tsv" | cut -f1)"
+        pol_enforcement="$(printf '%s' "$detail_tsv" | cut -f2)"
+        allows="$(printf '%s' "$detail_tsv" | cut -f3)"
+        if [ "$pol_enforcement" = "active" ] && [ "$allows" = "$PATROL_EVENT" ]; then
+          ms="$(date -u -d "$pol_created" +%s 2>/dev/null)" || ms=""
+          if [ -n "$ms" ] && [ "$ms" -gt 0 ] 2>/dev/null; then
+            if [ -z "$earliest_ms" ] || [ "$ms" -lt "$earliest_ms" ]; then
+              earliest_ms="$ms"
+            fi
+          fi
+        fi
+      fi
+    done <<EOF3
+$(printf '%s\n' "$policy_ids")
+EOF3
+  else
+    echo "startup_failure_patrol.sh: list-runs: policy lookup failed for repo=${repo_slug}; falling back to POLICY_CUTOFF / ${DEFAULT_POLICY_CUTOFF_ISO}" >&2
+  fi
+  if [ -n "$earliest_ms" ]; then
+    printf '%s\n' "$earliest_ms"
+    return 0
+  fi
+  # Loud in both fallback arms: a silent one would hide a token change
+  # or a policy edit that quietly pins the cutoff to the fallback.
+  if [ -z "${POLICY_CUTOFF:-}" ]; then
+    echo "startup_failure_patrol.sh: list-runs: no active policy allows ${PATROL_EVENT} in repo=${repo_slug}; using the recorded activation instant ${DEFAULT_POLICY_CUTOFF_ISO}" >&2
+  else
+    echo "startup_failure_patrol.sh: list-runs: no active policy allows ${PATROL_EVENT} in repo=${repo_slug}; falling back to POLICY_CUTOFF / ${DEFAULT_POLICY_CUTOFF_ISO}" >&2
+  fi
+  if [ -n "${POLICY_CUTOFF:-}" ]; then
+    # A parse failure is the only invalid shape: epoch 0 (1970-01-01) is
+    # a legitimate "disable the cutoff" value the window-filter tests
+    # use, so emptiness (not smallness) is the refusal condition.
+    ms="$(date -u -d "${POLICY_CUTOFF}" +%s 2>/dev/null)" || ms=""
+    case "$ms" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: invalid POLICY_CUTOFF '${POLICY_CUTOFF}' (expected an ISO-8601 instant)" >&2
+        printf 'invalid\n'
+        return 0
+        ;;
+    esac
+    printf '%s\n' "$ms"
+    return 0
+  fi
+  date -u -d "${DEFAULT_POLICY_CUTOFF_ISO}" +%s
+}
+
 case "$mode" in
   list-runs)
     require REPOSITORY
     gh_bin="${GH:-gh}"
+    # The burst cutoff (the console #25668 canonical fix, ported): a run
+    # created before the repository Actions policy that allows
+    # `pull_request_target` existed cannot evidence a current failure
+    # and must not count toward a burst. The 2026-12-10 re-filing of
+    # #945 was exactly this shape: the patrol filed a fresh tracker
+    # because its 26-hour lookback still held 22 pre-policy runs (the
+    # newest the 14:54:44Z Dec-9 run), all created before this
+    # repository's policy 28097 went on at ~15:38 UTC - pre-fix
+    # history being counted as current failure. Resolution order (see
+    # policy_cutoff_epoch_ms above): the policy API's earliest active
+    # enabling created_at; then POLICY_CUTOFF; then the recorded
+    # activation instant. Resolved BEFORE the walk so the policy reads
+    # do not interleave with the run pages. Every burst step downstream
+    # is gated on run_count != '0', so filtering the runs in the loop
+    # below makes "at least one post-policy startup_failure before
+    # filing" hold by construction - a window of only pre-policy runs
+    # reads as a clean window.
+    # The malformed-POLICY_CUTOFF exit inside the helper cannot cross
+    # the command substitution, so the helper prints the literal
+    # "invalid" marker for that case and the caller fails the mode.
+    # (The lowercase hand-off keeps shellcheck's SC2153 misspelling
+    # heuristic quiet: the helper's parameter is `repository`, and a
+    # $REPOSITORY/$repository pair at one call site reads to it as a
+    # typo, not a case distinction.)
+    cutoff_epoch="$(policy_cutoff_epoch_ms "$gh_bin" "${REPOSITORY}")"
+    if [ "$cutoff_epoch" = "invalid" ]; then
+      exit 1
+    fi
     # Window and paging design (#846):
     #   - the lookback window is ALSO passed server-side as the Actions
     #     runs API's `created=<since>..*` parameter, so a page is bounded
@@ -281,7 +439,8 @@ case "$mode" in
     while IFS="$(printf '\t')" read -r run_id wf_name created_at branch; do
       [ -n "$run_id" ] || continue
       created_epoch="$(date -u -d "$created_at" +%s 2>/dev/null)" || continue
-      if [ "$created_epoch" -ge "$since_epoch" ]; then
+      if [ "$created_epoch" -ge "$since_epoch" ] && \
+         [ "$created_epoch" -ge "$cutoff_epoch" ]; then
         printf '%s\t%s\t%s\t%s\n' "$run_id" "$wf_name" "$created_at" "$branch"
       fi
     done <<EOF2
