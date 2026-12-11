@@ -129,6 +129,31 @@ make_work_dir
 # prints <tsv_or_empty> on stdout and exits <exit_code>. Only a `gh api`
 # invocation is expected; anything else is an error so a regression that
 # starts calling `gh` from an unexpected code path is caught here.
+# emit_policies_403_arm - prints the stub-script lines every stub gh
+# generator needs so the policies endpoint answers the 403 shape the
+# repository token gets live (list-runs resolves its burst cutoff
+# there first and falls back loudly); the arm exits BEFORE the
+# numbered-page bookkeeping so the walk's page numbering stays keyed
+# on run-page requests only. Shared by make_stub_gh,
+# make_page_stub_gh and make_capped_stub_gh so the three generated
+# stubs cannot drift apart (the jscpd ratchet would otherwise count
+# the copies as clones).
+emit_policies_403_arm() {
+  cat <<'ARM'
+# The policies endpoint answers the 403 shape the repository token
+# gets live and does NOT consume a numbered page slot (list-runs
+# resolves its burst cutoff there first; the walk's page numbering
+# must stay keyed on run-page requests only).
+for arg in "$@"; do
+  case "$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
+ARM
+}
+
 make_stub_gh() {
   local dir="$1" tsv="$2" exit_code="$3"
   mkdir -p "$dir"
@@ -228,18 +253,11 @@ make_page_stub_gh() {
     printf 'pages=('
     printf " '%s'" "$@"
     printf ')\n'
+    # The shared 403 arm (emit_policies_403_arm above): the page
+    # stub's numbered-page bookkeeping must stay keyed on run-page
+    # requests only.
+    emit_policies_403_arm
     cat <<'STUB'
-# The policies endpoint answers the 403 shape the repository token
-# gets live and does NOT consume a numbered page slot (list-runs
-# resolves its burst cutoff there first; the walk's page numbering
-# must stay keyed on run-page requests only).
-for arg in "$@"; do
-  case "$arg" in
-    repos/*/actions/policies*)
-      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
-      exit 1 ;;
-  esac
-done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
@@ -422,18 +440,11 @@ make_capped_stub_gh() {
     printf '#!/usr/bin/env bash\n'
     printf "dir='%s'\n" "$dir"
     printf "window_total='%s'\n" "$window_total"
+    # The shared 403 arm (emit_policies_403_arm above): the capped
+    # stub serves run pages only, and its numbering must stay keyed
+    # on run-page requests.
+    emit_policies_403_arm
     cat <<'STUB'
-# The policies endpoint answers the 403 shape the repository token
-# gets live and does NOT consume a numbered page slot (list-runs
-# resolves its burst cutoff there first; the walk's page numbering
-# must stay keyed on run-page requests only).
-for arg in "$@"; do
-  case "$arg" in
-    repos/*/actions/policies*)
-      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
-      exit 1 ;;
-  esac
-done
 printf '%s\n' "$*" > "$dir/gh.argv.$(ls "$dir" | grep -c '^gh\.argv\.' | xargs -I{} expr {} + 1)"
 if [ "$1" != "api" ]; then
   echo "unexpected gh invocation: $*" >&2
