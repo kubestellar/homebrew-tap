@@ -59,6 +59,20 @@ entry describes the script modes' contract, not a live alert: the
 patrol's never-runs mode remains unwatched exactly as it was before
 #837's script half landed.
 
+**The patrol no longer re-files settled history** (the
+2026-12-10 #945 re-filing, closed by the owner as detector replay):
+`startup_failure_patrol.sh list-runs` drops every run created before
+the repository Actions policy allowing `pull_request_target` was
+activated (the policy API's earliest active enabling `created_at`,
+falling back to the `POLICY_CUTOFF` env override and then the recorded
+activation instant `2026-12-09T15:27:20Z` - loud fallbacks, never
+silent, and a malformed override exits 1 rather than widening the
+window). A window holding only pre-policy runs reads as a clean
+window, so the burst class the SLI below counts is "at least one
+**post-policy** `startup_failure` before filing" - the console
+#25668 canonical fix, ported to this repository's copy (see the
+runbook's 2026-12-11 record).
+
 ## User-facing service
 
 `brew install kubestellar/tap/<formula>` and `brew upgrade kubestellar/tap/<formula>`,

@@ -733,6 +733,62 @@ open tracker for it existed in any of the six kubestellar repositories
 as of 2026-12-10 ~15:00Z (checked each); this record notes the gap so
 the next reader knows the follow-up was named but not yet tracked.
 
+#### The detector follow-up landed: the policy-activation cutoff (2026-12-11 record)
+
+The first half of the owner's named follow-up - "ignore runs older
+than the policy's activation" - is now implemented in this
+repository's patrol copy:
+`scripts/startup_failure_patrol.sh list-runs` resolves a **burst
+cutoff** and drops every run created before it, in the same order
+every sibling ported from the canonical console fix
+(kubestellar/console#25668, merged 2026-12-10T15:18:39Z; this
+repository's port follows kubestellar-mcp#1553 and
+console-marketplace#1284, which landed the same class for their shell
+copies):
+
+1. **Policy activation (primary):** the earliest `created_at` among
+   active policies that allow `pull_request_target`, read from
+   `repos/<owner>/<repo>/actions/policies` and each policy's detail.
+   Earliest, not latest, so a later enabling policy cannot push the
+   cutoff past genuine post-activation failures.
+2. **`POLICY_CUTOFF` env (fallback 1):** an ISO-8601 instant. A
+   malformed value exits 1 instead of widening the window - reading it
+   as "no cutoff" would re-open the re-filing bug, the same refusal
+   contract a malformed `LOOKBACK_HOURS` would break. Epoch 0
+   (1970-01-01) legitimately disables the cutoff, so emptiness (not
+   smallness) is the refusal condition.
+3. **The recorded activation instant `2026-12-09T15:27:20Z`**
+   (fallback 2): the earliest activation instant recorded for the
+   fleet's policies (this repository's own policy 28097 went on at
+   ~15:38 UTC, inside the same window), so a token that cannot read
+   the policies endpoint still cannot re-file settled history.
+
+The policies endpoint is not readable by the repository token the
+patrol runs with (a 403 is the expected live shape), so the fallback
+is **loud on stderr, never silent**: a silent fallback would hide a
+token-permission change that quietly pins the cutoff to the built-in
+default. The cutoff is resolved before the pagination walk and applied
+in the client-side filter loop alongside the lookback check. Because
+every burst step in the workflow is gated on `run_count != '0'`, a
+window holding only pre-policy runs now reads as clean, which resolves
+a tracker instead of re-filing a settled burst - the exact live shape
+of the #945 re-filing (22 pre-recovery-tail runs, the newest the
+14:54:44Z Dec-9 run, against a policy created ~15:38 UTC).
+
+The second half of the owner's named follow-up - dedupe against an
+existing open burst issue per repo - was already in place (the patrol's
+`Check for existing open issue` step); what its absence cost on
+Dec-10 was the clean-window/comment distinction, not the dedup.
+
+The regression checks live in
+`scripts/test_startup_failure_patrol.sh` (the drop-pre-policy /
+keep-post-policy split, the all-pre-policy clean window, the
+disallowing-policy no-cutoff arm, the 403 fallback and the
+recorded-default arm, and the malformed-override refusal), and the
+record chain's drift pins in
+`scripts/test_patrol_first_run_recurrence_doc_drift.py` hold this
+record the same way they hold the Dec-6 through Dec-10 chain.
+
 ### Why it is not a local defect
 
 - The four workflow files are byte-identical between the failing head
