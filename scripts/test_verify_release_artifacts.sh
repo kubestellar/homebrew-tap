@@ -265,4 +265,45 @@ assert_contains "retry-flags-retry" "$argv" " --retry 4"
 assert_contains "retry-flags-delay" "$argv" " --retry-delay 5"
 assert_contains "retry-flags-connrefused" "$argv" " --retry-connrefused"
 
+# --- Case 9: --list with a working parser prints the triples and
+#   exits 0 (the kcov gate's never-covered arm: the only --list run
+#   above, Case 6's second invocation, pairs --list with a failing
+#   parser, so the print loop and its exit 0 never executed under
+#   coverage). fuzz.yml's list-triples step greps this exact
+#   tab-separated output for per-arch coverage, so a regression here
+#   breaks the fuzz gate's input while its own tests stay green.
+cat > "$formula_dir/widget.rb" <<RB
+class Widget < Formula
+  on_macos do
+    if Hardware::CPU.arm?
+      url "https://example.invalid/widget_darwin_arm64.tar.gz"
+      sha256 "$good_sha"
+
+      define_method(:install) do
+        bin.install "widget"
+      end
+    end
+  end
+end
+RB
+output=$(env -i PATH="$stub_dir:/usr/bin:/bin" FORMULA_DIR="$formula_dir" "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" --list 2>&1)
+code=$?
+assert_exit_code "list-mode-exit" 0 "$code"
+expected_line="$(printf 'widget\thttps://example.invalid/widget_darwin_arm64.tar.gz\t%s\twidget' "$good_sha")"
+if [ "$output" = "$expected_line" ]; then
+  echo "OK (list-mode-tab-fields)"
+else
+  fail "list-mode-tab-fields" \
+    "expected exactly the tab-separated 'name	url	sha	bin' line: '$expected_line'. Got: '$output'"
+fi
+
+# --- Case 10: an unknown argument is exit 2 with a diagnostic, not a
+#   silent success or an unset-variable crash under set -u. Guards the
+#   argument-parsing loop's default arm (also never covered by the
+#   kcov gate before this case).
+output=$(env -i PATH="$stub_dir:/usr/bin:/bin" FORMULA_DIR="$formula_dir" "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" --bogus-flag 2>&1)
+code=$?
+assert_exit_code "unknown-arg-exit" 2 "$code"
+assert_contains "unknown-arg-diagnostic" "$output" "unknown argument: --bogus-flag"
+
 finish "verify_release_artifacts"
