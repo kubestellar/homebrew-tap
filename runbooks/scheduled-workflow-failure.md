@@ -1090,7 +1090,12 @@ done
   carries no `.github/workflows/**` entry, so a workflow-file-only
   PR (the instance-five shape) skips it and merges without seeing the
   verdict; such a change reaches the gate only on the daily scheduled
-  run or the post-merge push. **It is enforcing** (it ran
+  run or the post-merge push. The #939 fix is to also run this suite
+  from `actionlint.yml`'s `workflow-paths` job (the job that always
+  runs on workflow-file PRs; both suites are stdlib-only, so no
+  dependency install is needed), and the suite derives its caveat
+  from both surfaces, so the wiring PR that lands the step must drop
+  this caveat in the same change. **It is enforcing** (it ran
   warning-only for its grace period per the owner ruling on that
   proposal, then flipped on 2026-12-10 after surviving a green
   release window - the scheduled 07:48 UTC run and the 08:31 UTC

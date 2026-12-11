@@ -37,6 +37,19 @@ console-marketplace sibling's accepted Option A gate
 the mcp sibling's ``scheduled-workflow-doc-drift.test.sh`` before it),
 ported to this repository's unittest discovery.
 
+The PR-surface caveat itself is derived, not hard-coded: the
+``covered`` verdict below reads BOTH surfaces that could make the
+verdict fire on a workflow-file-only PR - the dorny filter
+(validate-formulae.yml's ``detect-changes`` job) and an executed
+``actionlint.yml`` step running this suite by name (the #939
+recommendation, whose ``workflow-paths`` job always runs on
+workflow-file PRs). The second surface is why the caveat is still
+honest after a workflows-capable lane lands the step: the detector
+flips with the wiring, so the wiring PR removes the caveat in the
+same change instead of leaving a landed fix described as a gap
+(the same both-directions rule the wiring-state doc-drift family
+enforces).
+
 The ``WARNING_ONLY`` constant is the owner-ruled grace period: while
 true, a mismatch emits a ``::warning::`` annotation (written with
 ``os.write(2, ...)`` so it survives ``unittest discover --buffer``)
@@ -64,6 +77,23 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 MONITOR_WORKFLOW = WORKFLOWS_DIR / "scheduled-workflow-failure-issue.yml"
 VALIDATE_FORMULAE = WORKFLOWS_DIR / "validate-formulae.yml"
+ACTIONLINT_WORKFLOW = WORKFLOWS_DIR / "actionlint.yml"
+# The suite's own file name: an actionlint.yml step running it needs no
+# -p pattern (a direct `python3 scripts/test_...py` invocation counts
+# too), so both spellings share one alternation.
+_SUITE_FILE = "test_scheduled_workflow_failure_signal_drift"
+# The wiring act on the actionlint.yml surface (#939): an executed
+# line invoking unittest discovery with this suite's -p pattern, or
+# the suite file itself. Both the shell and the direct-python
+# spellings the recommendation specs are matched; a bare mention in a
+# comment does not count (the non-comment filter below).
+SUITE_INVOCATION_RE = re.compile(
+    r"(?:-p\s+['\"]?" + re.escape(_SUITE_FILE) + r"|python3?\s+scripts/"
+    + re.escape(_SUITE_FILE) + r"\b)"
+)
+
+
+
 INVARIANTS_SUITE = (
     REPO_ROOT / "scripts" / "test_scheduled_workflow_failure_issue_invariants.py"
 )
@@ -394,6 +424,52 @@ class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
         # (which the suite's own PR already is, not the class).
         return any(e.endswith("/**") for e in workflow_entries)
 
+    def _actionlint_runs_this_suite(
+        self, workflow_text: str | None = None
+    ) -> bool:
+        """True when an executed ``actionlint.yml`` step runs this suite.
+
+        The #939 recommendation is to run the two scheduled-workflow
+        suites from ``actionlint.yml``'s ``workflow-paths`` job - the
+        job that always runs on workflow-file PRs - so a workflow-only
+        diff sees the verdict at PR time. The wiring act is a
+        non-comment line invoking ``unittest discover`` (or a plain
+        ``python3 -m unittest``) with this suite's ``-p`` pattern or
+        its file name: the repo's wrappers delegate to the same
+        discovery, so any spelling that executes the suite on that
+        job counts, while a comment mentioning the step does not (the
+        same comment-does-not-wire rule the wiring-state family's
+        ``invocation_lines`` applies to modes).
+
+        ``workflow_text`` overrides the file read (used by the
+        flip-path tests below, which pass a synthetic wiring shape
+        instead of mutating the repository tree, the same
+        temp-content convention ``test_check_workflow_paths.py``'s
+        RepoTests hold).
+        """
+        if workflow_text is None:
+            if not ACTIONLINT_WORKFLOW.is_file():
+                return False
+            workflow_text = _read(ACTIONLINT_WORKFLOW)
+        return any(
+            SUITE_INVOCATION_RE.search(line)
+            for line in workflow_text.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+
+    def _pr_verdict_reaches_workflow_only_prs(self) -> bool:
+        """True when either PR-side surface runs this suite.
+
+        Surface one is validate-formulae.yml's dorny filter widened to
+        ``.github/workflows/**``; surface two is the ``actionlint.yml``
+        step the #939 recommendation names. The caveat both docs carry
+        is true exactly while this reads False, so the wording follows
+        whichever surface lands first - and the day one does, the same
+        derivation makes the wiring PR remove the caveat instead of
+        leaving a landed fix described as a gap.
+        """
+        return self._dorny_covers_workflows() or self._actionlint_runs_this_suite()
+
     def test_pr_surface_caveat_matches_dorny_state(self):
         # #939: the gate runs only in validate-formulae.yml's unit-test
         # job, which the dorny detect-changes filter gates on PRs. While
@@ -405,8 +481,10 @@ class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
         # own PR".
         # Once the filter (or an actionlint.yml step) covers
         # workflow-only diffs, the caveat must come out: a landed fix
-        # described as a gap is the same drift, mirrored.
-        covered = self._dorny_covers_workflows()
+        # described as a gap is the same drift, mirrored. The covered
+        # verdict reads both surfaces, so the wiring PR is what flips
+        # this pin, never a doc edit alone.
+        covered = self._pr_verdict_reaches_workflow_only_prs()
         slo = _read(SLO_DOC)
         runbook = _read(RUNBOOK)
         # The caveat's anchor in both docs: the #939 reference next to
@@ -423,17 +501,110 @@ class ScheduledWorkflowFailureSignalDriftTests(unittest.TestCase):
                 not covered,
                 f"{doc_name}'s failure-signal drift-gate record must "
                 + (
-                    "carry the #939 PR-surface caveat while the dorny "
-                    "filter omits .github/workflows/** (a workflow-only "
-                    "PR skips the unit-test job, so the gate's verdict "
-                    "cannot fire on that PR)"
+                    "carry the #939 PR-surface caveat while neither "
+                    "PR-side surface runs the suite (the dorny filter "
+                    "omits .github/workflows/** and no actionlint.yml "
+                    "step invokes this suite; a workflow-only PR skips "
+                    "the unit-test job, so the gate's verdict cannot "
+                    "fire on that PR)"
                     if not covered
-                    else "drop the #939 PR-surface caveat once the dorny "
-                    "filter (or an equivalent wiring) covers "
-                    ".github/workflows/** (the described gap no longer "
-                    "exists)"
+                    else "drop the #939 PR-surface caveat once a "
+                    "PR-side surface runs the suite (the dorny filter "
+                    "covers .github/workflows/**, or an actionlint.yml "
+                    "step invokes this suite; the described gap no "
+                    "longer exists)"
                 ),
             )
+
+    def test_actionlint_step_flips_the_pr_surface_verdict(self):
+        # Red-first pin for the #939 second surface: with the
+        # recommended step's text (the exact wiring the issue specs
+        # for the workflow-paths job), the detector must read True
+        # even though the dorny filter is untouched - so the day a
+        # workflows-capable lane lands the step, this suite (running
+        # in that very step) demands the caveat's removal from both
+        # docs instead of silently keeping a landed fix described as
+        # a gap. Without the _actionlint_runs_this_suite arm, the
+        # detector reads False here and this test fails.
+        wiring_step = (
+            "jobs:\n  workflow-paths:\n    steps:\n"
+            "      - name: Check the failure-signal lists against the workflow tree\n"
+            "        run: |\n"
+            "          python3 -m unittest discover -v --buffer \\\n"
+            "            -s scripts -p 'test_scheduled_workflow_failure_signal_drift.py'\n"
+        )
+        self.assertTrue(
+            self._actionlint_runs_this_suite(wiring_step),
+            "an actionlint.yml step running this suite by -p pattern "
+            "must flip the PR-surface verdict to covered (the #939 "
+            "recommendation's wiring act)",
+        )
+        # The same wiring must decide the combined verdict through the
+        # OR: the actionlint surface covers workflow-only PRs even
+        # while the dorny filter omits .github/workflows/** (the real
+        # tree's dorny state, which this test does not mutate).
+        self.assertTrue(
+            self._dorny_covers_workflows()
+            or self._actionlint_runs_this_suite(wiring_step),
+            "the covered verdict must read both surfaces: the actionlint "
+            "step alone covers workflow-only PRs even while the dorny "
+            "filter omits .github/workflows/**",
+        )
+
+    def test_actionlint_step_direct_invocation_flips_the_verdict(self):
+        # The second spelling the #939 recommendation allows: a direct
+        # `python3 scripts/test_...py` run (no -p pattern). The repo's
+        # CI wraps discovery, but a maintainer may paste the direct
+        # form; both spellings are the wiring act.
+        wiring_step = (
+            "jobs:\n  workflow-paths:\n    steps:\n"
+            "      - run: python3 scripts/"
+            + _SUITE_FILE
+            + ".py\n"
+        )
+        self.assertTrue(
+            self._actionlint_runs_this_suite(wiring_step),
+            "a direct python3 scripts/test_...py invocation in "
+            "actionlint.yml must flip the PR-surface verdict (the "
+            "second spelling of the #939 wiring act)",
+        )
+
+    def test_actionlint_comment_only_mention_does_not_flip(self):
+        # The comment-does-not-wire rule (the same one
+        # lib_wiring_doc_drift.invocation_lines applies to modes): a
+        # TODO comment naming the step is not a wiring act, so the
+        # detector must stay False on a comment-only text. This is the
+        # guard against the regex being satisfied by the comment this
+        # repo's own docs carry while the step is pending.
+        comment_only = (
+            "jobs:\n  workflow-paths:\n    steps:\n"
+            "      # TODO #939: run python3 -m unittest discover -s scripts\n"
+            "      # -p 'test_scheduled_workflow_failure_signal_drift.py' one day.\n"
+            "      - run: python3 scripts/check_workflow_paths.py\n"
+        )
+        self.assertFalse(
+            self._actionlint_runs_this_suite(comment_only),
+            "a comment-only mention of the suite in actionlint.yml "
+            "must not flip the PR-surface verdict; only an executed "
+            "line wires the #939 step",
+        )
+
+    def test_real_actionlint_today_carries_no_wiring_step(self):
+        # The repository-tree read on current main: actionlint.yml
+        # runs five Python gates but not this suite, so the detector
+        # must read False there (the state both docs' caveat
+        # describes). The day the wiring lands this test flips to
+        # True and is updated in the same PR - it is the guard
+        # against the wiring landing in a renamed job with the suite
+        # still unwired, or vice versa.
+        self.assertFalse(
+            self._actionlint_runs_this_suite(),
+            "actionlint.yml appears to run this suite while both docs "
+            "still carry the #939 caveat - if the wiring landed, drop "
+            "the caveat from both docs in the same PR; if not, the "
+            "detector matched a line it should not (a comment or an "
+            "unrelated mention): check SUITE_INVOCATION_RE",
+        )
 
     # ------------------------------------------------------------------
     # The gate itself: the grace-period switch stays honest

@@ -490,7 +490,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `.github/workflows/**` entry, so a workflow-file-only PR — the
   instance-five shape — skips that job and merges without seeing the
   verdict; the gate reaches such changes only on the daily scheduled
-  run and the post-merge push. Treat a
+  run and the post-merge push. The #939 fix is to run this suite from
+  `actionlint.yml`'s `workflow-paths` job (the job that always runs
+  on workflow-file PRs), and the suite derives its caveat from both
+  surfaces, so the wiring PR that lands the step must drop this
+  caveat in the same change. Treat a
   `scheduled-workflow failure-signal drift gate` failure as instance
   five of the #441/#551/#620/#926 class: add the missing display name
   to the watch list and the lockstep edits the invariants suite and
