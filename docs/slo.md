@@ -440,7 +440,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `alert-canary.yml` carries an `if: always()` `canary-summary` step
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
-  step ids), so every canary run's log carries the `CANARY_SUMMARY:`
+   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
  line. **The record carries all four detector windows** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
@@ -468,7 +468,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
-  The   line. The canary's three detector steps (alert-liveness,
+  The canary's three detector steps (alert-liveness,
   patrol-liveness, weekly-stale) each carry `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the
