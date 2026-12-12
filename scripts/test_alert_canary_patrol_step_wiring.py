@@ -62,6 +62,8 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_alert_canary_step import step_body
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 
@@ -98,16 +100,9 @@ PREFIX_STRIP = "COUNT=${COUNT#run_count=}"
 
 
 def _step_body(text: str) -> str:
-    """Return the step's own lines, from its ``- name:`` to the next
-    ``- name:``/job key at the same or lower indentation (or EOF)."""
-    start = text.find(STEP_NAME)
-    if start == -1:
-        return ""
-    tail = text[start:]
-    end = re.search(r"\n(      - name: |    [a-zA-Z])", tail[1:])
-    if end:
-        return tail[: end.start() + 1]
-    return tail
+    """The shared step slicer (``lib_alert_canary_step``), bound to
+    this suite's step name."""
+    return step_body(text, STEP_NAME)
 
 
 class AlertCanaryPatrolStepWiringTests(unittest.TestCase):

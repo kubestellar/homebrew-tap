@@ -81,6 +81,15 @@ branch = True
 #     lib_wiring_doc_drift above. A silent regression here could let a
 #     gate's doc-drift assertions weaken while every suite keeps
 #     passing.
+#   * lib_alert_canary_step.py - the shared alert-canary step slicer
+#     (one step's own lines, from its ``- name:`` to the next
+#     step/job key) the patrol-liveness and summary/weekly
+#     step-wiring suites import, extracted when the second suite's
+#     inline copy of the first's 11-line helper tripped the jscpd
+#     ratchet (baseline 0). Same discovery-imported duty shape as
+#     lib_wiring_doc_drift above. A silent regression here could let
+#     both suites' step-existence and step-shape pins drift while
+#     every suite keeps passing.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -94,6 +103,7 @@ include =
     scripts/check_burst_tracker_closes.py
     scripts/lib_wiring_doc_drift.py
     scripts/lib_gate_doc_drift.py
+    scripts/lib_alert_canary_step.py
 
 [report]
 show_missing = True

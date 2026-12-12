@@ -36,7 +36,8 @@ own contract by exporting the env themselves, so a step that feeds
 the mode nothing passes them all. This suite pins the workflow side,
 the same one-pin-per-fact shape
 ``scripts/test_alert_canary_patrol_step_wiring.py`` established for
-the patrol-liveness step.
+the patrol-liveness step, sharing its step slicer through
+``scripts/lib_alert_canary_step.py``.
 
 Pinned facts (all enforced unconditionally - both steps exist and are
 wired on main):
@@ -66,10 +67,8 @@ file even on doc-only PRs the paths filter skips.
 
 import re
 import unittest
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
+from lib_alert_canary_step import read_alert_canary, step_body
 
 SUMMARY_STEP_NAME = "- name: Emit canary CI-observability summary"
 WEEKLY_STEP_NAME = "- name: Check weekly workflows are not stale"
@@ -93,25 +92,14 @@ _WEEKLY_BODY_MODE_RE = re.compile(
 )
 
 
-def _step_body(text: str, step_name: str) -> str:
-    """Return one step's own lines, from its ``- name:`` to the next
-    ``- name:``/job key at the same or lower indentation (or EOF)."""
-    start = text.find(step_name)
-    if start == -1:
-        return ""
-    tail = text[start:]
-    end = re.search(r"\n(      - name: |    [a-zA-Z])", tail[1:])
-    if end:
-        return tail[: end.start() + 1]
-    return tail
 
 
 class AlertCanarySummaryWeeklyStepWiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.canary_text = ALERT_CANARY.read_text(encoding="utf-8")
-        cls.summary_step = _step_body(cls.canary_text, SUMMARY_STEP_NAME)
-        cls.weekly_step = _step_body(cls.canary_text, WEEKLY_STEP_NAME)
+        cls.canary_text = read_alert_canary()
+        cls.summary_step = step_body(cls.canary_text, SUMMARY_STEP_NAME)
+        cls.weekly_step = step_body(cls.canary_text, WEEKLY_STEP_NAME)
 
     def test_summary_step_exists(self):
         # The step's absence is itself the regression this family
