@@ -208,10 +208,13 @@ jobs:
 
       - name: Enforce shell coverage gate
         env:
-          # Ratchet enforced at ~60% observed baseline across 3+ runs.
-          # Do not lower this value once it is set — same discipline as
-          # the Python 100% ratchet.
-          SHELL_COVERAGE_MIN: "60"
+          # Ratchet raised 60 -> 80 (issue #990's second half): the
+          # observed main floor is 82.36% (80.77 on Dec 8, 81.33 on
+          # Dec 11, 82.36 since), and 80 (not 82) leaves the observed
+          # run-to-run variance headroom while closing most of the
+          # 22-point gap. Do not lower this value once it is set —
+          # same discipline as the Python 100% ratchet.
+          SHELL_COVERAGE_MIN: "80"
         run: bash scripts/shell_coverage_gate.sh
 
       - name: Upload shell coverage report
