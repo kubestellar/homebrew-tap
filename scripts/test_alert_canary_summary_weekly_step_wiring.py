@@ -101,6 +101,16 @@ class AlertCanarySummaryWeeklyStepWiringTests(unittest.TestCase):
         cls.summary_step = step_body(cls.canary_text, SUMMARY_STEP_NAME)
         cls.weekly_step = step_body(cls.canary_text, WEEKLY_STEP_NAME)
 
+    def test_step_body_returns_empty_for_an_absent_step(self):
+        # The shared slicer's absent-step branch: a workflow text that
+        # does not carry the step yields "" (not a crash, not the whole
+        # text), which is what lets the existence tests above report
+        # the gap with their own rename guidance. The 100% coverage
+        # ratchet measures this module through the suites that import
+        # it, so the branch needs a direct test.
+        self.assertEqual(step_body("name: Alert Workflow Canary\n", WEEKLY_STEP_NAME), "")
+        self.assertEqual(step_body("", SUMMARY_STEP_NAME), "")
+
     def test_summary_step_exists(self):
         # The step's absence is itself the regression this family
         # catches (the record's wiring is the #971/#839 half); a
