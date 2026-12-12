@@ -28,6 +28,18 @@ jobs:
 
       - name: Check alert workflow ran in last 24h
         id: alert-liveness
+        # Guard (issue #987): this step's alarm branch exits 1 by
+        # design after filing its dead-alert tracker, and an
+        # unguarded failure would skip every later detector step
+        # (patrol-liveness, the summary, weekly-stale) for the run -
+        # the canary detecting one dead window would blind itself to
+        # all the others. `if: always()` keeps each detector's
+        # measurement independent of the earlier detectors' verdicts
+        # (the same property the summary step below already carries,
+        # and console's patrol / docs' canary carry on their
+        # equivalent steps); the step's own exit contract is
+        # unchanged, so a detected window still reds the job.
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -82,6 +94,15 @@ jobs:
 
       - name: Check startup-failure patrol ran in last 24h
         id: patrol-liveness
+        # Guard (issue #987): same independence property as the
+        # alert-liveness step above - this step's dead-patrol alarm
+        # exits 1 by design, and without `if: always()` it would
+        # skip the weekly-stale measurement below (and, because the
+        # summary step sits between them, red the record's
+        # PATROL_LIVENESS leg without measuring the weekly window
+        # that follows it). The step's own exit contract is
+        # unchanged.
+        if: always()
         # Liveness half for #837: the patrol is the only detector for
         # the pull_request_target startup_failure burst class, and a
         # patrol that never runs at all is invisible to every arm -
@@ -176,6 +197,12 @@ jobs:
             scripts/workflow_failure_notify.sh canary-summary
 
       - name: Check weekly workflows are not stale
+        # Guard (issue #987): same independence property as the two
+        # liveness steps above - a stale-workflow verdict exits 1 by
+        # design, and any future step appended after this one must
+        # not inherit a skip on the day a weekly alarm fires. The
+        # step's own exit contract is unchanged.
+        if: always()
         # Weekly-liveness half (#877's wiring, issue #971): four
         # workflows run on a weekly cron (codeql.yml Mon 04:00,
         # scorecard.yml Mon 06:00, fuzz.yml Mon 08:00, actionlint.yml
