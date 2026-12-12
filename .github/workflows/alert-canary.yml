@@ -150,9 +150,20 @@ jobs:
         # the job). PATROL_LIVENESS carries the patrol-liveness
         # step's outcome the same way. Both delegated to the tested
         # canary-summary mode of scripts/workflow_failure_notify.sh
-        # (test_workflow_failure_notify_canary_summary.sh).
+        # (test_workflow_failure_notify_canary_summary.sh). GH_TOKEN is
+        # bound for the re-query below (#982): the job's checkout sets
+        # persist-credentials: false, so without this binding the
+        # canary-run-count call inside this step is the one credential-
+        # less gh api query in the job - it fell back to the anonymous
+        # 60/hour limit on this step's first scheduled run and its
+        # `gh: To use GitHub CLI in a GitHub Actions workflow` refusal
+        # made the record's run_count read the fallback `unknown` on
+        # every canary run, where every sibling query in the job is
+        # authenticated (the three steps around this one all bind
+        # GH_TOKEN for the same read).
         if: always()
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           ALERT_FILE: scheduled-workflow-failure-issue.yml
           CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
@@ -189,13 +200,23 @@ jobs:
         run: |
           set -uo pipefail
           failed=0
+          # WEEKLY_FILE is exported once per iteration, before the
+          # verdict query: weekly-stale's `require WEEKLY_FILE` reads
+          # the environment, and the shell `for` loop variable alone
+          # does not reach a subprocess. #972's wiring learned this on
+          # the first scheduled run (run 48943069796): the query
+          # refused four times with `missing required env var
+          # WEEKLY_FILE`, the `|| { failed=1; continue; }` arm red the
+          # job for all four weekly files, and the alert workflow
+          # filed the canary tracker (#983) before a single verdict
+          # had been resolved.
           for WEEKLY_FILE in codeql.yml scorecard.yml fuzz.yml actionlint.yml; do
+            export WEEKLY_FILE
             VERDICT=$(scripts/workflow_failure_notify.sh weekly-stale) || { failed=1; continue; }
             echo "$WEEKLY_FILE: $VERDICT"
             case "$VERDICT" in
               verdict=fresh*) continue ;;
               *)
-                export WEEKLY_FILE
                 AGE_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*age_hours=\([0-9]*\).*/\1/p')
                 LIMIT_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*limit_hours=\([0-9]*\).*/\1/p')
                 # age_hours=unknown (a workflow with no runs at all - the
