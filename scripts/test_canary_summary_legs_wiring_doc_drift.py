@@ -46,12 +46,14 @@ ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 
-# The recorded wiring state (#25697 convention): False while the
-# workflow half stays with a workflows-capable lane (this lane's token
-# cannot push .github/workflows/). The lane that lands the env
-# bindings, the weekly step's $GITHUB_OUTPUT tally and the stuck step's
-# outputs capture MUST flip this to True in the same change.
-SUMMARY_STEP_BINDS_ALL_LEGS = False
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed - the summary step's env binds all six legs
+# (WEEKLY_* from the weekly step's $GITHUB_OUTPUT tally, STUCK_* from
+# the stuck step's outputs capture, PATROL_LIVENESS from the
+# patrol-liveness step's outcome). If the bindings are ever lost or a
+# leg renamed, this constant disagrees with the tree and the suite
+# fails here in both directions.
+SUMMARY_STEP_BINDS_ALL_LEGS = True
 
 # The env legs the summary step must bind once the workflow half lands.
 _LEG_BIND_RES = [

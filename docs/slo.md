@@ -460,14 +460,15 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   on any leg (`status: query_error`, `weekly_error` non-zero, or
   `stuck_status: query_error` - the summary step re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
-  out) or that step's own alarm exit. **The summary step does not yet
-  bind the new legs** (the workflow half of #978: the weekly step's
-  `$GITHUB_OUTPUT` tally, the stuck step's outputs capture, and the
-  summary step's `WEEKLY_*`/`STUCK_*` env bindings live under
-  `.github/workflows/` and need a workflows-capable lane; until it
-  lands, every run's record carries the legs at their `unknown`
-  defaults - visible, not silent, which is the point of the
-  absent-measurement polarity). The
+  out) or that step's own alarm exit. **The summary step binds all
+  six legs** (the workflow half of #978: the weekly step writes its
+  `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
+  before its alarm branch, and the summary step's `env:` binds
+  `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a
+  leg reading `unknown` means its step genuinely did not run in that
+  invocation - a skipped weekly window or a stuck step that never
+  reached its outputs - never a binding that silently went missing.
+  The
   canary is the alerting layer's own watchdog (the one scheduled
   workflow in this repository whose green run otherwise leaves nothing
   grep-able behind but a free-text run-count echo), and the only one

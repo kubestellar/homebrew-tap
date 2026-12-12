@@ -101,13 +101,13 @@ when triaging a red canary run: `weekly_error` non-zero or
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero or
 `stuck_status: stuck` on a green job is the canary working — the
-tracker the detected step filed is the alarm. **The summary step does
-not yet bind the new legs** (the workflow half of #978: the weekly
-step's `$GITHUB_OUTPUT` tally, the stuck step's outputs capture and
-the summary step's `WEEKLY_*`/`STUCK_*` env bindings live under
-`.github/workflows/` and need a workflows-capable lane), so until that
-lands every run's record carries the patrol, weekly and stuck legs at
-their `unknown` defaults — visible, not silent.
+tracker the detected step filed is the alarm. **The summary step binds
+all six legs** (the workflow half of #978: the weekly step writes its
+`$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
+before its alarm branch, and the summary step's `env:` binds
+`WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a leg
+reading `unknown` means its step genuinely did not run in that
+invocation — visible, not silent.
 
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback
