@@ -134,37 +134,8 @@ jobs:
           fi
           exit 1
 
-      - name: Emit canary CI-observability summary
-        # The canary's own outcome record (#839's wiring half, issue
-        # #971): a bounded, stdout-only CANARY_SUMMARY line (the
-        # every-sibling-emits-one convention of the patrol's
-        # PATROL_SUMMARY, the close audit's AUDIT_SUMMARY and the
-        # unit-test job's records) so a healthy window, the canary's
-        # stale alarm condition and a dead query are distinguishable
-        # in the job log. CANARY_STATUS keys on the alert-liveness
-        # step's own exit path: 'pass' when the alert workflow ran in
-        # the window, 'stale' when the count was zero (the detected
-        # state - the alarm already filed), 'query_error' when the
-        # count query itself failed (run_count unknown - never a
-        # clean zero - and the mode exits 1 so the dead query reds
-        # the job). PATROL_LIVENESS carries the patrol-liveness
-        # step's outcome the same way. Both delegated to the tested
-        # canary-summary mode of scripts/workflow_failure_notify.sh
-        # (test_workflow_failure_notify_canary_summary.sh).
-        if: always()
-        env:
-          REPOSITORY: ${{ github.repository }}
-          ALERT_FILE: scheduled-workflow-failure-issue.yml
-          CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
-          RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
-          PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'skipped' }}
-        run: |
-          COUNT=$(scripts/workflow_failure_notify.sh canary-run-count || echo run_count=unknown)
-          COUNT=${COUNT#run_count=}
-          CANARY_STATUS="${CANARY_STATUS:-query_error}" RUN_COUNT="${COUNT:-unknown}" \
-            scripts/workflow_failure_notify.sh canary-summary
-
       - name: Check weekly workflows are not stale
+        id: weekly
         # Weekly-liveness half (#877's wiring, issue #971): four
         # workflows run on a weekly cron (codeql.yml Mon 04:00,
         # scorecard.yml Mon 06:00, fuzz.yml Mon 08:00, actionlint.yml
@@ -189,12 +160,23 @@ jobs:
         run: |
           set -uo pipefail
           failed=0
+          weekly_fresh=0
+          weekly_stale=0
+          weekly_error=0
           for WEEKLY_FILE in codeql.yml scorecard.yml fuzz.yml actionlint.yml; do
-            VERDICT=$(scripts/workflow_failure_notify.sh weekly-stale) || { failed=1; continue; }
+            VERDICT=$(scripts/workflow_failure_notify.sh weekly-stale) || {
+              failed=1
+              weekly_error=$((weekly_error + 1))
+              continue
+            }
             echo "$WEEKLY_FILE: $VERDICT"
             case "$VERDICT" in
-              verdict=fresh*) continue ;;
+              verdict=fresh*)
+                weekly_fresh=$((weekly_fresh + 1))
+                continue
+                ;;
               *)
+                weekly_stale=$((weekly_stale + 1))
                 export WEEKLY_FILE
                 AGE_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*age_hours=\([0-9]*\).*/\1/p')
                 LIMIT_HOURS=$(printf '%s' "$VERDICT" | sed -n 's/.*limit_hours=\([0-9]*\).*/\1/p')
@@ -223,4 +205,118 @@ jobs:
                 ;;
             esac
           done
+          # The record's weekly legs (#978's workflow half): the tallies
+          # are written once after the loop, so a dead query still
+          # writes its tally (error >= 1) and the canary-summary mode's
+          # WEEKLY_ERROR guard reds the summary step rather than reading
+          # the window as clean. A stale verdict is a detected state,
+          # not an error: it files its tracker above and the record
+          # carries it as the stale tally.
+          echo "fresh=$weekly_fresh" >> "$GITHUB_OUTPUT"
+          echo "stale=$weekly_stale" >> "$GITHUB_OUTPUT"
+          echo "error=$weekly_error" >> "$GITHUB_OUTPUT"
           exit "$failed"
+
+      - name: Check for stuck queued runs
+        # The run-that-never-starts leg (issue #971's folded finding,
+        # the workflow half of the tested stuck-queued-count mode of
+        # scripts/startup_failure_patrol.sh): a run that enters
+        # `queued` and never starts has no conclusion, no jobs and no
+        # events, so every other detector in this canary is blind to
+        # it - the liveness steps above count their own workflows'
+        # runs, and the weekly-stale step reads the newest run's age,
+        # while a zombie queued run never concludes anything. The
+        # count comes from the mode's server-side created=*.. window
+        # (STUCK_THRESHOLD_HOURS, default 6) which excludes
+        # legitimately-queued young runs server-side, and the exit
+        # contract mirrors the liveness modes - 0 on a successful
+        # query whether the count is zero or non-zero (the alarm
+        # branch belongs to this step), 1 on a failed or unparsable
+        # query, which under this step's default `bash -e` reds the
+        # canary job instead of reading as a clean queue. The mode
+        # prints one run_count=<N> line, so the plain
+        # capture-then-strip read propagates the mode's exit status.
+        # The status/count outputs are the record's stuck legs
+        # (#978's workflow half, the console #25737 one-pass capture
+        # shape): written before the alarm branch so a detected or
+        # dead state still reaches the summary step below.
+        id: stuck
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          COUNT=$(scripts/startup_failure_patrol.sh stuck-queued-count)
+          COUNT=${COUNT#run_count=}
+          echo "Runs stuck queued older than the threshold: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            echo "status=clean" >> "$GITHUB_OUTPUT"
+            echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=stuck" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          # Dedup onto one stable title so a multi-day zombie comments
+          # one issue instead of filing one per day: the same shape the
+          # liveness steps above use, through the tested
+          # check-existing-issue mode. The capture-then-strip read
+          # keeps the mode's exit 1 fatal under bash -e.
+          WORKFLOW_NAME="run stuck in queued and never started"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME
+          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          BODY="A workflow run has been \`queued\` with zero jobs for longer than the stuck threshold (${COUNT} run(s) currently match). A run that never starts has no conclusion, so no failure-based alert can see it; on a PR-gating workflow this silently blocks the merge with a pending check no gate can red. Find the stuck run(s): \`gh api \"repos/$REPOSITORY/actions/runs?status=queued&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\`, then cancel each \`gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel\` (a maintainer step; agent tokens are denied the Actions write endpoints). See runbooks/scheduled-workflow-failure.md, the run-that-never-starts paragraph."
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
+          else
+            gh label create workflow-failure --repo "$REPOSITORY" \
+              --description "Automated: a workflow-failure class the alert gates cannot see" \
+              --color d93f0b 2>/dev/null || true
+            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
+              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
+          fi
+          exit 1
+
+      - name: Emit canary CI-observability summary
+        # The canary's own outcome record (#839's wiring half, issue
+        # #971): a bounded, stdout-only CANARY_SUMMARY line (the
+        # every-sibling-emits-one convention of the patrol's
+        # PATROL_SUMMARY, the close audit's AUDIT_SUMMARY and the
+        # unit-test job's records) so a healthy window, the canary's
+        # stale alarm condition and a dead query are distinguishable
+        # in the job log. CANARY_STATUS keys on the alert-liveness
+        # step's own exit path: 'pass' when the alert workflow ran in
+        # the window, 'stale' when the count was zero (the detected
+        # state - the alarm already filed), 'query_error' when the
+        # count query itself failed (run_count unknown - never a
+        # clean zero - and the mode exits 1 so the dead query reds
+        # the job). PATROL_LIVENESS carries the patrol-liveness
+        # step's outcome the same way, and the WEEKLY_* tallies carry
+        # the weekly-liveness step's verdict counts (fresh/stale plus
+        # the dead-query error tally - #978's record legs: a non-zero
+        # WEEKLY_ERROR reds this step so a dead weekly query cannot
+        # read as a clean window in the record). Every leg defaults to
+        # the literal 'unknown' when its step did not run, never a
+        # clean-looking value (the absent-measurement polarity).
+        # Delegated to the tested canary-summary mode of
+        # scripts/workflow_failure_notify.sh
+        # (test_workflow_failure_notify_canary_summary.sh).
+        if: always()
+        env:
+          REPOSITORY: ${{ github.repository }}
+          ALERT_FILE: scheduled-workflow-failure-issue.yml
+          CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
+          RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
+          PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'unknown' }}
+          WEEKLY_FRESH: ${{ steps.weekly.outputs.fresh || 'unknown' }}
+          WEEKLY_STALE: ${{ steps.weekly.outputs.stale || 'unknown' }}
+          WEEKLY_ERROR: ${{ steps.weekly.outputs.error || 'unknown' }}
+          STUCK_STATUS: ${{ steps.stuck.outputs.status || 'unknown' }}
+          STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
+        run: |
+          COUNT=$(scripts/workflow_failure_notify.sh canary-run-count || echo run_count=unknown)
+          COUNT=${COUNT#run_count=}
+          CANARY_STATUS="${CANARY_STATUS:-query_error}" RUN_COUNT="${COUNT:-unknown}" \
+            scripts/workflow_failure_notify.sh canary-summary
+
