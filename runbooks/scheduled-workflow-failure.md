@@ -1021,11 +1021,13 @@ done
   trigger the dispatch-and-verify rule below exists for, the fix was a
   one-word argv move verified green locally, and the rule's exact
   command was not run - the keyword closed the tracker instead. The
-  first close has no dispatch option at all: the canary carries no
-  `workflow_dispatch` trigger, so even a maintainer following the
-  dispatch rule cannot verify a canary fix before the next 06:30 UTC
-  cron (the gap [#993](https://github.com/kubestellar/homebrew-tap/issues/993)
-  tracks). Both fixes therefore landed unverified by a single
+  first close is the same avoidable shape one layer up: the canary
+  DOES carry a `workflow_dispatch` trigger (beside its `schedule:`
+  entry since it was created, #709), so the dispatch-and-verify rule
+  is followable for a canary fix the same minute (`gh workflow run
+  alert-canary.yml --repo kubestellar/homebrew-tap`) - it simply was
+  never taught for the canary, and no dispatch run of either workflow
+  exists. Both fixes therefore landed unverified by a single
   execution, and the next firing of either failure will file a *fresh*
   issue rather than continue the closed tracker's timeline - the exact
   fork this section's #867 -> #890 -> #906 record documents. The close
@@ -1037,9 +1039,11 @@ done
   2026-12-13 slots (canary 06:30 UTC, patrol 08:13 UTC) run green; if
   either reddens, **reopen the corresponding tracker** so the
   recurrence continues the original timeline instead of forking a new
-  one, and run the patrol's dispatch (`gh workflow run
-  startup-failure-patrol.yml --repo kubestellar/homebrew-tap`) rather
-  than waiting for the cron.
+  one, and run the failed workflow's dispatch rather than waiting for
+  the cron - the patrol's (`gh workflow run
+  startup-failure-patrol.yml --repo kubestellar/homebrew-tap`) and the
+  canary's (`gh workflow run alert-canary.yml --repo
+  kubestellar/homebrew-tap`) both exist for exactly this.
 - **The close event itself is audited, not just trusted, one verdict
   per close event.**
   `scripts/check_burst_tracker_closes.py` re-derives the contract

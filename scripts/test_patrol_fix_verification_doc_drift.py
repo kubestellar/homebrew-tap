@@ -64,6 +64,9 @@ SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 PATROL_WORKFLOW = (
     REPO_ROOT / ".github" / "workflows" / "startup-failure-patrol.yml"
 )
+CANARY_WORKFLOW = (
+    REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
+)
 
 # Multi-line phrases are pinned as regexes whose line breaks are `\s+`,
 # so they survive a cosmetic re-wrap of the runbook (indentation or line
@@ -165,8 +168,11 @@ DEC12_PATROL_DISPATCH_MISSED_RE = _reflow_safe(
     "the rule's exact command was not run - the keyword closed the "
     "tracker instead"
 )
-DEC12_CANARY_NO_DISPATCH_RE = _reflow_safe(
-    "the canary carries no `workflow_dispatch` trigger"
+DEC12_CANARY_DISPATCH_TEACHABLE_RE = _reflow_safe(
+    "the canary DOES carry a `workflow_dispatch` trigger"
+)
+DEC12_CANARY_DISPATCH_COMMAND_RE = _reflow_safe(
+    "gh workflow run alert-canary.yml --repo kubestellar/homebrew-tap"
 )
 DEC12_AUDIT_SCOPE_GAP_RE = _reflow_safe(
     "the keyword ban still has no mechanical enforcement for any "
@@ -185,6 +191,7 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
         cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
         cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
         cls.patrol_text = PATROL_WORKFLOW.read_text(encoding="utf-8")
+        cls.canary_text = CANARY_WORKFLOW.read_text(encoding="utf-8")
 
     # ------------------------------------------------------------------
     # Rule 1: no closing keyword for the auto-filed issue in the fix PR.
@@ -531,19 +538,50 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "was skipped",
         )
 
-    def test_dec12_record_states_the_canary_has_no_dispatch(self):
-        # The structural half of the finding: the dispatch rule
-        # cannot be followed for the canary at all, because the
-        # workflow has no workflow_dispatch trigger. Dropping this "
-        # sentence hides why the #983 close had no alternative.
+    def test_dec12_record_states_the_canary_dispatch_rule_is_followable(self):
+        # The structural half of the finding, corrected against the
+        # workflow file itself: the canary DOES carry the
+        # workflow_dispatch trigger (beside its schedule entry since
+        # #709), so the #983 close was as avoidable as the #985 one -
+        # the dispatch-and-verify rule simply was never taught for
+        # the canary. The record must keep saying the rule is
+        # followable, or a future responder waits for the cron again.
         self.assertRegex(
             self.runbook_text,
-            DEC12_CANARY_NO_DISPATCH_RE,
+            DEC12_CANARY_DISPATCH_TEACHABLE_RE,
             "the 2026-12-12 record no longer states that the canary "
-            "carries no workflow_dispatch trigger; without it a "
-            "responder cannot see why the #983 close had no faster "
-            "verification path (the one-line trigger addition is "
-            "specced on issue #993 for a workflows-capable lane)",
+            "carries a workflow_dispatch trigger and the "
+            "dispatch-and-verify rule is followable for a canary fix; "
+            "without it a responder repeats the #983 close's wait for "
+            "the cron (the original record's 'no dispatch trigger' "
+            "claim was wrong - see the canary workflow pin below)",
+        )
+
+    def test_dec12_record_names_the_canary_dispatch_command(self):
+        # The rule must be actionable for the canary the same way the
+        # patrol rule is: the exact command, not a pointer.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_CANARY_DISPATCH_COMMAND_RE,
+            "the 2026-12-12 record no longer names the canary's "
+            "dispatch command; the patrol rule's own pin holds that "
+            "naming the exact command is what makes a 2am responder "
+            "able to follow it",
+        )
+
+    def test_canary_workflow_still_has_dispatch_trigger(self):
+        # The corrected record's claim is checked against the
+        # workflow file itself, the same way the patrol's dispatch
+        # pin works: the trigger the taught command depends on must
+        # exist, or the record's followable-rule sentence becomes the
+        # new false claim.
+        self.assertRegex(
+            self.canary_text,
+            _DISPATCH_TRIGGER_RE,
+            "alert-canary.yml no longer carries a workflow_dispatch "
+            "trigger; the 2026-12-12 record's dispatch-and-verify "
+            "teaching for the canary cannot be followed and must be "
+            "re-derived",
         )
 
     def test_dec12_record_states_the_audit_scope_gap(self):
