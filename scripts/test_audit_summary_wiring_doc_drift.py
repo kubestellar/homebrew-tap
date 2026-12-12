@@ -71,6 +71,24 @@ _WIRING_ACT_RE = re.compile(
     r"check_burst_tracker_closes\.py[^\n#]*--summary"
 )
 
+# The argv-order act (kubestellar/homebrew-tap#985): the audit script's
+# parser takes ``--audit REPOSITORY`` (a flag that consumes a value),
+# so ``--audit --summary "$REPOSITORY"`` makes argparse read ``--summary``
+# as ``--audit``'s argument and then reject the trailing repository with
+# "argument --audit: expected one argument" (exit 2) - the wiring act's
+# regex is satisfied by the broken order because it only checks that the
+# flag appears on the command line, never that the argv is valid for the
+# parser. The wiring PR's CI never executes the scheduled path it lands,
+# so only the scheduled run itself proved the argv shape (#982/#983's
+# class, this repository's third first-fire failure of wiring PR #972).
+# The rule: ``--summary`` must not sit between ``--audit`` and its
+# repository value; any of ``--summary --audit <repo>``,
+# ``--audit <repo> --summary``, or ``--summary=<...}`` forms are valid
+# for the parser, the broken order is not.
+_ARGV_ORDER_BAD_RE = re.compile(
+    r"check_burst_tracker_closes\.py[^\n#]*--audit\s+--summary"
+)
+
 # Both pending pins, anchored to the AUDIT_SUMMARY record this entry
 # is about on both sides of the flip (the #892 lesson).
 SLO_PENDING_RE = reflow_safe(
@@ -218,6 +236,28 @@ class AuditSummaryWiringDocDriftTests(unittest.TestCase):
                 "its grep-for-the-record diagnostic while the workflow "
                 "passes no --summary flag; the paragraph's verification "
                 "path for the unwired state was dropped",
+            )
+
+    def test_wiring_argv_is_valid_for_the_parser(self):
+        # The argv-order act (kubestellar/homebrew-tap#985): a wiring
+        # line whose argv argparse rejects satisfies the wiring-act
+        # regex above while reddening the scheduled patrol run at its
+        # first fire - the wiring PR's CI never executes the scheduled
+        # path it lands. The parser takes ``--audit REPOSITORY`` (a
+        # flag consuming a value), so ``--summary`` must not sit
+        # between ``--audit`` and the repository. Red-first: the
+        # pre-#985 workflow line (``--audit --summary "$REPOSITORY"``)
+        # fails this assertion while passing every other case in this
+        # suite.
+        for line in _wired_lines(self.patrol_text):
+            self.assertIsNone(
+                _ARGV_ORDER_BAD_RE.search(line),
+                "startup-failure-patrol.yml invokes "
+                "check_burst_tracker_closes.py with `--audit --summary` "
+                "- argparse reads --summary as --audit's value and "
+                "rejects the trailing repository (exit 2, kubestellar/"
+                "homebrew-tap#985). Put --summary before --audit or "
+                "after the repository value: " + line.strip(),
             )
 
     def test_docs_name_the_regression_suite(self):

@@ -349,11 +349,14 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "this pin in the same PR",
         )
         self.assertIn(
-            "check_burst_tracker_closes.py --audit",
+            "check_burst_tracker_closes.py --summary --audit",
             self.patrol_text,
             "the patrol's audit step no longer invokes "
-            "check_burst_tracker_closes.py --audit: the step name "
-            "survived but the tested script half is unwired",
+            "check_burst_tracker_closes.py --summary --audit: the "
+            "step name survived but the tested script half is "
+            "unwired (kubestellar/homebrew-tap#985 fixed the flag "
+            "order: --summary must not sit between --audit and its "
+            "repository value, argparse rejects that argv)",
         )
 
     def test_patrol_workflow_guards_the_audit_on_list_success(self):

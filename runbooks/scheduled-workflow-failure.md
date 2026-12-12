@@ -1052,10 +1052,17 @@ done
   `pass` (violations reported, exit 0) distinguishable from
   `query_error` (counts `unknown`, never 0, exit 1), so a dead query
   cannot read as a clean audit. The patrol's step passes the flag
-  (`python3 scripts/check_burst_tracker_closes.py --audit --summary
+  (`python3 scripts/check_burst_tracker_closes.py --summary --audit
   "$REPOSITORY"`), so every patrol run's log carries the
   `AUDIT_SUMMARY:` line alongside the per-close verdict lines and the
-  prose summary line above.
+  prose summary line above. The flag order is not cosmetic: the parser
+  takes `--audit REPOSITORY` (a flag that consumes a value), so an
+  `--audit --summary` argv makes argparse read `--summary` as
+  `--audit`'s argument and reject the trailing repository with exit 2
+  (kubestellar/homebrew-tap#985, the wiring PR's CI never executing the
+  scheduled path it lands); `scripts/test_audit_summary_wiring_doc_drift.py`
+  now holds the order itself, a fact the wiring-act regex alone could not
+  see.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without
