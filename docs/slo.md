@@ -411,8 +411,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   line (the wiring-state suite
   `scripts/test_audit_summary_wiring_doc_drift.py` holds this entry to
   the workflow's argv in both directions).
-- **Alert-canary health** will have the matching structured-summary record
-  for the canary itself once the workflow step that invokes it lands:
+- **Alert-canary health** has the matching structured-summary record
+  for the canary itself, landed by the workflow step that invokes it:
   `scripts/workflow_failure_notify.sh` (tested in
   `scripts/test_workflow_failure_notify_canary_summary.sh`) gained a
   `canary-summary` mode that emits a bounded `CANARY_SUMMARY:` line
@@ -425,12 +425,12 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   failed query (`query_error`, run_count `unknown` — never a clean
   zero — and exit 1), so a green canary run leaves a grep-able outcome
   behind and a dead query cannot read as a healthy window. The
-  `run_count` the record will carry is a **window count**: the
+  `run_count` the record carries is a **window count**: the
   `canary-run-count` query reads the Actions API's server-computed
   `total_count` for its lookback window (`gh api` on the workflow's
   runs endpoint with the window passed server-side as the `created=`
   range parameter), so a busy day (2026-12-07: 182 alert-workflow runs
-  in 24h) counts as 182 once the record is wired. This took two steps:
+  in 24h) counts as 182 in the wired record. This took two steps:
   bounding the fetched page to the window server-side alone was not
   enough — a window-bounded `--limit 100` page still reported `min(
   runs_in_window, 100)`, and on 2026-12-08 the mode printed exactly
@@ -445,10 +445,10 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   canary is the alerting layer's own watchdog (the one scheduled
   workflow in this repository whose green run otherwise leaves nothing
   grep-able behind but a free-text run-count echo), and the only one
-  still running repo scripts with no structured record once the patrol's
-  lands, so its own outcome record closes the same
+  that was still running repo scripts with no structured record once
+  the patrol's record landed; its own outcome record closes the same
   every-sibling-emits-one gap the fuzz/brew-ci/unittest/jscpd/patrol
-  records closed for their steps once wired. The `canary-run-count`,
+  records closed for their steps. The `canary-run-count`,
   `check-existing-issue` and `canary-body` modes stay stdout-only
   unchanged (the workflow captures the first in a command substitution;
   the others' stdout feeds issue bodies). The canary's dedup read
@@ -708,8 +708,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   a refactor, or GitHub's 60-day scheduled-workflow inactivity
   auto-disable) produces zero events, so the alert cannot see it; the
   canary's 24h liveness check watches only
-  `scheduled-workflow-failure-issue.yml` itself (and, once the #837
-  wiring lands, the patrol — both near-daily); and this document's
+  `scheduled-workflow-failure-issue.yml` itself (and the patrol since
+  the #837 wiring landed — both near-daily); and this document's
   "fraction of scheduled runs that succeed" SLI is vacuous with no runs
   in the denominator. A weekly period also means up to seven days of
   blindness before a human could even suspect the loss. The historical
