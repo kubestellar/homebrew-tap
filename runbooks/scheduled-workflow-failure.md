@@ -30,7 +30,7 @@ The alert workflow itself is monitored by
 `Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
 workflow was disabled (60 days of inactivity) or its trigger list was broken.
 
-A red run of the alert workflow or the patrol whose
+A red run of the alert workflow, the patrol, or the canary whose
 `Check for existing open issue` step log says `gh issue list failed` is
 the **dead dedup query** mode: the dedup step's query itself failed
 (rate limit, API outage, expired token), and the step fails the job
@@ -42,31 +42,9 @@ rule the canary's run-count query follows. Nothing was filed by that
 run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
-
-**The canary is not in that contract yet** (pending the read-shape fix
-in `alert-canary.yml`): its two liveness steps read the tested
-`check-existing-issue` mode through a `| sed` pipeline
-(`EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue |
-sed -n 's/^issue_number=//p')`), and under the step's default
-`bash -e` (no pipefail) a pipeline returns the *last* command's status,
-so `sed`'s 0 swallows the mode's exit 1 — the exact swallow the
-run-count read in the same step was reworked away from (PR #849's
-commit message names it: "a `| sed` pipeline would return sed's status
-0 under this step's default bash -e (no pipefail) and swallow the
-mode's exit 1"). A dead dedup query in the canary therefore reads as
-*no open issue*, and the step files a duplicate
-`Workflow failure: ...` issue for an alarm an open issue already
-tracks, then exits 1 — a red run that **did** file, the inverse of the
-paragraph above. Until the two read sites flip to the capture-then-strip
-shape the patrol and the alert workflow use
-(`OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)`
-then strip the line), triage a red canary run whose step log says
-`gh issue list failed` by checking whether a same-titled issue was
-filed by that run before re-running it, and deduping any re-file onto
-the open one by hand. The flip lands in
-`alert-canary.yml` (a workflows-capable lane or a maintainer;
-`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this paragraph
-to the workflow's actual read shape, both directions).
+`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this contract
+to the canary's actual read shape (a plain capture of the mode's
+output, then the `issue_number=` strip), in both directions.
 
 The canary covers the patrol's own liveness too (its
 `Check startup-failure patrol ran in last 24h` step, tracked in

@@ -66,8 +66,8 @@ jobs:
           WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure"
           TITLE="Workflow failure: $WORKFLOW_NAME"
           export WORKFLOW_NAME
-          EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue \
-            | sed -n 's/^issue_number=//p')
+          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh canary-body)
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
@@ -120,8 +120,8 @@ jobs:
           WORKFLOW_NAME="Startup Failure Patrol"
           TITLE="Workflow failure: $WORKFLOW_NAME"
           export WORKFLOW_NAME
-          EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue \
-            | sed -n 's/^issue_number=//p')
+          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh patrol-canary-body)
           if [ -n "$EXISTING" ]; then
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
@@ -206,8 +206,8 @@ jobs:
                 export AGE_HOURS LIMIT_HOURS
                 WORKFLOW_NAME="Weekly liveness: $WEEKLY_FILE"
                 export WORKFLOW_NAME
-                EXISTING=$(scripts/workflow_failure_notify.sh check-existing-issue \
-                  | sed -n 's/^issue_number=//p')
+                OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+                EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
                 BODY=$(scripts/workflow_failure_notify.sh weekly-stale-body)
                 if [ -n "$EXISTING" ]; then
                   gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
