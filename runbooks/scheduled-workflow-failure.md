@@ -1004,6 +1004,42 @@ done
   on one. The ban's scope statement ("ANY PR kind - fix, record, or
   docs") was written from exactly this shape two days before it fired
   again; this line is the receipt.
+- **The 2026-12-12 morning: the ban fired twice more, and both closes
+  outran any run of the workflow they closed for.** On 2026-12-12 the
+  canary's scheduled run (48943069796, 06:43 UTC) and the patrol's
+  (48951952430, 08:23 UTC) both failed - the wiring chain #972 landed
+  on 2026-12-11 and its first scheduled executions found the
+  `WEEKLY_FILE` export gap (#983) and the `--audit --summary` argv
+  order (#985) - and both auto-filed trackers were closed by closing
+  keywords in their fix PRs at merge time, with **zero runs of either
+  workflow at the fix SHA**: #983 (`Workflow failure: Alert Workflow
+  Canary`) closed 2026-12-12T12:40:43Z, two seconds after PR #984
+  merged, by the `Closes #983` in its body; #985 (`Workflow failure:
+  Startup Failure Patrol`) closed 2026-12-12T09:49:31Z, one second
+  after PR #986 merged, by the `Closes #985` in its body. The second
+  close is the sharper one: the patrol has the `workflow_dispatch`
+  trigger the dispatch-and-verify rule below exists for, the fix was a
+  one-word argv move verified green locally, and the rule's exact
+  command was not run - the keyword closed the tracker instead. The
+  first close has no dispatch option at all: the canary carries no
+  `workflow_dispatch` trigger, so even a maintainer following the
+  dispatch rule cannot verify a canary fix before the next 06:30 UTC
+  cron (the gap [#993](https://github.com/kubestellar/homebrew-tap/issues/993)
+  tracks). Both fixes therefore landed unverified by a single
+  execution, and the next firing of either failure will file a *fresh*
+  issue rather than continue the closed tracker's timeline - the exact
+  fork this section's #867 -> #890 -> #906 record documents. The close
+  audit cannot see either close: `check_burst_tracker_closes.py`
+  judges only the burst-tracker title, so the keyword ban still has no
+  mechanical enforcement for any other `Workflow failure:` tracker
+  (the audit-scope extension is specced on #993). For the responders:
+  the closes become retroactively compliant the moment the
+  2026-12-13 slots (canary 06:30 UTC, patrol 08:13 UTC) run green; if
+  either reddens, **reopen the corresponding tracker** so the
+  recurrence continues the original timeline instead of forking a new
+  one, and run the patrol's dispatch (`gh workflow run
+  startup-failure-patrol.yml --repo kubestellar/homebrew-tap`) rather
+  than waiting for the cron.
 - **The close event itself is audited, not just trusted, one verdict
   per close event.**
   `scripts/check_burst_tracker_closes.py` re-derives the contract

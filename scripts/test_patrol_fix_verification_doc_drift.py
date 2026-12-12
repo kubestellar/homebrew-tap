@@ -137,6 +137,45 @@ OPEN_LISTING_WALK_RE = _reflow_safe(
     "walks the **open listing beside the closed one**"
 )
 
+# The 2026-12-12 keyword closes (issue #993): both of that morning's
+# auto-filed trackers (the canary's #983 and the patrol's #985) were
+# closed by `Closes` keywords in their fix PRs (#984/#986) at merge
+# time, with zero runs of either workflow at the fix SHA. The pins
+# below hold the runbook's record of both closes to their measured
+# facts, so the record cannot be dropped or trimmed into a harmless
+# summary while the class it documents is still firing (five closes
+# across four days: #843/#842, #879/#867, #893/#890 on 2026-12-07,
+# then #984/#983 and #986/#985 on 2026-12-12).
+DEC12_RECORD_OPENING_RE = _reflow_safe(
+    "**The 2026-12-12 morning: the ban fired twice more, and both "
+    "closes outran any run of the workflow they closed for.**"
+)
+DEC12_ZERO_RUNS_CLAIM_RE = _reflow_safe(
+    "with **zero runs of either workflow at the fix SHA**"
+)
+DEC12_CANARY_INSTANCE_RE = _reflow_safe(
+    "closed 2026-12-12T12:40:43Z, two seconds after PR #984 merged, "
+    "by the `Closes #983` in its body"
+)
+DEC12_PATROL_INSTANCE_RE = _reflow_safe(
+    "closed 2026-12-12T09:49:31Z, one second after PR #986 merged, "
+    "by the `Closes #985` in its body"
+)
+DEC12_PATROL_DISPATCH_MISSED_RE = _reflow_safe(
+    "the rule's exact command was not run - the keyword closed the "
+    "tracker instead"
+)
+DEC12_CANARY_NO_DISPATCH_RE = _reflow_safe(
+    "the canary carries no `workflow_dispatch` trigger"
+)
+DEC12_AUDIT_SCOPE_GAP_RE = _reflow_safe(
+    "the keyword ban still has no mechanical enforcement for any "
+    "other `Workflow failure:` tracker"
+)
+DEC12_REOPEN_GUIDANCE_RE = _reflow_safe(
+    "**reopen the corresponding tracker**"
+)
+
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
 
@@ -409,6 +448,130 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "the close-audit paragraph no longer records the "
             "full-comment-page refusal (#921); flip the runbook "
             "sentence and this pin in the same PR",
+        )
+
+    # ------------------------------------------------------------------
+    # The 2026-12-12 keyword closes (issue #993): both of that
+    # morning's auto-filed trackers were closed by closing keywords
+    # in their fix PRs at merge time, with zero runs of either
+    # workflow at the fix SHA. The runbook's record is the only
+    # receipt either close has - the close audit cannot see either
+    # one (it judges only the burst-tracker title) - so these pins
+    # are what keeps the fourth and fifth firings of the ban from
+    # being forgotten the way prose-only rules forget.
+    # ------------------------------------------------------------------
+    def test_dec12_record_present(self):
+        # The record's heading: without it the morning's two closes
+        # exist nowhere except the closed issues' own timelines, and
+        # the pattern reads as two isolated incidents rather than the
+        # ban firing twice more within its honor-system lifetime.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_RECORD_OPENING_RE,
+            "the Closing the Loop section no longer carries the "
+            "2026-12-12 keyword-close record: both of that morning's "
+            "auto-filed trackers (#983, #985) were closed by closing "
+            "keywords in fix PRs #984/#986 at merge time, and without "
+            "the record the fourth and fifth firings of the ban have "
+            "no receipt (issue #993)",
+        )
+
+    def test_dec12_record_states_the_zero_runs_fact(self):
+        # The fact that makes both closes violations rather than
+        # ordinary: neither fix had been executed even once when its
+        # tracker closed. Trimming it turns the record into a note
+        # about merge timing.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_ZERO_RUNS_CLAIM_RE,
+            "the 2026-12-12 record no longer states that both closes "
+            "landed with zero runs of either workflow at the fix "
+            "SHA; that fact is what makes both closes contract "
+            "violations rather than quick turnarounds",
+        )
+
+    def test_dec12_record_cites_the_canary_instance(self):
+        # #983 / PR #984: closed two seconds after merge, by the
+        # keyword in the PR body. The tracker's own body carried the
+        # do-not-close line; the keyword outran it.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_CANARY_INSTANCE_RE,
+            "the 2026-12-12 record no longer cites the #983 close's "
+            "measured facts (closed 12:40:43Z, two seconds after PR "
+            "#984 merged, by the `Closes #983` in its body); the "
+            "instance is the record's evidence",
+        )
+
+    def test_dec12_record_cites_the_patrol_instance(self):
+        # #985 / PR #986: closed one second after merge. The sharper
+        # instance of the pair: the patrol has a dispatch trigger and
+        # the rule's command existed, so the close was avoidable by
+        # the runbook's own taught path.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_PATROL_INSTANCE_RE,
+            "the 2026-12-12 record no longer cites the #985 close's "
+            "measured facts (closed 09:49:31Z, one second after PR "
+            "#986 merged, by the `Closes #985` in its body)",
+        )
+
+    def test_dec12_record_states_the_dispatch_was_skipped(self):
+        # The patrol fix could have been verified the same minute via
+        # the dispatch rule's own command; the record must keep saying
+        # it was not, or the close reads as the only option it had.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_PATROL_DISPATCH_MISSED_RE,
+            "the 2026-12-12 record no longer states that the patrol's "
+            "dispatch-verify command was not run before the #985 "
+            "close; the patrol has the workflow_dispatch trigger "
+            "precisely so a fix can be verified without waiting for "
+            "cron, and the record is the receipt that the taught path "
+            "was skipped",
+        )
+
+    def test_dec12_record_states_the_canary_has_no_dispatch(self):
+        # The structural half of the finding: the dispatch rule
+        # cannot be followed for the canary at all, because the
+        # workflow has no workflow_dispatch trigger. Dropping this "
+        # sentence hides why the #983 close had no alternative.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_CANARY_NO_DISPATCH_RE,
+            "the 2026-12-12 record no longer states that the canary "
+            "carries no workflow_dispatch trigger; without it a "
+            "responder cannot see why the #983 close had no faster "
+            "verification path (the one-line trigger addition is "
+            "specced on issue #993 for a workflows-capable lane)",
+        )
+
+    def test_dec12_record_states_the_audit_scope_gap(self):
+        # Why neither close has a mechanical observer: the audit
+        # judges only the burst-tracker title. The sentence is the "
+        # hand-off to the audit-scope extension specced on #993.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_AUDIT_SCOPE_GAP_RE,
+            "the 2026-12-12 record no longer states that the keyword "
+            "ban has no mechanical enforcement for any non-burst "
+            "`Workflow failure:` tracker; that sentence is what "
+            "routes a responder to the audit-scope extension specced "
+            "on #993",
+        )
+
+    def test_dec12_record_carries_the_reopen_guidance(self):
+        # The responder instruction: if the 2026-12-13 slot reddens, "
+        # reopen rather than let the next firing fork a fresh tracker.
+        # It is the record's one forward-looking rule.
+        self.assertRegex(
+            self.runbook_text,
+            DEC12_REOPEN_GUIDANCE_RE,
+            "the 2026-12-12 record no longer tells a responder to "
+            "reopen the corresponding tracker if the next scheduled "
+            "slot reddens; without it the next firing forks a fresh "
+            "issue instead of continuing the closed tracker's "
+            "timeline (the #867 -> #890 -> #906 shape)",
         )
 
 
