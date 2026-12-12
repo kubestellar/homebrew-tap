@@ -52,7 +52,7 @@ import re
 import unittest
 from pathlib import Path
 
-from lib_alert_canary_step import read_alert_canary, step_body
+from lib_alert_canary_step import step_body
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
