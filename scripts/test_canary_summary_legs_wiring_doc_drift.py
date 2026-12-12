@@ -26,6 +26,17 @@ only; the lane that lands the workflow half MUST flip the constant in
 the same change. A constant that disagrees with the tree fails here in
 both directions, so the recorded state cannot silently rot.
 
+One wiring fact this family also holds (the reviewer's finding on
+PR #979): the stuck step's dead-query arm must write the
+``query_error`` legs to ``$GITHUB_OUTPUT`` **before** its exit 1.
+Under the step's default ``bash -e`` a plain ``COUNT=$(mode)``
+capture propagates the mode's fatal exit and kills the step before any
+output write, so the record reads ``stuck_status: unknown`` for the
+dead-query state ``docs/slo.md``'s Alert-canary entry and the failure
+runbook's canary section both teach triagers to read as
+``query_error`` - a documented value the wiring could never produce.
+The docs' claim and the workflow's behavior are pinned to agree.
+
 The doc pins hold the two docs (``docs/slo.md``'s Alert-canary health
 entry and the failure runbook's canary section) to the same state: the
 record carries the legs the moment the script half lands, so the docs'
@@ -40,6 +51,8 @@ document would trip a sibling entry's correct pending clause).
 import re
 import unittest
 from pathlib import Path
+
+from lib_alert_canary_step import read_alert_canary, step_body
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
@@ -62,6 +75,24 @@ _LEG_BIND_RES = [
     re.compile(r"^ {10}PATROL_LIVENESS:\s*\$\{\{"),
 ]
 _LEG_BIND_COUNT = 6  # 3 weekly + 2 stuck + 1 patrol
+
+# The stuck step's name for the step slicer (lib_alert_canary_step,
+# the convention the patrol-step and weekly-step wiring suites
+# established).
+_STUCK_STEP_NAME = "- name: Check for stuck queued runs"
+
+# The dead-query arm the stuck step must carry (PR #979's reviewer
+# finding): the mode's fatal exit must be caught so the query_error
+# legs reach $GITHUB_OUTPUT before the step's exit 1, not killed by
+# bash -e before any write.
+_STUCK_DEAD_QUERY_ARM_RE = re.compile(
+    r"if ! COUNT=\$\(scripts/startup_failure_patrol\.sh "
+    r"stuck-queued-count\); then"
+)
+_STUCK_QUERY_ERROR_WRITE_RE = re.compile(
+    r'echo "status=query_error" >> "\$GITHUB_OUTPUT"'
+)
+_STUCK_EXIT_RE = re.compile(r"^\s*exit 1\s*$", re.M)
 
 
 def _summary_step_env_binds(canary_text: str) -> list[str]:
@@ -107,6 +138,7 @@ class CanarySummaryLegsWiringDocDriftTests(unittest.TestCase):
             line for line in env_binds if any(r.match(line) for r in _LEG_BIND_RES)
         ]
         cls.wired = len(cls.leg_binds) == _LEG_BIND_COUNT
+        cls.stuck_step = step_body(cls.canary_text, _STUCK_STEP_NAME)
 
     def test_wiring_state_is_decided_not_assumed(self):
         # The detector itself: the summary step either binds all six
@@ -158,6 +190,55 @@ class CanarySummaryLegsWiringDocDriftTests(unittest.TestCase):
                 "state that; the four-window record is being documented "
                 "as workflow-bound while only the script half is landed",
             )
+
+    def test_stuck_step_writes_query_error_legs_before_its_exit(self):
+        # The dead-query arm the reviewer's finding on PR #979 asked
+        # for: the stuck step must catch the mode's fatal exit and
+        # write status=query_error/count=unknown to $GITHUB_OUTPUT
+        # BEFORE its own exit 1, so the record shows the dead-query
+        # state the docs teach. The ordering is the load-bearing half:
+        # a write placed after the exit (or a plain capture whose
+        # propagated exit kills the step first) leaves both legs at
+        # their 'unknown' defaults, exactly the gap this pin closes.
+        if not self.wired:
+            self.skipTest("the stuck legs are not wired; the arm is pinned once they are")
+        self.assertNotEqual(
+            self.stuck_step,
+            "",
+            "alert-canary.yml no longer carries the 'Check for stuck "
+            "queued runs' step; if the step was renamed, update "
+            "_STUCK_STEP_NAME in "
+            "scripts/test_canary_summary_legs_wiring_doc_drift.py in "
+            "the same PR",
+        )
+        arm = _STUCK_DEAD_QUERY_ARM_RE.search(self.stuck_step)
+        self.assertIsNotNone(
+            arm,
+            "the 'Check for stuck queued runs' step captures "
+            "stuck-queued-count in a plain `COUNT=$(...)` whose "
+            "propagated exit 1 kills the step under its default "
+            "bash -e before any $GITHUB_OUTPUT write: a dead query "
+            "then reads stuck_status=unknown in the record, while "
+            "docs/slo.md and the failure runbook teach "
+            "stuck_status=query_error as the dead-query signal "
+            "(PR #979's reviewer finding)",
+        )
+        write = _STUCK_QUERY_ERROR_WRITE_RE.search(self.stuck_step, arm.end())
+        self.assertIsNotNone(
+            write,
+            "the stuck step's dead-query arm catches the mode's exit "
+            "but never writes status=query_error to $GITHUB_OUTPUT: "
+            "the record's dead-query state stays unreachable from "
+            "the workflow (PR #979's reviewer finding)",
+        )
+        arm_exit = _STUCK_EXIT_RE.search(self.stuck_step, write.end())
+        self.assertIsNotNone(
+            arm_exit,
+            "the stuck step's dead-query arm writes the query_error "
+            "legs but never exits 1 after them: a dead query must "
+            "still red the step (the failed-query-is-fatal contract "
+            "every mode here carries)",
+        )
 
     def test_runbook_matches_wiring_state(self):
         if self.wired:

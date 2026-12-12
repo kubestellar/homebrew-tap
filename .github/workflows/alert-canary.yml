@@ -273,19 +273,37 @@ jobs:
         # branch belongs to this step), 1 on a failed or unparsable
         # query, which under this step's default `bash -e` reds the
         # canary job instead of reading as a clean queue. The mode
-        # prints one run_count=<N> line, so the plain
-        # capture-then-strip read propagates the mode's exit status.
+        # prints one run_count=<N> line, and its fatal exit is caught
+        # by the capture-then-branch read below so the record's
+        # query_error legs are written before the step reds.
         # The status/count outputs are the record's stuck legs
         # (#978's workflow half, the console #25737 one-pass capture
         # shape): written before the alarm branch so a detected or
-        # dead state still reaches the summary step below.
+        # dead state still reaches the summary step below. The
+        # dead-query arm writes status=query_error before its exit 1,
+        # because under this step's default `bash -e` the mode's
+        # fatal exit would otherwise kill the step before any
+        # $GITHUB_OUTPUT write and the record would read
+        # stuck_status=unknown for the one state the runbook and
+        # docs/slo.md teach triagers to read as the dead-query
+        # signal (#978's record contract: query_error, never
+        # unknown, on a dead stuck query).
         id: stuck
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          COUNT=$(scripts/startup_failure_patrol.sh stuck-queued-count)
+          # Capture-then-branch, not a plain capture: under this
+          # step's default `bash -e` a dead query's exit 1 would kill
+          # the step before any $GITHUB_OUTPUT write (the reviewer's
+          # finding on PR #979), leaving both record legs at their
+          # 'unknown' defaults when the docs teach query_error.
+          if ! COUNT=$(scripts/startup_failure_patrol.sh stuck-queued-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
           COUNT=${COUNT#run_count=}
           echo "Runs stuck queued older than the threshold: $COUNT"
           if [ "$COUNT" -eq 0 ]; then
