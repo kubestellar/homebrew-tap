@@ -222,9 +222,11 @@ jobs:
           # the window as clean. A stale verdict is a detected state,
           # not an error: it files its tracker above and the record
           # carries it as the stale tally.
-          echo "fresh=$weekly_fresh" >> "$GITHUB_OUTPUT"
-          echo "stale=$weekly_stale" >> "$GITHUB_OUTPUT"
-          echo "error=$weekly_error" >> "$GITHUB_OUTPUT"
+          {
+            echo "fresh=$weekly_fresh"
+            echo "stale=$weekly_stale"
+            echo "error=$weekly_error"
+          } >> "$GITHUB_OUTPUT"
           exit "$failed"
 
       - name: Check for stuck queued runs
