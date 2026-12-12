@@ -441,7 +441,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all four detector windows** (issue
+ line. **The record carries all four detector windows** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
   patrol): one canary run measures the alert-liveness window
@@ -468,7 +468,13 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
-  The
+  The   line. The canary's three detector steps (alert-liveness,
+  patrol-liveness, weekly-stale) each carry `if: always()` themselves
+  ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
+  so a detected window that reds one step never suppresses the
+  measurement of a later one - each detector's verdict is independent
+  of the earlier detectors' alarm exits, and the record's legs stay
+  measured (or honestly `skipped`/`unknown`) on every alarm path. The
   canary is the alerting layer's own watchdog (the one scheduled
   workflow in this repository whose green run otherwise leaves nothing
   grep-able behind but a free-text run-count echo), and the only one
