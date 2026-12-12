@@ -1,12 +1,6 @@
 ## What changed
 
 - `alert-canary.yml`'s `Check weekly workflows are not stale` step
-- The suite's step slicer moved to the shared
-  `scripts/lib_alert_canary_step.py` (the `lib_wiring_doc_drift`
-  convention) after CI's jscpd ratchet (baseline 0) caught its inline
-  copy of the patrol suite's helper as a fresh clone; the new module is
-  enrolled in the 100% coverage ratchet in both places the parity
-  suite pins (`.coveragerc` and `coverage_gate.py`).
   exports `WEEKLY_FILE` before the `weekly-stale` verdict query, not
   only inside the stale-verdict alarm branch (issue #983, run
   48943069796): the step's shell `for` loop set the variable but
