@@ -242,4 +242,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/check_burst_tracker_closes.py --audit --summary "$REPOSITORY"
+        run: python3 scripts/check_burst_tracker_closes.py --summary --audit "$REPOSITORY"

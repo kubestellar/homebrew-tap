@@ -406,7 +406,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   summary line, both exit codes) is byte-identical without it. The
   workflow passes the flag: `startup-failure-patrol.yml`'s
   "Audit closed burst trackers" step runs
-  `python3 scripts/check_burst_tracker_closes.py --audit --summary
+  `python3 scripts/check_burst_tracker_closes.py --summary --audit
   "$REPOSITORY"`, so every patrol run's log carries the `AUDIT_SUMMARY:`
   line (the wiring-state suite
   `scripts/test_audit_summary_wiring_doc_drift.py` holds this entry to
