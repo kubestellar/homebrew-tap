@@ -441,7 +441,33 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. The
+  line. **The record carries all four detector windows** (issue
+  [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
+  the record-contract class kubestellar/console#25736 landed for its
+  patrol): one canary run measures the alert-liveness window
+  (`status`/`run_count`), the patrol-liveness step's outcome
+  (`patrol_liveness` - the env the summary step has bound since #972
+  landed; before #978 the mode never read it, a dead hand-off), the
+  four weekly-cron liveness verdicts (`weekly_fresh`/`weekly_stale`/
+  `weekly_error`), and the run-that-never-starts window
+  (`stuck_status`/`stuck_run_count`, the console #25737 shape), each
+  leg defaulting to the literal `unknown` - never
+  `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
+  so an absent leg cannot read as a measured clean window. Reading
+  the record: a green canary job with `weekly_stale` non-zero or
+  `stuck_status: stuck` is the canary working (the tracker the
+  detected step filed is the alarm); a red one is either a dead query
+  on any leg (`status: query_error`, `weekly_error` non-zero, or
+  `stuck_status: query_error` - the summary step re-surfaces a
+  sibling step's dead query so an `if: always()` step cannot wash it
+  out) or that step's own alarm exit. **The summary step does not yet
+  bind the new legs** (the workflow half of #978: the weekly step's
+  `$GITHUB_OUTPUT` tally, the stuck step's outputs capture, and the
+  summary step's `WEEKLY_*`/`STUCK_*` env bindings live under
+  `.github/workflows/` and need a workflows-capable lane; until it
+  lands, every run's record carries the legs at their `unknown`
+  defaults - visible, not silent, which is the point of the
+  absent-measurement polarity). The
   canary is the alerting layer's own watchdog (the one scheduled
   workflow in this repository whose green run otherwise leaves nothing
   grep-able behind but a free-text run-count echo), and the only one
