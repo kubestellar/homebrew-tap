@@ -420,4 +420,81 @@ assert_exit_code "env-i-plain-bash-gate-exit-0" 0 "$exit_code"
 assert_contains "env-i-plain-bash-named" "$output" "test_env_i_plain_bash_probe.sh" \
   "expected the gate's diagnostics to name the probe suite that invokes its target via env -i + plain bash. Got: $output"
 
+# 22. --kcov value arms: the space form and the equals form each carry
+#     their own parse arm (case 19 covers only the MISSING-argument
+#     guard of --kcov; every other case passes the binary through the
+#     KCOV env var instead, so both arms that actually consume a value
+#     were never executed under this suite: the kcov gate's own merged
+#     report on main listed lines 125-130 as zero-execution). The
+#     contract to pin: --kcov <path> and --kcov=<path> select the same
+#     binary the env var does (a gate run that parses the flag must
+#     reach the "kcov not found" guard for a bogus path, proving the
+#     flag value (not the env var) was consumed), and the equals form
+#     does not fall through to the unknown-argument arm.
+# make_kcov_flag_probe <path> - a deliberately nonexistent binary name
+# inside the case's own work dir, so the "kcov not found" exit 3 (case
+# 6's guard) is the observable proof the flag value was consumed.
+bogus_kcov="$work_dir/does-not-exist-kcov-flag"
+output=$("$GATE" --tests-dir "$tests12" --min 0 --kcov "$bogus_kcov" 2>&1)
+exit_code=$?
+assert_exit_code "kcov-flag-space-exit-3" 3 "$exit_code"
+assert_contains "kcov-flag-space-diag" "$output" "kcov not found"
+assert_contains "kcov-flag-space-names-path" "$output" "$bogus_kcov"
+assert_not_contains "kcov-flag-space-not-unknown" "$output" "unknown argument"
+
+output=$("$GATE" --tests-dir "$tests12" --min 0 "--kcov=$bogus_kcov" 2>&1)
+exit_code=$?
+assert_exit_code "kcov-flag-equals-exit-3" 3 "$exit_code"
+assert_contains "kcov-flag-equals-diag" "$output" "kcov not found"
+assert_contains "kcov-flag-equals-names-path" "$output" "$bogus_kcov"
+assert_not_contains "kcov-flag-equals-not-unknown" "$output" "unknown argument"
+
+# 23. A merged coverage.json with no parseable percent_covered (neither
+#     the top-level field nor a files array with covered/total lines)
+#     must exit 5 with the "could not parse" diagnostic: the second
+#     exit-5 arm, distinct from case 10's "no coverage.json at all"
+#     (the fake kcov there writes nothing; this one writes a json that
+#     parses as json but carries no coverage numbers, e.g. a kcov
+#     output-layout change that renames the field). Without this case
+#     the arm was never executed under the suite and a layout drift
+#     would surface as an unbound/empty comparison instead of the
+#     documented exit 5.
+make_fake_kcov_no_percent() {
+  local path="$1"
+  mkdir -p "$(dirname "$path")"
+  cat >"$path" <<'EOF'
+#!/usr/bin/env bash
+set -u
+if [ "${1:-}" = "--merge" ]; then
+  out_dir="$2"
+  mkdir -p "$out_dir"
+  printf '{"tool":"kcov","version":"43","note":"no coverage numbers in this shape"}\n' > "$out_dir/coverage.json"
+  exit 0
+fi
+out_dir=""
+for arg in "$@"; do
+  case "$arg" in
+    --include-path=*|--exclude-pattern=*) ;;
+    -*) ;;
+    *)
+      if [ -z "$out_dir" ]; then
+        out_dir="$arg"
+      fi
+      ;;
+  esac
+done
+mkdir -p "$out_dir"
+printf '{"tool":"kcov","version":"43"}\n' > "$out_dir/coverage.json"
+exit 0
+EOF
+  chmod +x "$path"
+}
+make_fake_kcov_no_percent "$work_dir/kcov_nopercent"
+tests23="$work_dir/tests23"
+make_tests_dir "$tests23" 1
+output=$(KCOV="$work_dir/kcov_nopercent" "$GATE" --tests-dir "$tests23" --min 0 --out "$work_dir/out23" 2>&1)
+exit_code=$?
+assert_exit_code "no-percent-exit-5" 5 "$exit_code"
+assert_contains "no-percent-diag" "$output" "could not parse percent_covered"
+
 finish "shell_coverage_gate"

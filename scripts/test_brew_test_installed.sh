@@ -85,6 +85,44 @@ assert_contains "only-alpha-installed tests alpha" "$output" "::group::brew test
 assert_contains "only-alpha-installed skips beta" "$output" "::notice title=Skipping test::kubestellar/tap/beta was not installed"
 assert_contains "only-alpha-installed summary counts" "$output" "BREW_TEST_INSTALLED_SUMMARY: {\"status\":\"success\",\"formula_count\":3,\"tested_count\":1,\"skipped_count\":2}"
 
+# --- Case 5: INSTALLED_FORMULAE unset -> the script derives the list ---
+# --- from `brew list --formula` (the arm brew-ci.yml's job runs when ---
+# --- the workflow does not pass the env var). Every case above sets   ---
+# --- INSTALLED_FORMULAE explicitly, so the `brew list` fallback arm   ---
+# --- had zero executions under this suite (the kcov gate's merged     ---
+# --- report on main listed line 43 as never-covered): a stub `brew`   ---
+# --- that answers `list --formula` with the three names must produce  ---
+# --- the same all-installed pass shape as Case 2.                     ---
+# make_stub_brew_list <dir> - a brew stub whose `list --formula` prints
+# the three fixture formula names and whose `test` subcommand succeeds.
+make_stub_brew_list() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cat > "$dir/brew" <<STUB
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "list --formula")
+    printf 'alpha\nbeta\ngamma\n'
+    exit 0
+    ;;
+esac
+exit 0
+STUB
+  chmod +x "$dir/brew"
+}
+stub_list="$work_dir/stub_list"
+make_stub_brew_list "$stub_list"
+# env -i WITHOUT INSTALLED_FORMULAE (neither set nor set-empty): the
+# arm's condition is `[ -z "${INSTALLED_FORMULAE+x}" ]`, so only a fully
+# unset variable reaches the `brew list` substitution.
+output=$(env -i PATH="$stub_list:/usr/bin:/bin" FORMULA_DIR="$formula_dir" \
+  "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "unset-installed-list exit" 0 "$code"
+group_count=$(printf '%s\n' "$output" | grep -c '^::group::brew test')
+assert_exit_code "unset-installed-list group count" 3 "$group_count"
+assert_contains "unset-installed-list summary counts" "$output" "BREW_TEST_INSTALLED_SUMMARY: {\"status\":\"success\",\"formula_count\":3,\"tested_count\":3,\"skipped_count\":0}"
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1

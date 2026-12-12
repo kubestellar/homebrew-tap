@@ -228,4 +228,22 @@ benign="$(md_escape_field 'plain-value 42')"
 assert_eq "md-escape-benign-unchanged" "$benign" 'plain-value 42' \
   && echo "OK (md-escape-benign-unchanged)"
 
+# ---------------------------------------------------------------------------
+# Case 10: zero-key step table: emit_ci_summary with NO key=value pairs
+# must still append the heading block (and only the heading block: no
+# empty `| |` header row) when GITHUB_STEP_SUMMARY is set. The zero-key
+# arm of _emit_summary_step_table had zero executions under this suite
+# (the kcov gate's merged report on main listed the `} >>` append line as
+# never-covered for the no-keys path), so a regression that dropped the
+# heading, or rendered a broken empty table, would land green.
+# ---------------------------------------------------------------------------
+zero_key_file="$work_dir/zero_key_step_summary.md"
+printf 'existing\n' > "$zero_key_file"
+out="$(GITHUB_STEP_SUMMARY="$zero_key_file" emit_ci_summary PATROL_SUMMARY)"
+assert_eq "zero-key-stdout-line" "$out" 'PATROL_SUMMARY: {}' \
+  && echo "OK (zero-key-stdout-line)"
+zero_key_contents="$(cat "$zero_key_file")"
+assert_eq "zero-key-heading-only" "$zero_key_contents" "$(printf 'existing\n### Patrol summary\n')"
+assert_not_contains "zero-key-no-empty-table" "$zero_key_contents" '| |'
+
 finish "lib_emit_summary.sh"

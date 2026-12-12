@@ -100,6 +100,51 @@ assert_contains "no-tests-summary-line" "$output" 'UNITTEST_SUMMARY: {"status":"
 assert_contains "no-tests-run-zero" "$output" '"tests_run":0'
 assert_exit_code "no-tests-exit" 1 "$exit_code"
 
+# --- Case 5: COVERAGE_SOURCE set -> the discovery runs under ---
+# --- `coverage run --source=...` and the summary contract holds ---
+# --- unchanged. validate-formulae.yml's "Run all scripts/test_*.py ---
+# --- unit tests" step sets COVERAGE_SOURCE=scripts on every push and ---
+# --- pull request, but no case in this suite ever set it, so the arm ---
+# --- (line 58) had zero executions under the suite while running in ---
+# --- every CI job: a regression there (a dropped PIPESTATUS read, ---
+# --- a summary that stops emitting under coverage) would only surface ---
+# --- as a red required check, not a failing regression test. The ---
+# --- case runs against a stub `coverage` on PATH that records its ---
+# --- argv and replays a real unittest discovery run, so the assertion ---
+# --- pins both the invocation shape and the unchanged summary line. ---
+cov_stub_dir="$work_dir/cov-stub"
+mkdir -p "$cov_stub_dir"
+cat > "$cov_stub_dir/coverage" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$cov_stub_dir/coverage.argv.log"
+# The real coverage CLI is: coverage run --source=X -m unittest discover ...
+# (\$1=run \$2=--source=X \$3=-m \$4=unittest), so the replay re-inserts -m
+# and hands everything from \$4 on to python3 unchanged.
+shift 3
+exec python3 -u -m "\$@"
+STUB
+chmod +x "$cov_stub_dir/coverage"
+cov_dir="$work_dir/cov-case"
+write_case_dir "$cov_dir"
+cat > "$cov_dir/test_ok.py" <<'EOF'
+import unittest
+
+class OkTest(unittest.TestCase):
+    def test_ok(self):
+        self.assertTrue(True)
+
+if __name__ == "__main__":
+    unittest.main()
+EOF
+output=$(PATH="$cov_stub_dir:$PATH" SCRIPTS_DIR="$cov_dir" COVERAGE_SOURCE="$cov_dir" "$SCRIPT" 2>&1)
+exit_code=$?
+assert_contains "cov-summary-line" "$output" 'UNITTEST_SUMMARY: {"status":"pass"'
+assert_contains "cov-tests-run" "$output" '"tests_run":1'
+assert_exit_code "cov-exit" 0 "$exit_code"
+cov_argv="$(cat "$cov_stub_dir/coverage.argv.log")"
+assert_contains "cov-invocation-runs-under-coverage" "$cov_argv" "run --source=$cov_dir"
+assert_contains "cov-invocation-discovers" "$cov_argv" "unittest discover"
+
 if [ "$fail_count" -eq 0 ]; then
   echo "All unittest_summary.sh tests passed."
   exit 0
