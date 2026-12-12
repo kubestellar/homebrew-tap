@@ -82,12 +82,13 @@ branch = True
 #     gate's doc-drift assertions weaken while every suite keeps
 #     passing.
 #   * check_workflow_mode_env.py - the workflow mode-env gate added for
-#     #989 (three instances of a step invoking a script mode whose require
-#     env vars the step never binds: #982's credential-less re-query,
-#     #983's never-exported WEEKLY_FILE, and both canary liveness steps'
-#     body modes refusing GITHUB_SERVER_URL/GITHUB_RUN_ID on the alarm
-#     branch). A silent regression here could let the next unwired env
-#     binding reach a scheduled run instead of failing this PR check.
+#     #989 (the class of a step invoking a script mode whose require env
+#     vars the step never binds: #982's credential-less re-query and
+#     #983's never-exported WEEKLY_FILE both reddened a scheduled run;
+#     the alert-canary.yml liveness steps' unbound runner-default
+#     requires are the same shape but never refuse at run time). A
+#     silent regression here could let the next unwired env binding
+#     reach a scheduled run instead of failing this PR check.
 #   * lib_alert_canary_step.py - the shared alert-canary step slicer
 #     (one step's own lines, from its ``- name:`` to the next
 #     step/job key) the patrol-liveness and summary/weekly

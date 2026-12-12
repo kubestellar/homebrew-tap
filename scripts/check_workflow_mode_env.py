@@ -6,23 +6,28 @@ are mode-dispatched scripts whose modes read environment variables through
 ``require <VAR>`` and refuse (``missing required env var X``, exit 1) when one
 is unset. A GitHub Actions step that invokes a mode supplies that environment
 from its ``env:`` block plus its run-block ``export`` lines - and nothing
-derives the one from the other. Three instances of the gap have now fired in
-this repository (#982: ``GH_TOKEN`` missing on the canary-summary step's
-re-query; #983's run record: ``WEEKLY_FILE`` set by a shell loop but never
-exported before the ``weekly-stale`` query reddened all four iterations of the
-first scheduled run; and both liveness steps of ``alert-canary.yml`` invoking
-``canary-body``/``patrol-canary-body``, whose ``require`` lists read
-``GITHUB_SERVER_URL``/``GITHUB_RUN_ID`` no binding supplies - the alarm branch
-exits 1 before filing anything, dormant through weeks of green windows because
-only the alarm path reaches the body mode). The first two were found by a
-reddened scheduled run after merge; this gate finds the shape at PR time.
+derives the one from the other. Two instances of the gap have fired in this
+repository, both found only by a reddened scheduled run after merge (#982:
+``GH_TOKEN`` missing on the canary-summary step's re-query; #983's run record:
+``WEEKLY_FILE`` set by a shell loop but never exported before the
+``weekly-stale`` query reddened all four iterations of the first scheduled
+run). A third instance shows the class is not hypothetical, in the shape the
+gate still catches: both liveness steps of ``alert-canary.yml`` invoke
+``canary-body``/``patrol-canary-body``, whose ``require`` lists name
+``GITHUB_SERVER_URL``/``GITHUB_RUN_ID`` with no binding in the step - vars the
+GitHub Actions runner sets on every step, so that instance would not have
+refused at run time, but nothing compared the modes' declared contracts
+against the invoking steps' bindings until this gate, which finds the class at
+PR time.
 
 For every step of every workflow that invokes a mode of the two scripts, the
 gate extracts the mode's ``require`` list (the scripts are line-structured:
-``require`` calls sit inside each ``case`` arm) and the step's supplied set
-(``env:`` block keys plus run-block ``export`` names, including multi-var
-``export A B``), and fails on any required var in neither. The same
-line-based, conservative extraction discipline as
+``require`` calls sit inside each ``case`` arm, tracked depth-aware so a
+nested ``case`` cannot end its arm early) and the step's supplied set (three
+sources: ``env:`` block keys, run-block ``export`` names including multi-var
+``export A B``, and the runner's always-present default env - see
+``RUNNER_DEFAULT_ENV``), and fails on any required var in none of them. The
+same line-based, conservative extraction discipline as
 ``scripts/check_workflow_timeouts.py`` (job timeouts),
 ``check_workflow_concurrency.py`` (push groups), ``check_workflow_action_pins.py``
 (SHA pins) and ``check_workflow_paths.py`` (path filters); no YAML parser.
@@ -60,6 +65,22 @@ MODE_SCRIPTS = (
 # is not a mode and carries no requires.
 MODE_ARM_RE = re.compile(r"^  ([a-z][a-z0-9-]*)\)$")
 
+# A nested `case ... in` opening a level deeper inside a mode arm: a
+# `case` word on an indented line. Counting these makes the arm close
+# depth-aware (see ARM_CLOSE_RE): only an `;;` that closes no nested case
+# ends the mode arm, so a future nested case whose `;;` sits alone on its
+# own line cannot silently truncate the arm's require extraction.
+NESTED_CASE_OPEN_RE = re.compile(r"^\s+case\b")
+
+# A nested case's `esac` closes one opened level. The standalone `esac` at
+# column 0 belongs to the mode dispatch itself and never appears inside an
+# arm, so it is not counted as a nested close.
+NESTED_CASE_CLOSE_RE = re.compile(r"^\s+esac\b")
+
+# An arm close: `;;` on an indented line. Depth-aware in mode_requires:
+# one inside a nested case (depth > 0) closes the nested case, not the arm.
+ARM_CLOSE_RE = re.compile(r"^\s+;;")
+
 # `require VAR` inside a mode arm. The word boundary keeps a hypothetical
 # `require_file` helper out.
 REQUIRE_RE = re.compile(r"^\s*require ([A-Z_][A-Z0-9_]*)\b")
@@ -75,6 +96,48 @@ ENV_BINDING_RE = re.compile(r"^          ([A-Z_][A-Z0-9_]*):")
 # an export of bare names). Comment lines are excluded by the caller.
 EXPORT_RE = re.compile(r"^\s*export ((?:[A-Z_][A-Z0-9_]*)(?:\s+[A-Z_][A-Z0-9_]*)*)\s*$")
 
+# The env var names the GitHub Actions runner sets on every step (the
+# documented default environment, not the job's or step's own bindings).
+# A mode that `require`s one of these never refuses at run time - the
+# reviewer's false-positive finding on this gate's first cut, which flagged
+# alert-canary.yml's two liveness steps for GITHUB_SERVER_URL/GITHUB_RUN_ID
+# - so they count as always supplied. The list is only the names documented
+# as set for every event and every runner type; event-shaped names
+# (GITHUB_HEAD_REF exists only on pull_request, GITHUB_BASE_REF only on
+# pull_request/pull_request_target, RUNNER_DEBUG only in debug runs) are
+# deliberately absent, so treating one of those as always-present could
+# mask a real missing binding for a differently-triggered workflow. A
+# require outside this frozen set still reports.
+RUNNER_DEFAULT_ENV = (
+    "CI",
+    "GITHUB_ACTIONS",
+    "GITHUB_API_URL",
+    "GITHUB_ENV",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_EVENT_PATH",
+    "GITHUB_GRAPHQL_URL",
+    "GITHUB_JOB",
+    "GITHUB_REF",
+    "GITHUB_REF_NAME",
+    "GITHUB_REPOSITORY",
+    "GITHUB_REPOSITORY_OWNER",
+    "GITHUB_RUN_ATTEMPT",
+    "GITHUB_RUN_ID",
+    "GITHUB_RUN_NUMBER",
+    "GITHUB_SERVER_URL",
+    "GITHUB_SHA",
+    "GITHUB_WORKFLOW",
+    "GITHUB_WORKFLOW_REF",
+    "GITHUB_WORKFLOW_SHA",
+    "GITHUB_WORKSPACE",
+    "RUNNER_ARCH",
+    "RUNNER_ENVIRONMENT",
+    "RUNNER_NAME",
+    "RUNNER_OS",
+    "RUNNER_TEMP",
+    "RUNNER_TOOL_CACHE",
+)
+
 # A mode invocation on an executed (non-comment) line:
 # `<script> <mode>` with the script path anchored to whitespace or `$(`.
 def _mode_invocation_res(script: str) -> re.Pattern[str]:
@@ -87,21 +150,34 @@ def mode_requires(script_text: str) -> dict[str, list[str]]:
     """Map each mode arm of a script to the env vars its ``require`` calls name.
 
     The dispatch is line-structured: an arm opens at ``  mode-name)`` and
-    closes at the next ``  ;;`` at the same indent. Requires outside any arm
-    (none exist today) are ignored, and the ``*)`` unknown-mode arm is not a
-    mode.
+    closes at the next ``;;`` that is not inside a nested ``case`` (depth
+    0), so a nested case inside a mode arm - whose own ``;;`` may sit
+    alone on its own line - cannot end the arm early and silently drop
+    the requires after it. Requires outside any arm (none exist today)
+    are ignored, and the ``*)`` unknown-mode arm is not a mode.
     """
     requires: dict[str, list[str]] = {}
     current: str | None = None
+    depth = 0
     for line in script_text.splitlines():
         arm = MODE_ARM_RE.match(line)
         if arm:
             current = arm.group(1)
             requires[current] = []
+            depth = 0
             continue
         if current is None:
             continue
-        if re.match(r"^\s+;;", line):
+        if NESTED_CASE_OPEN_RE.match(line):
+            depth += 1
+            continue
+        if NESTED_CASE_CLOSE_RE.match(line):
+            # Clamped, not guarded: a stray indented ``esac`` with no
+            # matching open (malformed shell) must not push depth below
+            # zero and wedge the arm open forever.
+            depth = max(0, depth - 1)
+            continue
+        if depth == 0 and ARM_CLOSE_RE.match(line):
             current = None
             continue
         req = REQUIRE_RE.match(line)
@@ -123,11 +199,14 @@ def script_requires(root: Path) -> dict[str, dict[str, list[str]]]:
 def step_supplies(step_text: str) -> set[str]:
     """The env var names a step makes available to the modes it invokes.
 
-    Two sources: the step's ``env:`` block entries (ten-space indent under
-    the step's eight-space keys) and executed ``export A B`` lines in the
-    run block. Comment lines contribute nothing on either side.
+    Three sources: the step's ``env:`` block entries (ten-space indent
+    under the step's eight-space keys), executed ``export A B`` lines in
+    the run block, and the runner's default env (``RUNNER_DEFAULT_ENV``) -
+    the documented variables GitHub Actions sets on every step, which a
+    mode reading them can never be missing. Comment lines contribute
+    nothing on either side.
     """
-    supplied: set[str] = set()
+    supplied = set(RUNNER_DEFAULT_ENV)
     for line in step_text.splitlines():
         stripped = line.strip()
         if stripped.startswith("#"):
@@ -196,10 +275,10 @@ def check_all(root: Path) -> list[str]:
 _FAIL_GUIDANCE = (
     "Each listed step invokes a script mode whose `require` list names an "
     "env var the step neither binds in its env: block nor exports in its "
-    "run block, so the mode refuses at run time (missing required env "
-    "var) on the branch that reaches it. Add the binding to the step's "
-    "env block (or export the var before the invocation). See issue #989 "
-    "for the class record."
+    "run block, and that is not in the runner's default env, so the mode "
+    "refuses at run time (missing required env var) on the branch that "
+    "reaches it. Add the binding to the step's env block (or export the "
+    "var before the invocation). See issue #989 for the class record."
 )
 
 
