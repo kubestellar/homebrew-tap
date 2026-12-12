@@ -441,7 +441,34 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. The canary's three detector steps (alert-liveness,
+ line. **The record carries all four detector windows** (issue
+  [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
+  the record-contract class kubestellar/console#25736 landed for its
+  patrol): one canary run measures the alert-liveness window
+  (`status`/`run_count`), the patrol-liveness step's outcome
+  (`patrol_liveness` - the env the summary step has bound since #972
+  landed; before #978 the mode never read it, a dead hand-off), the
+  four weekly-cron liveness verdicts (`weekly_fresh`/`weekly_stale`/
+  `weekly_error`), and the run-that-never-starts window
+  (`stuck_status`/`stuck_run_count`, the console #25737 shape), each
+  leg defaulting to the literal `unknown` - never
+  `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
+  so an absent leg cannot read as a measured clean window. Reading
+  the record: a green canary job with `weekly_stale` non-zero or
+  `stuck_status: stuck` is the canary working (the tracker the
+  detected step filed is the alarm); a red one is either a dead query
+  on any leg (`status: query_error`, `weekly_error` non-zero, or
+  `stuck_status: query_error` - the summary step re-surfaces a
+  sibling step's dead query so an `if: always()` step cannot wash it
+  out) or that step's own alarm exit. **The summary step binds all
+  six legs** (the workflow half of #978: the weekly step writes its
+  `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
+  before its alarm branch, and the summary step's `env:` binds
+  `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a
+  leg reading `unknown` means its step genuinely did not run in that
+  invocation - a skipped weekly window or a stuck step that never
+  reached its outputs - never a binding that silently went missing.
+  The   line. The canary's three detector steps (alert-liveness,
   patrol-liveness, weekly-stale) each carry `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the

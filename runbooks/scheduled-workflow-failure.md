@@ -86,6 +86,29 @@ watch's `Workflow failure: Alert Workflow Canary`), which is correct: they
 record two distinct facts, each deduplicated to one open issue by the same
 pipeline.
 
+Every canary run leaves a `CANARY_SUMMARY:` record in the
+`Emit canary CI-observability summary` step's log, and the record
+carries all four detector windows the run measured (issue
+[#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
+`status`/`run_count` (the alert-liveness window),
+`patrol_liveness`, the weekly tallies
+(`weekly_fresh`/`weekly_stale`/`weekly_error`) and the stuck legs
+(`stuck_status`/`stuck_run_count`), each leg `unknown` when its
+measurement is not bound — never a clean-looking value, so an absent
+leg reads as unmeasured, not as measured-clean. Reading the record
+when triaging a red canary run: `weekly_error` non-zero or
+`stuck_status: query_error` is a dead query on that leg (the record's
+step re-surfaces it so an `if: always()` summary cannot wash a
+sibling step's red out); `weekly_stale` non-zero or
+`stuck_status: stuck` on a green job is the canary working — the
+tracker the detected step filed is the alarm. **The summary step binds
+all six legs** (the workflow half of #978: the weekly step writes its
+`$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
+before its alarm branch, and the summary step's `env:` binds
+`WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a leg
+reading `unknown` means its step genuinely did not run in that
+invocation — visible, not silent.
+
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback
 (`gh api` on the workflow's runs endpoint, the window passed server-side as

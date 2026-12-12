@@ -143,6 +143,38 @@
 #                       or commented on the workflow-failure alarm,
 #                       "skipped" when the alarm steps were skipped
 #                       after a query error); defaults to "unknown"
+#
+# canary-summary also carries the canary's three OTHER detector windows
+# (issue #978, the console 25736 record-contract class: one canary run
+# measures four windows; a record that describes only the first makes a
+# detected window on any other leg read as a clean canary in the one
+# grep-able line). Each leg is optional and defaults to the literal
+# "unknown" — never "success"/"fresh"/"0"/"clean" — so an unbound leg
+# (a by-hand run, a sibling port, a future workflow edit that drops the
+# binding) can never read as a measured clean window. The PATROL_LIVENESS
+# binding already sat in alert-canary.yml's summary step before this
+# change; the mode never read it (the dead hand-off #978 documents), and
+# nothing failed — the absent-measurement default is the rule that makes
+# such a gap visible in the record instead of invisible everywhere:
+#   PATROL_LIVENESS   - the patrol-liveness step's outcome
+#                       ("success"/"failure"/"skipped"/"cancelled"), or
+#                       the literal "unknown" when not bound. A
+#                       "failure" is that step's detected state (the
+#                       alarm it filed), not a canary-record error.
+#   WEEKLY_FRESH      - the weekly-liveness step's fresh-verdict tally
+#                       (0-4), or "unknown" when not bound
+#   WEEKLY_STALE      - the weekly-liveness step's stale-verdict tally
+#                       (the detected state, still exit 0 for the record
+#                       — the alarm belongs to the step that filed it),
+#                       or "unknown" when not bound
+#   WEEKLY_ERROR      - the weekly-liveness step's dead-query tally; a
+#                       non-zero value reds this mode (a dead query must
+#                       not read as a clean weekly window), "unknown"
+#                       when not bound
+#   STUCK_STATUS      - the stuck-queued step's status vocabulary
+#                       ("clean"/"stuck"/"query_error", the console
+#                       #25737 shape), or "unknown" when not bound
+#   STUCK_RUN_COUNT   - the stuck-queued step's count, or "unknown"
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -568,6 +600,56 @@ case "$mode" in
     require ALERT_FILE
     require CANARY_STATUS
     require RUN_COUNT
+    # The three other detector windows' legs (#978), each defaulting to
+    # the literal "unknown" — never a clean-looking value — when its
+    # env is not bound, so an absent measurement cannot read as a
+    # measured clean window (the absent-measurement polarity the
+    # console #25737 stuck legs landed). The tallies keep :str so
+    # "unknown" never parses as a number, matching run_count above.
+    patrol_liveness="${PATROL_LIVENESS:-unknown}"
+    weekly_fresh="${WEEKLY_FRESH:-unknown}"
+    weekly_stale="${WEEKLY_STALE:-unknown}"
+    weekly_error="${WEEKLY_ERROR:-unknown}"
+    stuck_status="${STUCK_STATUS:-unknown}"
+    stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+    # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
+    # an out-of-vocabulary value is a caller bug, and the record must
+    # not silently carry it as though it were measured. The guard fires
+    # BEFORE the record is emitted so a bad binding cannot produce a
+    # plausible-looking line (the require-style fail-fast contract).
+    case "$patrol_liveness" in
+      success|failure|skipped|cancelled|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS '$patrol_liveness' is not in the step-outcome vocabulary (success|failure|skipped|cancelled) or 'unknown'" >&2
+        exit 1
+        ;;
+    esac
+    for tally_var in WEEKLY_FRESH WEEKLY_STALE WEEKLY_ERROR; do
+      tally_value="${!tally_var:-unknown}"
+      if [ "$tally_value" != "unknown" ]; then
+        case "$tally_value" in
+          ''|*[!0-9]*)
+            echo "workflow_failure_notify.sh: canary-summary: $tally_var must be a non-negative integer or 'unknown', got '$tally_value'" >&2
+            exit 1
+            ;;
+        esac
+      fi
+    done
+    case "$stuck_status" in
+      clean|stuck|query_error|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS '$stuck_status' is not in the stuck vocabulary (clean|stuck|query_error) or 'unknown'" >&2
+        exit 1
+        ;;
+    esac
+    if [ "$stuck_status" = "clean" ] && [ "$stuck_run_count" != "0" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'clean' with STUCK_RUN_COUNT '$stuck_run_count' (expected 0) would emit an incoherent record" >&2
+      exit 1
+    fi
+    if [ "$stuck_status" = "stuck" ] && [ "$stuck_run_count" = "0" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'stuck' with STUCK_RUN_COUNT '0' would emit an incoherent record" >&2
+      exit 1
+    fi
     # run_count keeps its caller-given form: 0 for a stale window, N for
     # a healthy one, or the literal "unknown" after a failed query.
     # Forcing every value through :str keeps "unknown" from being read
@@ -578,15 +660,37 @@ case "$mode" in
     emit_ci_summary CANARY_SUMMARY \
       status:str="${CANARY_STATUS}" \
       run_count:str="${RUN_COUNT}" \
+      patrol_liveness:str="${patrol_liveness}" \
+      weekly_fresh:str="${weekly_fresh}" \
+      weekly_stale:str="${weekly_stale}" \
+      weekly_error:str="${weekly_error}" \
+      stuck_status:str="${stuck_status}" \
+      stuck_run_count:str="${stuck_run_count}" \
       window_hours="${WINDOW_HOURS:-24}" \
       action:str="${CANARY_ACTION:-unknown}"
     # A query_error (or an unexpected status value) must not read as a
     # passing canary: the record is emitted first (so the failure is
     # still grep-able), then the exit status carries it to the job
-    # conclusion for an if: always() step.
+    # conclusion for an if: always() step. The same rule extends to the
+    # new legs' dead-query arms (#978): a weekly dead query
+    # (WEEKLY_ERROR non-zero) or a stuck query_error reds the record's
+    # step even though their own steps already red, because an
+    # if: always() summary step must not wash a sibling step's red out.
+    # A DETECTED state (a stale weekly verdict, a stuck count) stays an
+    # info-level incident marker that exits 0 — the alarm belongs to
+    # the step that filed it, the same polarity a detected burst and
+    # the canary's own "stale" carry.
+    exit_code=0
     if [ "$CANARY_STATUS" != "pass" ] && [ "$CANARY_STATUS" != "stale" ]; then
-      exit 1
+      exit_code=1
     fi
+    if [ "$weekly_error" != "unknown" ] && [ "$weekly_error" != "0" ]; then
+      exit_code=1
+    fi
+    if [ "$stuck_status" = "query_error" ]; then
+      exit_code=1
+    fi
+    exit "$exit_code"
     ;;
   *)
     echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|canary-summary|patrol-canary-run-count|patrol-canary-body|weekly-stale|weekly-stale-body)" >&2
