@@ -33,3 +33,13 @@ its ruling scope (#952 was the class's second instance).
 - Count after this PR: 752 (the suite's own 20 tests are counted too,
   by the same derivation - the doc says the suite's number, and the
   gate holds it there).
+
+- 2026-12-12 (scanner, review-fix attempt 1/6): main's #979
+  hand-corrected the same CONTRIBUTING.md count lines this gate pins
+  (676 -> 755, dated 2026-12-12), leaving the PR CONFLICTING. Resolved
+  by merging origin/main (da92a05) into the branch and keeping this
+  branch's gate-naming sentence with the post-merge total: 776 =
+  main's 755 + this suite's 21 tests. The gate itself verified the
+  resolution: check_contributing_count_drift.py exits 0, the full
+  discovery run is 776 OK (5 skips), run_shell_tests.sh 36/36,
+  coverage 100%, jscpd 0 over baseline 0.
