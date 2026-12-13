@@ -62,6 +62,16 @@ branch = True
 #     without a cancel-in-progress group, so goreleaserbot's per-formula
 #     push bursts ran duplicate Scorecard analyses). A silent regression
 #     here could let the next bare push-triggered workflow reach main.
+#   * check_contributing_count_drift.py - the suite-count drift gate
+#     (this repository's instance of the count-drift class accepted in
+#     kubestellar/console#25685, option A): fails when CONTRIBUTING.md's
+#     local-gates comment states a scripts/test_*.py or test_*.sh count
+#     that differs from the suites themselves, the class that produced
+#     #952 (676 claimed vs 732 actual two days after the last hand
+#     correction). Enforced from its regression suite's real-repo test,
+#     which validate-formulae.yml's unittest discovery runs on every PR
+#     and daily. A silent regression here could let a doc count drift
+#     while every suite stays green.
 #   * lib_wiring_doc_drift.py - the shared wiring-state doc-drift
 #     helpers (non-comment invocation filter, whitespace-flexible
 #     wording pin, wiring-state read) the three doc-drift suites import
@@ -81,6 +91,14 @@ branch = True
 #     lib_wiring_doc_drift above. A silent regression here could let a
 #     gate's doc-drift assertions weaken while every suite keeps
 #     passing.
+#   * check_workflow_mode_env.py - the workflow mode-env gate added for
+#     #989 (the class of a step invoking a script mode whose require env
+#     vars the step never binds: #982's credential-less re-query and
+#     #983's never-exported WEEKLY_FILE both reddened a scheduled run;
+#     the alert-canary.yml liveness steps' unbound runner-default
+#     requires are the same shape but never refuse at run time). A
+#     silent regression here could let the next unwired env binding
+#     reach a scheduled run instead of failing this PR check.
 #   * lib_alert_canary_step.py - the shared alert-canary step slicer
 #     (one step's own lines, from its ``- name:`` to the next
 #     step/job key) the patrol-liveness and summary/weekly
@@ -100,10 +118,12 @@ include =
     scripts/check_workflow_timeouts.py
     scripts/check_workflow_action_pins.py
     scripts/check_workflow_concurrency.py
+    scripts/check_contributing_count_drift.py
     scripts/check_burst_tracker_closes.py
     scripts/lib_wiring_doc_drift.py
     scripts/lib_gate_doc_drift.py
     scripts/lib_alert_canary_step.py
+    scripts/check_workflow_mode_env.py
 
 [report]
 show_missing = True

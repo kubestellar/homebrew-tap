@@ -76,10 +76,12 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/check_workflow_timeouts.py,"
             "scripts/check_workflow_action_pins.py,"
             "scripts/check_workflow_concurrency.py,"
+            "scripts/check_contributing_count_drift.py,"
             "scripts/check_burst_tracker_closes.py,"
             "scripts/lib_wiring_doc_drift.py,"
             "scripts/lib_gate_doc_drift.py,"
-            "scripts/lib_alert_canary_step.py",
+            "scripts/lib_alert_canary_step.py,"
+            "scripts/check_workflow_mode_env.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -164,10 +166,12 @@ class MainGuardTests(unittest.TestCase):
             "scripts/check_workflow_timeouts.py,"
             "scripts/check_workflow_action_pins.py,"
             "scripts/check_workflow_concurrency.py,"
+            "scripts/check_contributing_count_drift.py,"
             "scripts/check_burst_tracker_closes.py,"
             "scripts/lib_wiring_doc_drift.py,"
             "scripts/lib_gate_doc_drift.py,"
-            "scripts/lib_alert_canary_step.py",
+            "scripts/lib_alert_canary_step.py,"
+            "scripts/check_workflow_mode_env.py",
             True,
         )
 
