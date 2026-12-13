@@ -1138,11 +1138,27 @@ done
   its own audit owns it), the audit resolves the named workflow from
   the repository's workflow listing, reads its runs created at or
   after the fix the close rode (the commit recorded on the close
-  event, else the referenced event at the close second, else the
-  close instant itself), and rules the close compliant only when a
+  event, else the referenced event at the close second - both
+  keyword-close shapes, whose window opens at the close instant, the
+  same second the keyword applies the merge - else the tracker's own
+  filing instant for a deliberate close, which carries no commit),
+  and rules the close compliant only when a
   run of that workflow **concluded success at or after the fix** - or
   when the owner left a ruling comment on the tracker's timeline (the
   same `OWNER`/`MEMBER` association evidence the burst audit accepts).
+  The filing-instant bound for deliberate closes is issue #998's
+  fix: the close instant as that bound inverted the contract (a
+  close that follows its verifying run - the only compliant
+  ordering - could never see that run, so the verified-then-closed
+  #995 read as a ZERO-runs VIOLATION on the mode's first live day),
+  and the filing instant is the earliest bound the API carries for
+  the fix (a run before the filing cannot be the verifying run of
+  the fix that answered the filing). Its limit: the filing instant
+  is a proxy for the fix instant, so it cannot distinguish a
+  verification from an unrelated later green run for a close whose
+  named workflow has no run at all between filing and close - the
+  read stays open-ended (`created=filing..*`), conservative in the
+  compliant direction.
   A close with zero runs at or after the fix - the #983/#985 shape -
   and a close whose runs exist but none succeeded are both reported
   as violations; a tracker whose named workflow no longer resolves

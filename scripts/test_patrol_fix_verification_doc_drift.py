@@ -205,6 +205,12 @@ ALL_TITLES_VERDICT_PREFIX_RE = _reflow_safe(
     "its own verdict-line prefix (`tracker close audit:`) so a "
     "reader of one line knows which contract judged the close"
 )
+# The #998 window-bound fix: a deliberate close's verification window
+# opens at the tracker's filing instant, not the close instant.
+FILING_INSTANT_BOUND_RE = _reflow_safe(
+    "The filing-instant bound for deliberate closes is issue #998's "
+    "fix: the close instant as that bound inverted the contract"
+)
 
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
@@ -712,6 +718,23 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "verdict-line prefix (`tracker close audit:`); with both "
             "modes sharing one step log the prefix is the only "
             "greppable handle for which contract produced a line",
+        )
+
+    def test_runbook_states_the_filing_instant_bound_for_deliberate_closes(self):
+        # Issue #998's fix: a deliberate close's verification window
+        # opens at the tracker's filing instant, not the close
+        # instant. Without the runbook sentence a responder reading a
+        # deliberate close's verdict line cannot tell which bound
+        # judged it, and the next reader of the audit could "fix" the
+        # bound back to the close instant without meeting the record
+        # of why that inverted the contract.
+        self.assertRegex(
+            self.runbook_text,
+            FILING_INSTANT_BOUND_RE,
+            "the runbook no longer states the filing-instant bound "
+            "for deliberate closes (issue #998); the all-titles "
+            "audit's window rule is half-documented and the close-"
+            "instant bound it replaced can drift back in",
         )
 
 

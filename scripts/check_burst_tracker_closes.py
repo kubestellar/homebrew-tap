@@ -64,16 +64,24 @@ A third mode extends the same audit to every other ``Workflow
 failure:`` tracker title (issue #993): ``--audit-all-titles
 REPOSITORY`` judges each non-burst failure tracker's close against the
 runbook's verifying-run contract - a close is compliant only when the
-tracker's named workflow has a run that concluded success at or after
-the fix the close rode (the merge commit a closing keyword applied on,
-or the close instant), or when the owner left a ruling comment on the
+tracker's named workflow has a run that concluded success in the
+verification window (the merge commit a closing keyword applied on,
+with the window opened at the close instant - the same second the
+keyword applies the merge; for a deliberate close with no readable
+commit, the tracker's own filing instant, the earliest bound the API
+carries for the fix), or when the owner left a ruling comment on the
 timeline. The 2026-12-12 closes that filed #993 (the canary tracker
 #983 closed two seconds after PR #984 merged, the patrol tracker #985
 one second after PR #986, with zero runs of either workflow at the fix
 SHA) are the shapes this mode exists to see; the compliance rule
-differs from the burst rule (a passing run at or after the fix, not a
+differs from the burst rule (a passing run in the window, not a
 clean-window all-clear), so it carries its own classifier
-(``classify_tracker_close``) and fixture set.
+(``classify_tracker_close``) and fixture set. The filing-instant bound
+for deliberate closes is issue #998: the close instant as that bound
+inverted the contract (a close that follows its verifying run - the
+only compliant ordering - could never see that run), so the
+verified-then-closed #995 read as a ZERO-runs VIOLATION on the mode's
+first live day.
 
 The live mode also emits, with ``--summary``, one bounded structured
 outcome record (``AUDIT_SUMMARY:`` JSON line via
@@ -393,6 +401,7 @@ def classify_tracker_close(
     merge_commit_sha: str | None,
     verifying_runs: list[dict],
     runs_at_or_after: int | None = None,
+    window_started_at_filing: bool = False,
 ) -> dict:
     """Decide whether one non-burst failure-tracker close was verified.
 
@@ -407,21 +416,31 @@ def classify_tracker_close(
     shape the burst audit accepts). Everything else is a violation:
 
     - the #983/#985 shape: a close with **zero** runs of the workflow
-      at or after the fix - the fix landed unverified by a single
-      execution and the next firing forks a fresh tracker;
-    - the close that outran a still-unverified window: runs exist at
-      or after the fix but none succeeded yet (``runs_at_or_after``
+      in the verification window - the fix landed unverified by a
+      single execution and the next firing forks a fresh tracker;
+    - the close that outran a still-unverified window: runs exist in
+      the window but none succeeded yet (``runs_at_or_after``
       > 0 while ``verifying_runs`` is empty);
     - a close with no readable merge commit and no verifying runs is
       still a violation (the evidence gap is not an all-clear), with
       the reason naming what is missing.
 
     ``verifying_runs`` is the named workflow's SUCCESSFUL runs created
-    at or after the fix instant (server-side filtered; an empty list
+    in the verification window (server-side filtered; an empty list
     is a measured absence, never a short page). ``runs_at_or_after``
-    is the total count of runs at or after the fix (any conclusion)
-    for the verdict's reason line; ``None`` reads as unknown and the
-    reason falls back to the verifying-runs fact alone.
+    is the total count of runs in the window (any conclusion) for the
+    verdict's reason line; ``None`` reads as unknown and the reason
+    falls back to the verifying-runs fact alone.
+
+    ``window_started_at_filing`` names which bound the caller read
+    the window from (issue #998): ``True`` is the deliberate close's
+    window, opened at the tracker's own filing instant (a run before
+    the filing cannot be the verifying run of the fix that answered
+    the filing); ``False`` (the default) is the keyword-shaped
+    close's window, opened at the close instant - the same second the
+    keyword applies the merge, so the two coincide for that shape.
+    The verdict's reason lines name the window actually used, so a
+    reader of one line can tell which bound judged the close.
 
     An open tracker is always compliant (nothing to judge), matching
     ``classify_close``.
@@ -452,13 +471,30 @@ def classify_tracker_close(
         fix_word = "the fix merge (commit not readable from the close event)"
     else:
         fix_word = "the close at {}".format(closed_at or "unknown time")
+    # #998: the window phrase names the bound the caller read, so a
+    # deliberate close's verdict says where its verification had to
+    # happen (at or after the tracker's filing) instead of reading as
+    # the keyword shape's at-or-after-the-fix line.
+    window_word = (
+        "at or after the tracker's filing (the earliest bound the API "
+        "carries for the fix - a run before the filing cannot be the "
+        "verifying run of the fix that answered the filing)"
+        if window_started_at_filing
+        else "at or after {}"
+    )
     if verifying_runs:
+        success_word = (
+            "at or after the tracker's filing"
+            if window_started_at_filing
+            else "at or after {}".format(fix_word)
+        )
         return {
             "compliant": True,
             "reason": (
-                "a run of the workflow concluded success at or after "
-                "{} ({} successful run(s) read)".format(
-                    fix_word, len(verifying_runs)
+                "a run of the workflow concluded success {} ({} "
+                "successful run(s) read)".format(
+                    success_word,
+                    len(verifying_runs),
                 )
             ),
         }
@@ -469,14 +505,14 @@ def classify_tracker_close(
         return {
             "compliant": False,
             "reason": (
-                "closed by {} at {} with {} run(s) of the workflow at "
-                "or after {} and none concluded success; the runbook's "
+                "closed by {} at {} with {} run(s) of the workflow "
+                "{} and none concluded success; the runbook's "
                 "Closing the Loop contract requires a passing run on "
                 "main before the tracker closes".format(
                     actor_word,
                     closed_at or "unknown time",
                     total_word,
-                    fix_word,
+                    window_word.format(fix_word),
                 )
             ),
         }
@@ -485,23 +521,29 @@ def classify_tracker_close(
             "compliant": False,
             "reason": (
                 "closed by {} at {} with an unknown number of runs of "
-                "the workflow at or after {} (the run-count read was "
+                "the workflow {} (the run-count read was "
                 "unavailable) and no run concluded success; the "
                 "runbook's Closing the Loop contract requires a "
                 "passing run on main before the tracker "
                 "closes".format(
-                    actor_word, closed_at or "unknown time", fix_word
+                    actor_word,
+                    closed_at or "unknown time",
+                    window_word.format(fix_word),
                 )
             ),
         }
     return {
         "compliant": False,
         "reason": (
-            "closed by {} at {} with ZERO runs of the workflow at or "
-            "after {} (the fix landed unverified by a single "
+            "closed by {} at {} with ZERO runs of the workflow "
+            "{} (the fix landed unverified by a single "
             "execution; the next firing forks a fresh tracker instead "
             "of continuing this one - the #983/#985 shape, issue "
-            "#993)".format(actor_word, closed_at or "unknown time", fix_word)
+            "#993)".format(
+                actor_word,
+                closed_at or "unknown time",
+                window_word.format(fix_word),
+            )
         ),
     }
 
@@ -900,8 +942,11 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
     the finally-close event's actor and commit are read from the events
     endpoint (the commit is the merge SHA the keyword applied on, when
     the close is keyword-shaped; a close by a person carries no commit
-    and is judged from the close instant), the named workflow's runs at
-    or after that instant are read, and ``classify_tracker_close``
+    and is judged from the tracker's filing instant - issue #998: the
+    close instant as that bound inverted the contract, because a close
+    that follows its verifying run can never see that run), the named
+    workflow's runs in the window from that instant are read, and
+    ``classify_tracker_close``
     decides compliance. One verdict per tracker (the current close -
     past close events on a reopened tracker are the burst audit's
     per-close-event shape and are not re-judged here, because the
@@ -931,8 +976,10 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
         # commit names the PR head whose message carried it), and on
         # the referenced event at the close second otherwise (a PR-body
         # keyword: the merge commit's message references the issue).
-        # A close with neither readable commit is judged from the
-        # close instant alone (classify_tracker_close names the gap).
+        # A close with neither readable commit is a deliberate close,
+        # judged from the tracker's filing instant (the window bound
+        # below carries the #998 reasoning); classify_tracker_close
+        # names the commit gap in its reason line.
         merge_commit_sha = close_event.get("commit_id")
         if not merge_commit_sha:
             events = _read_events_page(
@@ -1018,15 +1065,36 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
                 ),
             }
         else:
-            # The at-or-after bound: the merge instant when the close
-            # is keyword-shaped (the second the fix landed), else the
-            # close instant. The merge commit's own timestamp is not on
-            # the events read, so the close instant - the SAME second a
-            # keyword close fires - is the bound for both shapes; a run
-            # created in that same second counts as at-or-after (the
-            # scheduled run that was already failing cannot turn into
-            # the verifying run by sharing a second with the close).
-            since_iso = closed_at or "1970-01-01T00:00:00Z"
+            # The at-or-after bound: the merge commit's timestamp when
+            # the close is keyword-shaped with a readable commit (the
+            # commit itself is not readable as an instant, but the
+            # close fires the same second the merge lands, so the close
+            # instant IS the merge instant for that shape); else - a
+            # deliberate close, which carries no commit on the close
+            # event - the tracker's OWN FILING instant. #998: the
+            # close instant as the deliberate close's bound inverted
+            # the contract: a close that follows its verifying run (the
+            # only compliant ordering) can never see that run, because
+            # the run happened before the close - #995's verified-
+            # then-closed tracker read as a ZERO-runs VIOLATION on the
+            # mode's first live day. The filing instant is the earliest
+            # bound the API carries for the fix (a run before the
+            # filing cannot be the verifying run of the fix that
+            # answered the filing), so the window [filing, close] is
+            # where a correct verification must have happened. A run
+            # created in the close's own second still counts (the
+            # inclusive ..* bound), the same second-sharing rule the
+            # keyword shape keeps.
+            keyword_bound = bool(
+                close_actor
+                and close_actor.endswith(KEYWORD_CLOSE_ACTOR_SUFFIX)
+                and merge_commit_sha
+            )
+            since_iso = (
+                (closed_at or "1970-01-01T00:00:00Z")
+                if keyword_bound
+                else (issue.get("created_at") or "1970-01-01T00:00:00Z")
+            )
             runs = _verifying_runs(repository, workflow_file, since_iso)
             run_total = _runs_at_or_after_count(
                 repository, workflow_file, since_iso
@@ -1039,6 +1107,7 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
                 merge_commit_sha,
                 runs,
                 run_total,
+                window_started_at_filing=not keyword_bound,
             )
         verdicts.append(
             {"number": issue["number"], "closed_at": closed_at, **verdict}
