@@ -7,12 +7,14 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - 'scripts/**'
+      - 'CONTRIBUTING.md'
   pull_request:
     branches: [main]
     paths:
       - '.github/workflows/**'
       - '.github/actions/**'
       - 'scripts/**'
+      - 'CONTRIBUTING.md'
   schedule:
     # Weekly catch-all so a floating-tag or shellcheck regression is
     # caught even absent a workflow-file diff. Matches codeql.yml's
@@ -135,6 +137,15 @@ jobs:
         # one-sided edit, which actionlint sees because its own paths
         # filter covers .github/workflows/**.
         run: python3 scripts/check_workflow_paths.py --pr-filter-parity
+
+      - name: Check CONTRIBUTING.md suite counts match the suites
+        # Gate for #969 (the tap instance of the count-drift class
+        # accepted in kubestellar/console#25685): the local-gates
+        # comment's scripts/test_*.py and test_*.sh counts must equal
+        # the suites themselves. Also runs from its regression suite's
+        # real-repo test in validate-formulae.yml; this step covers
+        # main-side CONTRIBUTING.md-only pushes immediately.
+        run: python3 scripts/check_contributing_count_drift.py
 
       - name: Emit CI-observability summary
         if: always()
