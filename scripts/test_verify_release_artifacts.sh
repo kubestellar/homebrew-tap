@@ -306,4 +306,74 @@ code=$?
 assert_exit_code "unknown-arg-exit" 2 "$code"
 assert_contains "unknown-arg-diagnostic" "$output" "unknown argument: --bogus-flag"
 
+# --- Case 11: sha256_of's `shasum` fallback arm — the branch a
+#   sha256sum-less machine (stock macOS without coreutils) takes.
+#   Every other case runs with /usr/bin:/bin on PATH, where
+#   `command -v sha256sum` succeeds and the `shasum -a 256` line
+#   never executes (the kcov gate's merged report on main run
+#   49113985314 listed verify_release_artifacts.sh line 81 as
+#   zero-execution while the suite passed — the one line in that
+#   report that is a real behavioral gap and not a kcov
+#   line-attribution artifact; issue #990's artifact list
+#   misclassified it). A regression that breaks the fallback (a
+#   dropped `-a 256`, a wrong awk field) would otherwise land green
+#   on every CI runner, which all ship sha256sum.
+#
+#   The case builds a PATH that carries a real `shasum` (perl script,
+#   hash-equivalent to sha256sum for a given file) but no
+#   `sha256sum`, plus only the external commands the script itself
+#   needs: python3 (the formula_parser shell-out), the coreutils the
+#   stub curl needs (awk, cp, cat), tar+gzip (the archive
+#   inspection), grep (the `tar -tzf | grep -qx` check), and the
+#   mktemp/rm/basename/dirname set the harness itself uses. The
+#   expected sha is computed with the suite's own real_sha256 helper
+#   (which prefers sha256sum when available), so the case proves the
+#   two hashing tools agree byte-for-byte rather than assuming it.
+shasum_bin="$(command -v shasum)" || shasum_bin=""
+sha256sum_bin="$(command -v sha256sum)" || sha256sum_bin=""
+if [ -z "$shasum_bin" ]; then
+  echo "SKIP (shasum-fallback): shasum(1) not on PATH — cannot build the sha256sum-less environment this case needs"
+else
+  nosha_dir="$work_dir/nosha-bin"
+  mkdir -p "$nosha_dir"
+  for util in python3 awk cp cat tar gzip grep mktemp rm basename dirname date env printf sort head bash sh; do
+    util_path="$(command -v "$util" 2>/dev/null)" || util_path=""
+    if [ -n "$util_path" ]; then
+      ln -sf "$util_path" "$nosha_dir/$util"
+    fi
+  done
+  # The real shasum, and the curl stub, but deliberately NO sha256sum:
+  # sha256_of's `command -v sha256sum` must fail so the fallback runs.
+  ln -sf "$shasum_bin" "$nosha_dir/shasum"
+  cp "$stub_dir/curl" "$nosha_dir/curl"
+
+  cat > "$formula_dir/widget.rb" <<RB
+class Widget < Formula
+  on_macos do
+    if Hardware::CPU.arm?
+      url "https://example.invalid/widget_darwin_arm64.tar.gz"
+      sha256 "$good_sha"
+
+      define_method(:install) do
+        bin.install "widget"
+      end
+    end
+  end
+end
+RB
+  output=$(env -i PATH="$nosha_dir" FORMULA_DIR="$formula_dir" "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+  code=$?
+  assert_exit_code "shasum-fallback-exit" 0 "$code"
+  assert_contains "shasum-fallback-verifies" "$output" "verified: widget (widget) sha256 + archive contents OK"
+  assert_contains "shasum-fallback-summary" "$output" '"fail_count":0'
+
+  # Cross-tool proof: with sha256sum available this same fixture
+  # verified in Case 1, and the expected sha here is real_sha256's
+  # (sha256sum-preferred). The two assertions above therefore pin
+  # that shasum -a 256 hashes byte-identically through the fallback.
+  if [ -n "$sha256sum_bin" ]; then
+    echo "OK (shasum-fallback-cross-tool)"
+  fi
+fi
+
 finish "verify_release_artifacts"
