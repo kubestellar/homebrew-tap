@@ -70,7 +70,13 @@ with the window opened at the close instant - the same second the
 keyword applies the merge; for a deliberate close with no readable
 commit, the tracker's own filing instant, the earliest bound the API
 carries for the fix), or when the owner left a ruling comment on the
-timeline. The 2026-12-12 closes that filed #993 (the canary tracker
+timeline. Both run reads pass ``status=completed`` beside their
+conclusion filters (issue #1015): a run that has not concluded yet -
+the patrol's own in-flight execution carrying this audit - can never
+be the verifying success, and was being counted as a failed one (the
+2026-12-13 patrol run judged #985 from inside its own execution and
+printed the VIOLATION two seconds before that run concluded
+``success``). The 2026-12-12 closes that filed #993 (the canary tracker
 #983 closed two seconds after PR #984 merged, the patrol tracker #985
 one second after PR #986, with zero runs of either workflow at the fix
 SHA) are the shapes this mode exists to see; the compliance rule
@@ -871,9 +877,23 @@ def _verifying_runs(
     crosses the wire (``per_page=1``); the count of ALL runs at or
     after the fix is a separate read the caller makes for the verdict
     line's reason.
+
+    ``status=completed`` beside it (issue #1015): a run that has not
+    concluded yet - the patrol's own in-flight execution, or a queued
+    run - carries no conclusion, so it can never be the verifying
+    success; excluding it server-side keeps an unfinished run from
+    being counted as a failed verification. The live instance: the
+    2026-12-13 patrol run judged #985 from inside its own execution,
+    read exactly one run (itself, ``in_progress``), and printed
+    "1 run(s) ... none concluded success" two seconds before that run
+    concluded ``success``. The filter is one-sided by construction: a
+    window holding only unfinished work still reads as no verifying
+    run (the close stays a violation until a run actually concludes),
+    so the exclusion can only remove false failures, never create a
+    false pass.
     """
     return _gh_api(
-        "repos/{}/actions/workflows/{}/runs?created={}..*&status=success&per_page={}".format(
+        "repos/{}/actions/workflows/{}/runs?created={}..*&status=completed&status=success&per_page={}".format(
             repository, workflow_file, since_iso, VERIFYING_RUNS_PAGE_SIZE
         )
     )
@@ -886,11 +906,17 @@ def _runs_at_or_after_count(
 ) -> int:
     """How many runs of the named workflow exist at or after ``since_iso``.
 
-    The server-computed ``total_count`` for the unfiltered window read
-    (the same one-run-body trick ``canary-run-count`` uses for its
-    window count): the verdict line's reason distinguishes "zero runs
-    at all" (#983/#985) from "runs exist but none succeeded" (the
-    close outran a still-failing or in-progress window).
+    The server-computed ``total_count`` for the window read (the same
+    one-run-body trick ``canary-run-count`` uses for its window
+    count): the verdict line's reason distinguishes "zero runs at
+    all" (#983/#985) from "runs exist but none succeeded" (the close
+    outran a still-failing window). ``status=completed`` (issue #1015)
+    keeps that reason honest the same way ``_verifying_runs``' filter
+    does: a run that has not concluded yet - the patrol's own
+    in-flight execution carrying this audit - is not a concluded
+    failure, so it must not be counted in the "N run(s) ... none
+    concluded success" line; the count joins the boolean read in
+    seeing only finished work.
     """
     # ``_gh_api`` unwraps the workflow_runs array; the count is read
     # separately through gh's --jq projection to the total_count field
@@ -900,7 +926,7 @@ def _runs_at_or_after_count(
         [
             "gh",
             "api",
-            "repos/{}/actions/workflows/{}/runs?created={}..*&per_page=1".format(
+            "repos/{}/actions/workflows/{}/runs?created={}..*&status=completed&per_page=1".format(
                 repository, workflow_file, since_iso
             ),
             "--jq",

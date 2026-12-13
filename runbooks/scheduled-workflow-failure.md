@@ -1210,6 +1210,20 @@ done
   verifying-run read passes the conclusion server-side
   (`status=success`, one run body), so the boolean answer cannot be
   truncated by a page boundary the way a client-side page walk can.
+  Both run reads also pass `status=completed` (issue #1015): a run
+  that has not concluded yet - the patrol's own in-flight execution
+  carrying this audit, or a queued run - is excluded rather than
+  counted, because an unfinished run can never be the verifying
+  success but was being read as a failed one. The live instance: the
+  2026-12-13 patrol run judged #985 from inside its own execution,
+  read exactly one run (itself, in flight), and printed "1 run(s) -
+  none concluded success" as a VIOLATION two seconds before that run
+  concluded `success` - the verdict a later read of the same window
+  (after completion) flipped to OK with no close-event change. The
+  exclusion is one-sided: a window holding only unfinished work
+  still reads as no verifying run, so the close stays a violation
+  until a run actually concludes; reading a "none concluded success"
+  line, count only runs that finished.
   The mode carries the same report-and-exit-0 polarity (violations
   are recorded facts; only a dead query exits 1), the same
   `AUDIT_SUMMARY` record shape under `--summary`, and its own

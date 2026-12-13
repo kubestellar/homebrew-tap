@@ -1686,10 +1686,10 @@ def _fixture_all_titles_two_keyword_closes() -> dict:
         ),
         # The verifying-run reads: the canary has ZERO runs at or
         # after the close; the patrol has 2 runs, none successful.
-        "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1": json.dumps(
+        "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&status=success&per_page=1": json.dumps(
             []
         ),
-        "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=success&per_page=1": json.dumps(
+        "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&status=success&per_page=1": json.dumps(
             []
         ),
     }
@@ -1733,8 +1733,8 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(
             fixture,
             counts={
-                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
-                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 2,
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 2,
             },
         )
         verdicts = gate.audit_failure_tracker_closes("demo/repo")
@@ -1757,8 +1757,8 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(
             fixture,
             counts={
-                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
-                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
             },
         )
         trackers = gate.list_failure_trackers("demo/repo")
@@ -1769,8 +1769,8 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(
             fixture,
             counts={
-                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
-                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
             },
         )
         buf = io.StringIO()
@@ -1844,7 +1844,7 @@ class AuditAllTitlesTests(unittest.TestCase):
             # the close instant instead finds no fixture entry and
             # the fake refuses the path (returncode 1), so the test
             # fails red on the old bound.
-            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&status=success&per_page=1": json.dumps(
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&status=completed&status=success&per_page=1": json.dumps(
                 [
                     {
                         "conclusion": "success",
@@ -1856,7 +1856,7 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(
             fixture,
             counts={
-                "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&per_page=1": 2,
+                "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&status=completed&per_page=1": 2,
             },
         )
         verdicts = gate.audit_failure_tracker_closes("demo/repo")
@@ -1874,8 +1874,8 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(
             fixture,
             counts={
-                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
-                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
             },
         )
         verdicts = gate.audit_failure_tracker_closes("demo/repo")
@@ -1956,6 +1956,59 @@ class AuditAllTitlesTests(unittest.TestCase):
             code = gate.run_cli(["--audit-all-titles", "demo/repo"])
         self.assertEqual(code, 1)
         self.assertIn("query failed", err.getvalue())
+
+    def test_reads_filter_out_unconcluded_runs(self):
+        # Issue #1015: both run reads carry status=completed beside
+        # their existing filters, so an in-flight run - the patrol's
+        # own execution carrying this audit - is never counted as a
+        # failed verification. The fixture map pins the exact URLs
+        # the walk requests: any read without the completion filter
+        # asks a URL the fake does not serve and the walk dies red,
+        # so the filter cannot be dropped from either read quietly.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        by_number = {v["number"]: v for v in verdicts}
+        # Both reads honour the filter: the verdicts stand on the
+        # completed-window facts alone (zero completed successes).
+        self.assertFalse(by_number[983]["compliant"])
+        self.assertIn("ZERO runs", by_number[983]["reason"])
+        self.assertFalse(by_number[985]["compliant"])
+
+    def test_window_holding_only_an_inflight_run_stays_a_violation(self):
+        # The one-sided polarity (issue #1015): a window whose only
+        # run is the in-flight one - the live 2026-12-13 shape, where
+        # the patrol judged #985 from inside its own run 49086796294
+        # - must NOT read as compliance (the exclusion can only
+        # remove false failures, never create a false pass). With the
+        # completion filter the completed-window count is zero, so
+        # the verdict falls to the ZERO-runs branch and stays a
+        # violation until a run actually concludes.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        # The patrol tracker's named workflow read returns nothing
+        # completed in the window (the in-flight run is invisible to
+        # both reads by construction: it has no conclusion).
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        by_number = {v["number"]: v for v in verdicts}
+        self.assertFalse(by_number[985]["compliant"])
+        self.assertIn("ZERO runs", by_number[985]["reason"])
+        # And the reason must not claim runs it cannot see concluded:
+        # the count read returned zero, so the "N run(s) ... none
+        # concluded success" line is not the verdict here.
+        self.assertNotIn("none concluded success", by_number[985]["reason"])
 
     def test_workflow_listing_full_page_is_refused(self):
         # The truncation-polarity rule: a workflow listing that comes
@@ -2204,7 +2257,7 @@ class AuditAllTitlesGuardTests(unittest.TestCase):
                     ],
                 }
             ),
-            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1": json.dumps(
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&status=success&per_page=1": json.dumps(
                 {"total_count": 0, "workflow_runs": []}
             ),
         }
@@ -2260,7 +2313,7 @@ class AuditAllTitlesGuardTests(unittest.TestCase):
             ]
         )
         fixture[
-            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1"
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&status=success&per_page=1"
         ] = json.dumps(
             {
                 "total_count": 1,
