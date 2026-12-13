@@ -19,9 +19,10 @@
   (the step's script is covered by the existing `scripts/**` path
   entry, and `CONTRIBUTING.md` is an additive trigger entry no gate
   forbids).
-- `CONTRIBUTING.md`: the count carried to 800 (the live suite size on
-  this branch's base main: 776 + #991's 24 mode-env tests) with a
-  refreshed as-of date - the same one-line carry PR #996 delivers for
-  issue #995, needed here because the new actionlint step runs the
-  gate on this PR's own tree, and main's sentence still says 776 (the
-  #970/#991 merge race #995 tracks). The gate exits 0 on this branch.
+- `CONTRIBUTING.md`: no net change. The branch's first push carried
+  the count to 800 (the then-live main suite) so the new step passed
+  on its own wiring PR; main has since moved through PR #994's merge
+  (which carries the same sentence to the post-#991+#993-suite total
+  857), so this branch now merges main in and keeps main's 857 - the
+  drift gate exits 0 on the merged tree either way, and the wiring
+  step is the change that matters.
