@@ -60,6 +60,21 @@ Two modes:
   lane; the runbook's Closing the Loop section carries the wired
   contract).
 
+A third mode extends the same audit to every other ``Workflow
+failure:`` tracker title (issue #993): ``--audit-all-titles
+REPOSITORY`` judges each non-burst failure tracker's close against the
+runbook's verifying-run contract - a close is compliant only when the
+tracker's named workflow has a run that concluded success at or after
+the fix the close rode (the merge commit a closing keyword applied on,
+or the close instant), or when the owner left a ruling comment on the
+timeline. The 2026-12-12 closes that filed #993 (the canary tracker
+#983 closed two seconds after PR #984 merged, the patrol tracker #985
+one second after PR #986, with zero runs of either workflow at the fix
+SHA) are the shapes this mode exists to see; the compliance rule
+differs from the burst rule (a passing run at or after the fix, not a
+clean-window all-clear), so it carries its own classifier
+(``classify_tracker_close``) and fixture set.
+
 The live mode also emits, with ``--summary``, one bounded structured
 outcome record (``AUDIT_SUMMARY:`` JSON line via
 ``lib_emit_summary.py``, issue #957): the every-sibling-emits-one
@@ -116,6 +131,42 @@ RULING_EVIDENCE_ASSOCIATIONS = ("OWNER", "MEMBER")
 # carries) instead of a 0 a consumer could mistake for a measured
 # empty audit.
 UNKNOWN_COUNT = "unknown"
+
+# The title prefix every auto-filed failure tracker carries (the
+# scheduled-workflow-failure monitor renders "Workflow failure: <name>"
+# from the failed workflow's own name, issue #993). The burst audit
+# above judges ONE such title exactly; the tracker-close audit below
+# judges every OTHER title under this prefix, because the keyword ban
+# (the runbook's Closing the Loop bullet 3) covers "ANY PR kind" for
+# ANY auto-filed issue, and the two 2026-12-12 closes (#983 by PR
+# #984's keyword, #985 by PR #986's keyword) fired it with zero runs
+# of either workflow at the fix SHA and no mechanical observer.
+WORKFLOW_FAILURE_TITLE_PREFIX = "Workflow failure: "
+
+# A close is keyword-shaped only when the actor login names a bot (the
+# platform applies a PR-body closing keyword as the merging identity,
+# which in this repository is always an app bot - kubestellar-prow[bot]
+# applied #983's, hivecommons-hive[bot] applied #985's and #842's; a
+# human's keyword close merges as the human). Human closes are judged
+# by the same verifying-run rule below - the runbook's bullet 2 binds
+# whoever closes - but the verdict line names the keyword shape only
+# when the evidence says keyword (a close by a person at a keyboard can
+# be an owner ruling the timeline carries).
+KEYWORD_CLOSE_ACTOR_SUFFIX = "[bot]"
+
+# The page sizes the #993 reads use. The verifying-run query passes
+# the conclusion server-side (`status=success`, the same filter the
+# Actions API applies for the UI's success filter) and reads ONE run
+# body: an empty answer is a measured "no verifying run", and the
+# server-side filter cannot be truncated the way a client-side page
+# walk can (a page of successes is never mistaken for the absence of
+# them). The workflow-name resolution reads one full page (a listing
+# exactly full may hold the named workflow past page 1, so it is
+# refused rather than judged - the truncation-polarity rule every
+# other read here carries); 100 covers this repository's 23 workflows
+# with the dynamic Copilot/Dependabot entries included in the count.
+VERIFYING_RUNS_PAGE_SIZE = 1
+WORKFLOW_LISTING_PAGE_SIZE = 100
 
 
 def _emit_audit_summary(
@@ -316,6 +367,145 @@ def classify_tracker_closes(
     return verdicts
 
 
+def workflow_name_from_title(title: str) -> str | None:
+    """The workflow name a ``Workflow failure:`` tracker title carries.
+
+    Returns ``None`` for any title outside the prefix (including the
+    burst tracker, whose own audit above owns it) and for a bare
+    prefix. The name is the exact string the scheduled-workflow-failure
+    monitor rendered from the failed workflow's ``name:`` field, so it
+    maps back onto the workflow through the repository's workflow
+    listing (``_workflow_file_for_name``) - the API needs the file
+    name or id, not the display name, and a renamed workflow is
+    reported as an unresolvable title rather than silently skipped.
+    """
+    if not title.startswith(WORKFLOW_FAILURE_TITLE_PREFIX):
+        return None
+    name = title[len(WORKFLOW_FAILURE_TITLE_PREFIX) :]
+    return name or None
+
+
+def classify_tracker_close(
+    comments: list[dict],
+    closed_at: str | None,
+    state: str,
+    close_actor: str | None,
+    merge_commit_sha: str | None,
+    verifying_runs: list[dict],
+    runs_at_or_after: int | None = None,
+) -> dict:
+    """Decide whether one non-burst failure-tracker close was verified.
+
+    The rule is the runbook's Closing the Loop contract for a
+    ``Workflow failure: <name>`` tracker (issue #993's enforcement
+    half): the close is compliant only when a run of ``<name>``'s
+    workflow **concluded success at or after the fix** - the merge
+    commit the close rode, when the close is keyword-shaped (the
+    platform applies a PR-body closing keyword the moment the PR
+    merges, so the merge commit IS the fix SHA) - or when the owner
+    left a ruling comment on the timeline (the same #906/#945 evidence
+    shape the burst audit accepts). Everything else is a violation:
+
+    - the #983/#985 shape: a close with **zero** runs of the workflow
+      at or after the fix - the fix landed unverified by a single
+      execution and the next firing forks a fresh tracker;
+    - the close that outran a still-unverified window: runs exist at
+      or after the fix but none succeeded yet (``runs_at_or_after``
+      > 0 while ``verifying_runs`` is empty);
+    - a close with no readable merge commit and no verifying runs is
+      still a violation (the evidence gap is not an all-clear), with
+      the reason naming what is missing.
+
+    ``verifying_runs`` is the named workflow's SUCCESSFUL runs created
+    at or after the fix instant (server-side filtered; an empty list
+    is a measured absence, never a short page). ``runs_at_or_after``
+    is the total count of runs at or after the fix (any conclusion)
+    for the verdict's reason line; ``None`` reads as unknown and the
+    reason falls back to the verifying-runs fact alone.
+
+    An open tracker is always compliant (nothing to judge), matching
+    ``classify_close``.
+    """
+    if state != "closed":
+        return {"compliant": True, "reason": "open: no close to judge"}
+    # The owner-ruling escape hatch is shared with the burst audit:
+    # a deliberate, evidence-backed close by the repository owner
+    # (association OWNER/MEMBER on the timeline) is compliant with
+    # the ruling named, whatever the run history says.
+    if select_ruling_evidence(comments):
+        author, created_at = select_ruling_evidence(comments)
+        return {
+            "compliant": True,
+            "reason": (
+                "owner-ruling close: the repository owner's evidence "
+                "comment ({}) is on the timeline (the #906/#945 shape "
+                "the runbook's dated records rule expected)".format(
+                    "{} at {}".format(author, created_at or "unknown time")
+                )
+            ),
+        }
+    keyword_shaped = bool(close_actor and close_actor.endswith(KEYWORD_CLOSE_ACTOR_SUFFIX))
+    actor_word = close_actor or "unknown actor"
+    if keyword_shaped and merge_commit_sha:
+        fix_word = "the fix merge {}".format(merge_commit_sha[:10])
+    elif keyword_shaped:
+        fix_word = "the fix merge (commit not readable from the close event)"
+    else:
+        fix_word = "the close at {}".format(closed_at or "unknown time")
+    if verifying_runs:
+        return {
+            "compliant": True,
+            "reason": (
+                "a run of the workflow concluded success at or after "
+                "{} ({} successful run(s) read)".format(
+                    fix_word, len(verifying_runs)
+                )
+            ),
+        }
+    total_word = (
+        str(runs_at_or_after) if runs_at_or_after is not None else "an unknown number of"
+    )
+    if runs_at_or_after:
+        return {
+            "compliant": False,
+            "reason": (
+                "closed by {} at {} with {} run(s) of the workflow at "
+                "or after {} and none concluded success; the runbook's "
+                "Closing the Loop contract requires a passing run on "
+                "main before the tracker closes".format(
+                    actor_word,
+                    closed_at or "unknown time",
+                    total_word,
+                    fix_word,
+                )
+            ),
+        }
+    if runs_at_or_after is None:
+        return {
+            "compliant": False,
+            "reason": (
+                "closed by {} at {} with an unknown number of runs of "
+                "the workflow at or after {} (the run-count read was "
+                "unavailable) and no run concluded success; the "
+                "runbook's Closing the Loop contract requires a "
+                "passing run on main before the tracker "
+                "closes".format(
+                    actor_word, closed_at or "unknown time", fix_word
+                )
+            ),
+        }
+    return {
+        "compliant": False,
+        "reason": (
+            "closed by {} at {} with ZERO runs of the workflow at or "
+            "after {} (the fix landed unverified by a single "
+            "execution; the next firing forks a fresh tracker instead "
+            "of continuing this one - the #983/#985 shape, issue "
+            "#993)".format(actor_word, closed_at or "unknown time", fix_word)
+        ),
+    }
+
+
 def _gh_api(path: str) -> list[dict]:
     """Run one read-only ``gh api`` query and parse its JSON output.
 
@@ -341,7 +531,32 @@ def _gh_api(path: str) -> list[dict]:
     text = run.stdout.strip()
     if not text:
         return []
-    return json.loads(text)
+    payload = json.loads(text)
+    # The Actions endpoints wrap their arrays in an object
+    # ({"total_count": n, "workflow_runs": [...]}, {"total_count": n,
+    # "workflows": [...]}) while the issues/events endpoints return the
+    # bare array; unwrap either shape so the callers read one list.
+    if isinstance(payload, dict):
+        for key in ("workflows", "workflow_runs"):
+            if key in payload:
+                return payload[key]
+    return payload if isinstance(payload, list) else []
+
+
+def _read_events_page(repository: str, issue_number: int, page_size: int) -> list[dict]:
+    """One page of an issue's event history through the shared reader.
+
+    ``_read_close_events`` walks only the ``closed`` events; the #993
+    audit also reads the ``referenced`` events at the close instant
+    (they carry the merge commit a keyword close applied on). The same
+    single-page guarded read, one helper, so the page guards cannot
+    drift between the two callers.
+    """
+    return _gh_api(
+        "repos/{}/issues/{}/events?per_page={}".format(
+            repository, issue_number, page_size
+        )
+    )
 
 
 # Closed-issue listing pagination. The /repos/{repo}/issues?state=closed
@@ -534,6 +749,296 @@ def audit_repository(repository: str) -> list[dict]:
     return verdicts
 
 
+def list_failure_trackers(repository: str) -> list[dict]:
+    """Every non-burst ``Workflow failure:`` tracker, both listing states.
+
+    Issue #993's scope extension: the keyword ban covers any auto-filed
+    failure tracker, but the burst audit above judges exactly one
+    title. This listing walks the same two states with the same dedup
+    discipline and returns every OTHER issue whose title carries the
+    monitor's prefix (the burst title included in the prefix match is
+    excluded here because ``audit_repository`` owns it; a renamed or
+    deleted workflow's title is returned - the file resolution below
+    reports it as unresolvable rather than skipping it silently).
+    """
+    trackers: list[dict] = []
+    seen: set[int] = set()
+    for state in ("closed", "open"):
+        for issue in _walk_issue_listing(repository, state):
+            title = issue.get("title", "")
+            if not title.startswith(WORKFLOW_FAILURE_TITLE_PREFIX):
+                continue
+            if title == BURST_TRACKER_TITLE:
+                continue  # the burst audit owns this title
+            if issue["number"] in seen:
+                continue
+            seen.add(issue["number"])
+            trackers.append(issue)
+    return trackers
+
+
+def _resolve_workflow_file(repository: str, workflow_name: str) -> str | None:
+    """Resolve a workflow display name to its file name via the API.
+
+    The runs endpoint keys on the file name (or id), while the tracker
+    title carries the workflow's display ``name:``. A workflow that was
+    renamed or deleted after the tracker was filed resolves to
+    ``None`` - the caller reports the tracker as unresolvable rather
+    than skipping it (a tracker whose workflow no longer exists may
+    still have been keyword-closed unverified).
+    """
+    workflows = _gh_api(
+        "repos/{}/actions/workflows?per_page={}".format(
+            repository, WORKFLOW_LISTING_PAGE_SIZE
+        )
+    )
+    # A listing that comes back exactly full may hold the named
+    # workflow past page 1; the same truncation-polarity rule the
+    # listing walk carries applies (this tap holds 23 workflows today,
+    # dynamic Copilot/Dependabot entries included in the count).
+    if len(workflows) >= WORKFLOW_LISTING_PAGE_SIZE:
+        raise RuntimeError(
+            "workflow listing for {repo} returned exactly {size} items, "
+            "so the named workflow may sit past page 1 and its run "
+            "history cannot be resolved; raise "
+            "WORKFLOW_LISTING_PAGE_SIZE before judging this tracker".format(
+                repo=repository, size=WORKFLOW_LISTING_PAGE_SIZE
+            )
+        )
+    for workflow in workflows:
+        if workflow.get("name") == workflow_name:
+            path = workflow.get("path") or ""
+            if "/" in path:
+                return path.rsplit("/", 1)[1]
+            return path or None
+    return None
+
+
+def _verifying_runs(
+    repository: str,
+    workflow_file: str,
+    since_iso: str,
+) -> list[dict]:
+    """The named workflow's successful runs created at or after ``since_iso``.
+
+    The conclusion is filtered server-side (``status=success``), so
+    the answer to the boolean compliance question (does ANY success
+    exist at or after the fix) cannot be truncated by a page boundary
+    the way a client-side page walk can: an empty list is a measured
+    "no verifying run", not a possibly-short page. One run body
+    crosses the wire (``per_page=1``); the count of ALL runs at or
+    after the fix is a separate read the caller makes for the verdict
+    line's reason.
+    """
+    return _gh_api(
+        "repos/{}/actions/workflows/{}/runs?created={}..*&status=success&per_page={}".format(
+            repository, workflow_file, since_iso, VERIFYING_RUNS_PAGE_SIZE
+        )
+    )
+
+
+def _runs_at_or_after_count(
+    repository: str,
+    workflow_file: str,
+    since_iso: str,
+) -> int:
+    """How many runs of the named workflow exist at or after ``since_iso``.
+
+    The server-computed ``total_count`` for the unfiltered window read
+    (the same one-run-body trick ``canary-run-count`` uses for its
+    window count): the verdict line's reason distinguishes "zero runs
+    at all" (#983/#985) from "runs exist but none succeeded" (the
+    close outran a still-failing or in-progress window).
+    """
+    # ``_gh_api`` unwraps the workflow_runs array; the count is read
+    # separately through gh's --jq projection to the total_count field
+    # (a plain number, not an array), so this helper runs its own
+    # subprocess read rather than bending the shared wrapper.
+    run = subprocess.run(
+        [
+            "gh",
+            "api",
+            "repos/{}/actions/workflows/{}/runs?created={}..*&per_page=1".format(
+                repository, workflow_file, since_iso
+            ),
+            "--jq",
+            ".total_count",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if run.returncode != 0:
+        raise RuntimeError(
+            "gh api runs count for {file} failed (exit {code}): {err}".format(
+                file=workflow_file,
+                code=run.returncode,
+                err=run.stderr.strip()[:200],
+            )
+        )
+    text = run.stdout.strip()
+    if not text:
+        raise RuntimeError(
+            "runs count read for {file} returned empty output".format(
+                file=workflow_file
+            )
+        )
+    try:
+        return int(text)
+    except ValueError:
+        raise RuntimeError(
+            "runs count read for {file} returned non-numeric output "
+            "{out!r}".format(file=workflow_file, out=text)
+        )
+
+
+def audit_failure_tracker_closes(repository: str) -> list[dict]:
+    """Live mode: verdicts for every non-burst failure-tracker close.
+
+    Issue #993's enforcement half. For each ``Workflow failure: <name>``
+    tracker (any title under the prefix except the burst audit's own),
+    the finally-close event's actor and commit are read from the events
+    endpoint (the commit is the merge SHA the keyword applied on, when
+    the close is keyword-shaped; a close by a person carries no commit
+    and is judged from the close instant), the named workflow's runs at
+    or after that instant are read, and ``classify_tracker_close``
+    decides compliance. One verdict per tracker (the current close -
+    past close events on a reopened tracker are the burst audit's
+    per-close-event shape and are not re-judged here, because the
+    non-burst rule keys on the fix SHA a past close's commit carried,
+    which the events endpoint does not retain per event).
+
+    Network reads only; nothing is written.
+    """
+    verdicts = []
+    for issue in list_failure_trackers(repository):
+        workflow_name = workflow_name_from_title(issue.get("title", ""))
+        if workflow_name is None:
+            continue  # unreachable: the listing filter guarantees the prefix
+        # The events read supplies the close actor and commit. Only the
+        # tracker's close events are needed here (the current close is
+        # the one whose fix the verifying runs are read against), so
+        # the same walked read the burst audit uses is reused and the
+        # LAST close event is taken: the listing's state and closed_at
+        # name the current close, and the events walk is in history
+        # order.
+        close_events = _read_close_events(repository, issue["number"])
+        close_event = close_events[-1] if close_events else {}
+        close_actor = close_event.get("actor", {}).get("login")
+        # The fix commit a keyword close rode: the platform records it
+        # on the close event itself when the PR's commits carry the
+        # keyword (a squash merge names the squash commit; a merge
+        # commit names the PR head whose message carried it), and on
+        # the referenced event at the close second otherwise (a PR-body
+        # keyword: the merge commit's message references the issue).
+        # A close with neither readable commit is judged from the
+        # close instant alone (classify_tracker_close names the gap).
+        merge_commit_sha = close_event.get("commit_id")
+        if not merge_commit_sha:
+            events = _read_events_page(
+                repository, issue["number"], EVENTS_PAGE_SIZE
+            )
+            if len(events) >= EVENTS_PAGE_SIZE:
+                raise RuntimeError(
+                    "event history for #{number} possibly truncated: "
+                    "the page returned exactly {size} events, so the "
+                    "referenced commit may sit past page 1; walk the "
+                    "history by hand before judging this close".format(
+                        number=issue["number"], size=EVENTS_PAGE_SIZE
+                    )
+                )
+            for event in events:
+                if (
+                    event.get("event") == "referenced"
+                    and event.get("commit_id")
+                    and event.get("created_at") == close_event.get("created_at")
+                ):
+                    merge_commit_sha = event.get("commit_id")
+                    break
+        # Comments: the same single-page guarded read the burst audit
+        # carries, because the owner-ruling escape hatch reads the
+        # timeline (association OWNER/MEMBER).
+        comments = _gh_api(
+            "repos/{}/issues/{}/comments?per_page={}".format(
+                repository, issue["number"], COMMENTS_PAGE_SIZE
+            )
+        )
+        if len(comments) >= COMMENTS_PAGE_SIZE:
+            raise RuntimeError(
+                "comment timeline for #{number} possibly truncated: the "
+                "page returned exactly {size} comments, so an owner "
+                "ruling may sit past page 1; walk the timeline by hand "
+                "(or raise COMMENTS_PAGE_SIZE) before judging this "
+                "close".format(number=issue["number"], size=COMMENTS_PAGE_SIZE)
+            )
+        issue_comments = [
+            {
+                "body": c.get("body", ""),
+                "created_at": c.get("created_at"),
+                "author_association": c.get("author_association", "NONE"),
+                "user": c.get("user", {}),
+            }
+            for c in comments
+        ]
+        state = issue.get("state", "closed")
+        closed_at = issue.get("closed_at")
+        if state != "closed":
+            verdicts.append(
+                {
+                    "number": issue["number"],
+                    "compliant": True,
+                    "reason": "open: no close to judge",
+                }
+            )
+            continue
+        # Resolve the workflow and read its verifying runs. A tracker
+        # whose workflow no longer resolves is reported as a violation
+        # with the resolution gap named (never silently skipped: the
+        # two #993 closes were invisible precisely because no observer
+        # existed, and an unresolvable workflow is a fact a responder
+        # needs, not a clean read).
+        workflow_file = _resolve_workflow_file(repository, workflow_name)
+        if workflow_file is None:
+            verdict = {
+                "compliant": False,
+                "reason": (
+                    "the tracker names workflow {!r}, which no longer "
+                    "resolves in the repository's workflow listing "
+                    "(renamed or deleted after the tracker was filed); "
+                    "the close cannot be verified against run history "
+                    "it names, so it is reported rather than skipped "
+                    "(issue #993)".format(workflow_name)
+                ),
+            }
+        else:
+            # The at-or-after bound: the merge instant when the close
+            # is keyword-shaped (the second the fix landed), else the
+            # close instant. The merge commit's own timestamp is not on
+            # the events read, so the close instant - the SAME second a
+            # keyword close fires - is the bound for both shapes; a run
+            # created in that same second counts as at-or-after (the
+            # scheduled run that was already failing cannot turn into
+            # the verifying run by sharing a second with the close).
+            since_iso = closed_at or "1970-01-01T00:00:00Z"
+            runs = _verifying_runs(repository, workflow_file, since_iso)
+            run_total = _runs_at_or_after_count(
+                repository, workflow_file, since_iso
+            )
+            verdict = classify_tracker_close(
+                issue_comments,
+                closed_at,
+                state,
+                close_actor,
+                merge_commit_sha,
+                runs,
+                run_total,
+            )
+        verdicts.append(
+            {"number": issue["number"], "closed_at": closed_at, **verdict}
+        )
+    return verdicts
+
+
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_mutually_exclusive_group()
@@ -543,6 +1048,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="live mode: audit the repository's burst-tracker closes, one verdict per close event (owner/name)",
     )
     sub.add_argument(
+        "--audit-all-titles",
+        metavar="REPOSITORY",
+        help="live mode: also audit every other `Workflow failure:` tracker close against the verifying-run rule (issue #993)",
+    )
+    sub.add_argument(
         "--selftest",
         action="store_true",
         help="print the pure classification verdicts for built-in fixture timelines",
@@ -550,7 +1060,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--summary",
         action="store_true",
-        help="with --audit: also emit the bounded AUDIT_SUMMARY structured record (issue #957); without --audit the flag has no effect",
+        help="with --audit or --audit-all-titles: also emit the bounded AUDIT_SUMMARY structured record (issue #957); without either the flag has no effect",
     )
     return parser.parse_args(argv)
 
@@ -611,6 +1121,40 @@ def run_cli(argv: list[str] | None = None) -> int:
                 owner_verdict["compliant"], owner_verdict["reason"]
             )
         )
+        # The #993 shape: a keyword close with zero verifying runs of
+        # the named workflow at or after the fix merge.
+        unverified = classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "46314accaf261956e48494a7f327ca1fe48bd8fb",
+            [],
+        )
+        print(
+            "tracker close audit selftest: unverified keyword close "
+            "compliant={} ({})".format(
+                unverified["compliant"], unverified["reason"]
+            )
+        )
+        # And the compliant shape: a run concluded success at or after
+        # the fix.
+        verified = classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "46314accaf261956e48494a7f327ca1fe48bd8fb",
+            [
+                {"conclusion": "failure", "created_at": "2026-12-13T06:30:00Z"},
+                {"conclusion": "success", "created_at": "2026-12-13T06:31:00Z"},
+            ],
+        )
+        print(
+            "tracker close audit selftest: verified close compliant={} ({})".format(
+                verified["compliant"], verified["reason"]
+            )
+        )
         return 0
     if args.audit:
         try:
@@ -668,8 +1212,51 @@ def run_cli(argv: list[str] | None = None) -> int:
         if args.summary:
             _emit_audit_summary("pass", tracker_count, len(verdicts), violations)
         return 0
+    if args.audit_all_titles:
+        # Issue #993's enforcement half: the same report-and-exit-0
+        # polarity the burst audit carries (violations are recorded
+        # facts; only a dead query exits 1), the same record shape, and
+        # its own verdict-line prefix so a reader of one line knows
+        # which contract judged the close.
+        try:
+            verdicts = audit_failure_tracker_closes(args.audit_all_titles)
+        except RuntimeError as err:
+            if args.summary:
+                _emit_audit_summary(
+                    "query_error", UNKNOWN_COUNT, UNKNOWN_COUNT, UNKNOWN_COUNT
+                )
+            print("tracker close audit: query failed: {}".format(err), file=sys.stderr)
+            return 1
+        if not verdicts:
+            if args.summary:
+                _emit_audit_summary("pass", 0, 0, 0)
+            print(
+                "tracker close audit: no {}* issues found".format(
+                    WORKFLOW_FAILURE_TITLE_PREFIX
+                )
+            )
+            return 0
+        violations = 0
+        for verdict in verdicts:
+            marker = "OK" if verdict["compliant"] else "VIOLATION"
+            if not verdict["compliant"]:
+                violations += 1
+            print(
+                "tracker close audit: #{number} closed {closed_at}: {marker} - {reason}".format(
+                    marker=marker, **verdict
+                )
+            )
+        tracker_count = len({v["number"] for v in verdicts})
+        print(
+            "tracker close audit: {} tracker(s), {} close(s), {} contract violation(s)".format(
+                tracker_count, len(verdicts), violations
+            )
+        )
+        if args.summary:
+            _emit_audit_summary("pass", tracker_count, len(verdicts), violations)
+        return 0
     print(__doc__.splitlines()[0])
-    print("use --audit <owner/name> or --selftest")
+    print("use --audit <owner/name>, --audit-all-titles <owner/name> or --selftest")
     return 0
 
 

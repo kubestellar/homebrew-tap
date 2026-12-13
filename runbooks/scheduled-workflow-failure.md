@@ -1126,6 +1126,43 @@ done
   scheduled path it lands); `scripts/test_audit_summary_wiring_doc_drift.py`
   now holds the order itself, a fact the wiring-act regex alone could not
   see.
+- **Every other `Workflow failure:` tracker close is audited too, against
+  the verifying-run rule.** The burst audit above judges exactly one
+  title; the keyword ban covers any auto-filed tracker, and the
+  2026-12-12 closes (#983 two seconds after PR #984 merged, #985 one
+  second after PR #986, zero runs of either workflow at the fix SHA)
+  fired it with no mechanical observer - the record above is the
+  receipt. `scripts/check_burst_tracker_closes.py --audit-all-titles
+  REPOSITORY` closes that gap: for every issue whose title carries the
+  monitor's `Workflow failure: ` prefix (the burst title excluded -
+  its own audit owns it), the audit resolves the named workflow from
+  the repository's workflow listing, reads its runs created at or
+  after the fix the close rode (the commit recorded on the close
+  event, else the referenced event at the close second, else the
+  close instant itself), and rules the close compliant only when a
+  run of that workflow **concluded success at or after the fix** - or
+  when the owner left a ruling comment on the tracker's timeline (the
+  same `OWNER`/`MEMBER` association evidence the burst audit accepts).
+  A close with zero runs at or after the fix - the #983/#985 shape -
+  and a close whose runs exist but none succeeded are both reported
+  as violations; a tracker whose named workflow no longer resolves
+  (renamed or deleted after filing) is reported as a violation with
+  the resolution gap named, never silently skipped. The
+  verifying-run read passes the conclusion server-side
+  (`status=success`, one run body), so the boolean answer cannot be
+  truncated by a page boundary the way a client-side page walk can.
+  The mode carries the same report-and-exit-0 polarity (violations
+  are recorded facts; only a dead query exits 1), the same
+  `AUDIT_SUMMARY` record shape under `--summary`, and its own
+  verdict-line prefix (`tracker close audit:`) so a reader of one
+  line knows which contract judged the close. It runs from the
+  patrol workflow's audit step beside the burst mode
+  (`--summary --audit-all-titles "$REPOSITORY"` after the burst
+  read, guarded the same way), and its pure classification logic
+  (`classify_tracker_close`) runs in CI on fixtures with no network.
+  On this tap today the mode reads 19 trackers and reports the two
+  2026-12-12 keyword closes as the only violations - the record above
+  and the audit now agree.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

@@ -1266,5 +1266,454 @@ class AuditSummaryRecordTests(AuditRepositoryTests):
         self.assertIn("compliant=False", buf.getvalue())
 
 
+class WorkflowNameFromTitleTests(unittest.TestCase):
+    """The #993 listing key: the prefix every auto-filed tracker carries."""
+
+    def test_prefix_title_resolves_to_the_workflow_name(self):
+        self.assertEqual(
+            gate.workflow_name_from_title("Workflow failure: Alert Workflow Canary"),
+            "Alert Workflow Canary",
+        )
+
+    def test_burst_title_is_outside_the_non_burst_scope(self):
+        # The burst audit owns the burst title; the non-burst listing
+        # must not double-judge it.
+        self.assertEqual(
+            gate.workflow_name_from_title(gate.BURST_TRACKER_TITLE),
+            "pull_request_target startup_failure burst",
+        )
+        # ... and the LISTING filters it out (list_failure_trackers
+        # skips it), pinned by the fixture-walk tests below.
+
+    def test_non_matching_title_resolves_to_none(self):
+        self.assertIsNone(
+            gate.workflow_name_from_title("Some other issue title")
+        )
+
+    def test_bare_prefix_resolves_to_none(self):
+        # "Workflow failure: " with nothing after it names no workflow.
+        self.assertIsNone(
+            gate.workflow_name_from_title(gate.WORKFLOW_FAILURE_TITLE_PREFIX)
+        )
+
+
+class ClassifyTrackerCloseTests(unittest.TestCase):
+    """The #993 verifying-run rule, pure classification.
+
+    The fixtures mirror the real 2026-12-12 timelines: #983 closed by
+    kubestellar-prow[bot] at 12:40:43Z on merge 46314accaf (PR #984's
+    squash commit), #985 closed by hivecommons-hive[bot] at 09:49:31Z
+    on merge d6f47ef2ae (PR #986's squash commit), with zero runs of
+    either workflow at or after the fix SHA.
+    """
+
+    def test_keyword_close_with_zero_runs_is_a_violation(self):
+        # The #983 shape, verbatim from the live close.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "46314accaf261956e48494a7f327ca1fe48bd8fb",
+            [],
+            0,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("ZERO runs", verdict["reason"])
+        self.assertIn("46314accaf", verdict["reason"])
+
+    def test_runs_exist_but_none_succeeded_is_a_violation(self):
+        # The close that outran a still-unverified window: 5 runs at
+        # or after the fix, zero successes.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T09:49:31Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            "d6f47ef2aebc153c2cda87be759763e114dfad56",
+            [],
+            5,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("5 run(s)", verdict["reason"])
+        self.assertIn("none concluded success", verdict["reason"])
+
+    def test_successful_run_at_or_after_the_fix_is_compliant(self):
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "46314accaf261956e48494a7f327ca1fe48bd8fb",
+            [{"conclusion": "success", "created_at": "2026-12-13T06:31:00Z"}],
+            1,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("concluded success", verdict["reason"])
+
+    def test_open_tracker_is_not_judged(self):
+        verdict = gate.classify_tracker_close(
+            [], None, "open", None, None, [], None
+        )
+        self.assertTrue(verdict["compliant"])
+
+    def test_owner_ruling_close_is_compliant_without_runs(self):
+        # The same #906/#945 escape hatch the burst audit accepts: the
+        # owner's evidence comment on the timeline rules the close.
+        verdict = gate.classify_tracker_close(
+            OWNER_RULING_TIMELINE,
+            "2026-12-09T15:40:13Z",
+            "closed",
+            "clubanderson",
+            None,
+            [],
+            0,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("owner-ruling close", verdict["reason"])
+
+    def test_human_close_without_runs_is_still_a_violation(self):
+        # The runbook's bullet 2 binds whoever closes: a person closing
+        # at a keyboard with zero verifying runs is the same unverified
+        # close; the reason names the close instant, not a fix merge.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T10:00:00Z",
+            "closed",
+            "some-human",
+            None,
+            [],
+            0,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("the close at 2026-12-12T10:00:00Z", verdict["reason"])
+
+    def test_keyword_close_without_readable_commit_names_the_gap(self):
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            None,
+            [],
+            0,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("commit not readable", verdict["reason"])
+
+    def test_unknown_run_total_falls_back_to_the_measured_fact(self):
+        # runs_at_or_after=None (the count read unavailable) must not
+        # read as "zero runs at all": the reason names an unknown
+        # number of runs while the verifying-runs fact stays.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T12:40:43Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "46314accaf261956e48494a7f327ca1fe48bd8fb",
+            [],
+            None,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("unknown number of", verdict["reason"])
+
+
+def _fixture_all_titles_two_keyword_closes() -> dict:
+    """The 2026-12-12 shape the #993 audit exists to see.
+
+    Two closed non-burst trackers (#983 canary, #985 patrol), the open
+    listing empty, and the API reads the live walk makes: the close
+    events (actor + the close-second referenced commit), the comment
+    timelines (empty), the workflow listing (name -> path), and the
+    verifying-run reads (zero successes, the counts).
+    """
+    return {
+        # The issue listings (both states, one page each).
+        "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+            [
+                {"number": 99, "title": "unrelated issue"},
+                {
+                    "number": 983,
+                    "title": "Workflow failure: Alert Workflow Canary",
+                    "closed_at": "2026-12-12T12:40:43Z",
+                    "state": "closed",
+                },
+                {
+                    "number": 985,
+                    "title": "Workflow failure: Startup Failure Patrol",
+                    "closed_at": "2026-12-12T09:49:31Z",
+                    "state": "closed",
+                },
+                # The burst title must be filtered OUT of this listing.
+                {
+                    "number": 990,
+                    "title": gate.BURST_TRACKER_TITLE,
+                    "closed_at": "2026-12-12T20:00:00Z",
+                    "state": "closed",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+            [{"number": 98, "title": "unrelated open issue"}]
+        ),
+        # Per-tracker reads: close events (the walked read carries
+        # &page=1; the referenced-events read the plain page), then
+        # the single-page referenced read shares the same fixture
+        # body via both URL shapes below.
+        "repos/demo/repo/issues/983/events?per_page=100&page=1": json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "actor": {"login": "kubestellar-prow[bot]"},
+                    "commit_id": None,
+                },
+                {
+                    "event": "referenced",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "commit_id": "46314accaf261956e48494a7f327ca1fe48bd8fb",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues/983/events?per_page=100": json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "actor": {"login": "kubestellar-prow[bot]"},
+                    "commit_id": None,
+                },
+                {
+                    "event": "referenced",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "commit_id": "46314accaf261956e48494a7f327ca1fe48bd8fb",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues/985/events?per_page=100&page=1": json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T09:49:31Z",
+                    "actor": {"login": "hivecommons-hive[bot]"},
+                    "commit_id": "d6f47ef2aebc153c2cda87be759763e114dfad56",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues/985/events?per_page=100": json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T09:49:31Z",
+                    "actor": {"login": "hivecommons-hive[bot]"},
+                    "commit_id": "d6f47ef2aebc153c2cda87be759763e114dfad56",
+                },
+            ]
+        ),
+        "repos/demo/repo/issues/983/comments?per_page=100": json.dumps([]),
+        "repos/demo/repo/issues/985/comments?per_page=100": json.dumps([]),
+        # The workflow listing (one read per tracker).
+        "repos/demo/repo/actions/workflows?per_page=100": json.dumps(
+            [
+                {
+                    "name": "Alert Workflow Canary",
+                    "path": ".github/workflows/alert-canary.yml",
+                },
+                {
+                    "name": "Startup Failure Patrol",
+                    "path": ".github/workflows/startup-failure-patrol.yml",
+                },
+            ]
+        ),
+        # The verifying-run reads: the canary has ZERO runs at or
+        # after the close; the patrol has 2 runs, none successful.
+        "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1": json.dumps(
+            []
+        ),
+        "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=success&per_page=1": json.dumps(
+            []
+        ),
+    }
+
+
+class AuditAllTitlesTests(unittest.TestCase):
+    """The #993 live walk: the listing filter, the run reads, the CLI."""
+
+    def _patch_gh(self, responses: dict[str, str], counts: dict[str, int] | None = None):
+        """Swap subprocess.run for a fixture map over BOTH read shapes.
+
+        The array reads (listings, events, comments, workflows, runs)
+        go through ``_gh_api``; the count read goes through its own
+        subprocess call with ``--jq .total_count``, so the fake honours
+        the ``--jq`` argv shape and returns the count as text.
+        """
+        counts = counts or {}
+
+        def fake_run(argv, **_kwargs):
+            if "--jq" in argv:
+                # The count read: path is argv[2], projection argv[-1].
+                path = argv[2]
+                if path in counts:
+                    return FakeRun(stdout=str(counts[path]))
+                return FakeRun(
+                    returncode=1, stderr="unexpected count path {}".format(path)
+                )
+            path = argv[-1]
+            if path not in responses:
+                return FakeRun(returncode=1, stderr="unexpected path {}".format(path))
+            return FakeRun(stdout=responses[path])
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = fake_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+
+    def test_both_dec12_keyword_closes_reported_as_violations(self):
+        # The exact live shape: two keyword closes, zero verifying
+        # runs (canary) and two runs none successful (patrol).
+        fixture = _fixture_all_titles_two_keyword_closes()
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 2,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual([v["number"] for v in verdicts], [983, 985])
+        self.assertFalse(all(v["compliant"] for v in verdicts))
+        # The canary's zero-run verdict names the merge commit the
+        # referenced event carried; the patrol's names the run count.
+        by_number = {v["number"]: v for v in verdicts}
+        self.assertIn("46314accaf", by_number[983]["reason"])
+        self.assertIn("ZERO runs", by_number[983]["reason"])
+        self.assertIn("2 run(s)", by_number[985]["reason"])
+        self.assertIn("d6f47ef2ae", by_number[985]["reason"])
+
+    def test_burst_title_is_excluded_from_the_all_titles_walk(self):
+        # The fixture carries the burst title in the closed listing;
+        # the walk must return exactly the two non-burst trackers
+        # (covered by the numbers assertion above, pinned here on its
+        # own so the exclusion is not incidental).
+        fixture = _fixture_all_titles_two_keyword_closes()
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+            },
+        )
+        trackers = gate.list_failure_trackers("demo/repo")
+        self.assertEqual([t["number"] for t in trackers], [983, 985])
+
+    def test_cli_reports_and_exits_zero_with_summary(self):
+        fixture = _fixture_all_titles_two_keyword_closes()
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+            },
+        )
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit-all-titles", "demo/repo", "--summary"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("tracker close audit: #983", out)
+        self.assertIn("tracker close audit: #985", out)
+        self.assertIn("VIOLATION", out)
+        self.assertIn("2 tracker(s), 2 close(s), 2 contract violation(s)", out)
+        self.assertIn("AUDIT_SUMMARY:", out)
+        # The verdict-line prefix distinguishes the two audits.
+        self.assertNotIn("burst-tracker close audit: #983", out)
+
+    def test_unresolvable_workflow_is_reported_not_skipped(self):
+        # A tracker whose named workflow no longer resolves (renamed
+        # or deleted) must be reported as a violation with the gap
+        # named - never silently skipped.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps(
+            [
+                {
+                    "number": 700,
+                    "title": "Workflow failure: Retired Workflow",
+                    "closed_at": "2026-12-10T10:00:00Z",
+                    "state": "closed",
+                }
+            ]
+        )
+        events_body = json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-10T10:00:00Z",
+                    "actor": {"login": "kubestellar-prow[bot]"},
+                    "commit_id": None,
+                }
+            ]
+        )
+        fixture["repos/demo/repo/issues/700/events?per_page=100&page=1"] = events_body
+        fixture["repos/demo/repo/issues/700/events?per_page=100"] = events_body
+        fixture["repos/demo/repo/issues/700/comments?per_page=100"] = json.dumps([])
+        self._patch_gh(fixture)
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual(len(verdicts), 1)
+        self.assertFalse(verdicts[0]["compliant"])
+        self.assertIn("no longer resolves", verdicts[0]["reason"])
+
+    def test_open_tracker_is_compliant_without_workflow_reads(self):
+        # An open tracker has no close to judge; the walk must not
+        # resolve workflows or read runs for it.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps([])
+        fixture["repos/demo/repo/issues?state=open&per_page=100&page=1"] = json.dumps(
+            [
+                {
+                    "number": 999,
+                    "title": "Workflow failure: Alert Workflow Canary",
+                    "closed_at": None,
+                    "state": "open",
+                }
+            ]
+        )
+        fixture["repos/demo/repo/issues/999/events?per_page=100&page=1"] = json.dumps([])
+        fixture["repos/demo/repo/issues/999/events?per_page=100"] = json.dumps([])
+        fixture["repos/demo/repo/issues/999/comments?per_page=100"] = json.dumps([])
+        self._patch_gh(fixture)
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual(len(verdicts), 1)
+        self.assertTrue(verdicts[0]["compliant"])
+
+    def test_dead_query_fails_loudly(self):
+        def failing_run(argv, **_kwargs):
+            return FakeRun(returncode=1, stderr="gh: auth failure")
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = failing_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+        buf = io.StringIO()
+        import contextlib
+
+        with redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = gate.run_cli(["--audit-all-titles", "demo/repo"])
+        self.assertEqual(code, 1)
+        self.assertIn("query failed", err.getvalue())
+
+    def test_workflow_listing_full_page_is_refused(self):
+        # The truncation-polarity rule: a workflow listing that comes
+        # back exactly full may hold the named workflow past page 1,
+        # so the read is refused rather than judged.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        fixture["repos/demo/repo/actions/workflows?per_page=100"] = json.dumps(
+            [
+                {"name": "workflow-{}".format(i), "path": ".github/workflows/w{}.yml".format(i)}
+                for i in range(gate.WORKFLOW_LISTING_PAGE_SIZE)
+            ]
+        )
+        self._patch_gh(fixture)
+        with self.assertRaises(RuntimeError):
+            gate.audit_failure_tracker_closes("demo/repo")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -182,6 +182,30 @@ DEC12_REOPEN_GUIDANCE_RE = _reflow_safe(
     "**reopen the corresponding tracker**"
 )
 
+# The audit-scope extension (#993's enforcement half): the runbook's
+# paragraph for the all-titles audit and its compliance rule, the
+# owner-ruling escape hatch, the unresolvable-workflow rule, and the
+# verdict-line prefix.
+ALL_TITLES_AUDIT_RULE_RE = _reflow_safe(
+    "**Every other `Workflow failure:` tracker close is audited "
+    "too, against the verifying-run rule.**"
+)
+VERIFYING_RUN_RULE_RE = _reflow_safe(
+    "run of that workflow **concluded success at or after the fix**"
+)
+ALL_TITLES_OWNER_RULING_RE = _reflow_safe(
+    "the same `OWNER`/`MEMBER` association evidence the burst audit "
+    "accepts"
+)
+UNRESOLVABLE_WORKFLOW_RE = _reflow_safe(
+    "reported as a violation with the resolution gap named, never "
+    "silently skipped"
+)
+ALL_TITLES_VERDICT_PREFIX_RE = _reflow_safe(
+    "its own verdict-line prefix (`tracker close audit:`) so a "
+    "reader of one line knows which contract judged the close"
+)
+
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
 
@@ -610,6 +634,84 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "slot reddens; without it the next firing forks a fresh "
             "issue instead of continuing the closed tracker's "
             "timeline (the #867 -> #890 -> #906 shape)",
+        )
+
+    # ------------------------------------------------------------------
+    # The audit-scope extension (issue #993's enforcement half): the
+    # record's audit-scope-gap sentence routes a responder to the
+    # extension; these pins hold the extension to the runbook's
+    # wired wording and the patrol workflow's second audit mode, so
+    # the gap sentence and the mode that closes it cannot drift
+    # apart (the same wiring-pair discipline the burst audit's own
+    # pins carry).
+    # ------------------------------------------------------------------
+    def test_runbook_documents_the_all_titles_audit(self):
+        self.assertRegex(
+            self.runbook_text,
+            ALL_TITLES_AUDIT_RULE_RE,
+            "the Closing the Loop section no longer documents the "
+            "all-titles audit (`--audit-all-titles`); without it the "
+            "keyword ban's mechanical enforcement for non-burst "
+            "trackers is an undocumented mode a responder cannot "
+            "find",
+        )
+
+    def test_runbook_states_the_verifying_run_rule(self):
+        self.assertRegex(
+            self.runbook_text,
+            VERIFYING_RUN_RULE_RE,
+            "the all-titles audit's compliance rule (a run of the "
+            "tracker's named workflow concluded success at or after "
+            "the fix) is gone from the runbook; a responder reading "
+            "a VIOLATION line cannot tell what the close was missing",
+        )
+
+    def test_runbook_states_the_owner_ruling_escape_hatch(self):
+        self.assertRegex(
+            self.runbook_text,
+            ALL_TITLES_OWNER_RULING_RE,
+            "the all-titles audit's owner-ruling escape hatch is gone "
+            "from the runbook; without it the mode reads as if every "
+            "ruling-shaped close is a violation",
+        )
+
+    def test_runbook_states_the_unresolvable_workflow_rule(self):
+        self.assertRegex(
+            self.runbook_text,
+            UNRESOLVABLE_WORKFLOW_RE,
+            "the all-titles audit's unresolvable-workflow rule (a "
+            "tracker whose named workflow no longer resolves is "
+            "reported, never skipped) is gone from the runbook; a "
+            "responder reading such a VIOLATION cannot tell whether "
+            "the workflow rename is the finding",
+        )
+
+    def test_patrol_workflow_wires_the_all_titles_audit(self):
+        # The wiring half: the patrol's audit step runs the second
+        # mode beside the burst read, guarded the same way, so every
+        # successful patrol run observes both contracts.
+        self.assertIn(
+            "--summary --audit-all-titles",
+            self.patrol_text,
+            "the patrol's audit step no longer invokes "
+            "check_burst_tracker_closes.py --summary "
+            "--audit-all-titles: the #993 enforcement half is "
+            "unwired, and the runbook's wired wording above is the "
+            "only record of the mode; restore the step or flip the "
+            "runbook and this pin in the same PR",
+        )
+
+    def test_runbook_names_the_all_titles_mode_verdict_prefix(self):
+        # The verdict-line prefix distinguishes the two audits in a
+        # shared step log; the runbook names it so a responder
+        # grepping one line knows which contract judged the close.
+        self.assertRegex(
+            self.runbook_text,
+            ALL_TITLES_VERDICT_PREFIX_RE,
+            "the runbook no longer names the all-titles audit's "
+            "verdict-line prefix (`tracker close audit:`); with both "
+            "modes sharing one step log the prefix is the only "
+            "greppable handle for which contract produced a line",
         )
 
 
