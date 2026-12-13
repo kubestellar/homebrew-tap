@@ -231,7 +231,7 @@ cat >"$child_wrapper" <<WRAP
 #!/bin/bash
 exec "$kcov_abs" \\
   --include-path="$repo_root/scripts" \\
-  --exclude-pattern=/test_,/coverage/ \\
+  --exclude-pattern=/test_,/coverage/,\\.py \\
   "$children_dir/child-\$\$" \\
   "\$@"
 WRAP
@@ -249,10 +249,21 @@ for tfile in "${test_files[@]}"; do
   # kcov flags mirror the include/exclude shape recommended by #597:
   # instrument only production scripts under scripts/, and exclude
   # scripts/test_*.sh themselves so the ratio measures prod code, not
-  # the tests exercising it.
+  # the tests exercising it. The \.py exclusion keeps kcov v43's
+  # experimental Python instrumentation out of the report: with
+  # --include-path=scripts, kcov registers every scripts/*.py file it
+  # recognizes (check_workflow_concurrency.py: 117 lines,
+  # formula_test_fixtures.py: 58 lines) at 0% in every per-test and
+  # child report even though the shell suite never executes them, and
+  # kcov --merge folds those 175 dead lines into the top-level
+  # percent_covered the gate parses — the merged aggregate read
+  # 1013/1212 = 83.58% on run 49088731100 while the shell-only
+  # aggregate was 1013/1037 = 97.69%. Those two modules are already on
+  # the Python 100% ratchet (.coveragerc via scripts/coverage_gate.py),
+  # so the shell gate's denominator must not carry them.
   if ! "$kcov_bin" \
         --include-path="$repo_root/scripts" \
-        --exclude-pattern=/test_,/coverage/ \
+        --exclude-pattern=/test_,/coverage/,\.py \
         "$per_test_dir" \
         "$tfile" >"$per_test_dir/kcov.stdout" 2>"$per_test_dir/kcov.stderr"; then
     fail_count=$((fail_count + 1))
