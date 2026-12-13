@@ -410,6 +410,42 @@ class FakeRun:
         self.returncode = returncode
 
 
+def _patch_subprocess_run(testcase, fake_run) -> None:
+    """Swap ``gate.subprocess.run`` for ``fake_run`` for one test.
+
+    Shared by every audit test class (the jscpd ratchet, baseline 0,
+    rejects a per-class copy of the same swap-and-cleanup shape).
+    """
+    real_run = gate.subprocess.run
+    gate.subprocess.run = fake_run
+    testcase.addCleanup(setattr, gate.subprocess, "run", real_run)
+
+
+def _patch_responses(testcase, responses: dict[str, str]) -> None:
+    """Patch ``subprocess.run`` to serve a path-keyed fixture map.
+
+    The shared shape of the audit tests' read fakes: the API path is
+    ``argv[-1]`` (the array reads) and an unknown path fails loudly
+    so a drifted URL cannot read as an empty (clean) result.
+    """
+    def fake_run(argv, **_kwargs):
+        path = argv[-1]
+        if path not in responses:
+            return FakeRun(returncode=1, stderr="unexpected path {}".format(path))
+        return FakeRun(stdout=responses[path])
+
+    _patch_subprocess_run(testcase, fake_run)
+
+
+def _patch_failing_query(testcase) -> None:
+    """Patch ``subprocess.run`` to fail every query (the dead read)."""
+
+    def failing_run(argv, **_kwargs):
+        return FakeRun(returncode=1, stderr="gh: auth failure")
+
+    _patch_subprocess_run(testcase, failing_run)
+
+
 def _fixture_two_closed_trackers() -> dict:
     """The 2026-12-07 shape shared by the audit and summary tests.
 
@@ -1685,12 +1721,7 @@ class AuditAllTitlesTests(unittest.TestCase):
         self.assertTrue(verdicts[0]["compliant"])
 
     def test_dead_query_fails_loudly(self):
-        def failing_run(argv, **_kwargs):
-            return FakeRun(returncode=1, stderr="gh: auth failure")
-
-        real_run = gate.subprocess.run
-        gate.subprocess.run = failing_run
-        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+        _patch_failing_query(self)
         buf = io.StringIO()
         import contextlib
 
@@ -1713,6 +1744,385 @@ class AuditAllTitlesTests(unittest.TestCase):
         self._patch_gh(fixture)
         with self.assertRaises(RuntimeError):
             gate.audit_failure_tracker_closes("demo/repo")
+
+
+class GhApiUnwrapTests(unittest.TestCase):
+    """``_gh_api`` unwraps the Actions endpoints' object envelopes.
+
+    The Actions APIs wrap their arrays (``{"total_count": n,
+    "workflows": [...]}``, ``{"total_count": n, "workflow_runs":
+    [...]}``) while the issues/events endpoints return the bare
+    array; the #993 reads hit both shapes, so the shared reader
+    normalizes them (a bare scalar payload reads as no items).
+    """
+
+    def _patch(self, payload_text: str):
+        def fake_run(argv, **_kwargs):
+            return FakeRun(stdout=payload_text)
+
+        _patch_subprocess_run(self, fake_run)
+
+    def test_workflows_envelope_is_unwrapped(self):
+        self._patch(
+            json.dumps(
+                {
+                    "total_count": 1,
+                    "workflows": [{"name": "Alert Workflow Canary"}],
+                }
+            )
+        )
+        self.assertEqual(
+            gate._gh_api("repos/demo/repo/actions/workflows?per_page=100"),
+            [{"name": "Alert Workflow Canary"}],
+        )
+
+    def test_workflow_runs_envelope_is_unwrapped(self):
+        self._patch(
+            json.dumps(
+                {
+                    "total_count": 2,
+                    "workflow_runs": [{"id": 1}, {"id": 2}],
+                }
+            )
+        )
+        self.assertEqual(
+            gate._gh_api("repos/demo/repo/actions/workflows/w/runs?per_page=1"),
+            [{"id": 1}, {"id": 2}],
+        )
+
+    def test_bare_array_passes_through(self):
+        self._patch(json.dumps([{"event": "closed"}]))
+        self.assertEqual(
+            gate._gh_api("repos/demo/repo/issues/1/events?per_page=100"),
+            [{"event": "closed"}],
+        )
+
+    def test_scalar_payload_reads_as_no_items(self):
+        # A JSON number/boolean payload is neither envelope nor
+        # array; the reader returns no items rather than raising.
+        self._patch("3")
+        self.assertEqual(gate._gh_api("repos/demo/repo/whatever"), [])
+
+    def test_dict_without_envelope_keys_reads_as_no_items(self):
+        # A JSON object carrying neither "workflows" nor
+        # "workflow_runs" is not an Actions envelope; the reader
+        # returns no items rather than handing the caller a dict.
+        self._patch(json.dumps({"message": "Not Found"}))
+        self.assertEqual(gate._gh_api("repos/demo/repo/whatever"), [])
+
+
+class ListFailureTrackersTests(unittest.TestCase):
+    """The #993 listing walk's own shapes."""
+
+    def _patch_gh(self, responses: dict[str, str]):
+        _patch_responses(self, responses)
+
+    def test_tracker_in_both_listings_is_listed_once(self):
+        # A close landing between the two listing reads puts a
+        # tracker in both states; dedup keeps it audited once (the
+        # same discipline the burst listing carries).
+        tracker = {
+            "number": 983,
+            "title": "Workflow failure: Alert Workflow Canary",
+            "closed_at": "2026-12-12T12:40:43Z",
+            "state": "closed",
+        }
+        self._patch_gh(
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                    [tracker]
+                ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+                    [dict(tracker, state="open")]
+                ),
+            }
+        )
+        trackers = gate.list_failure_trackers("demo/repo")
+        self.assertEqual([t["number"] for t in trackers], [983])
+
+    def test_title_without_the_prefix_is_not_listed(self):
+        # A bare prefix carries no workflow name; the listing's
+        # startswith match would admit it, so the walk's caller
+        # (workflow_name_from_title returning None) is the second
+        # half of the filter. The LISTING admits the bare prefix
+        # (title.startswith matches); the walk's own guard handles
+        # it, pinned by the bare-prefix resolver test.
+        self._patch_gh(
+            {
+                "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                    [{"number": 1, "title": "unrelated", "closed_at": "x"}]
+                ),
+                "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            }
+        )
+        self.assertEqual(gate.list_failure_trackers("demo/repo"), [])
+
+
+class ResolveWorkflowFileTests(unittest.TestCase):
+    """The workflow-name resolution's own shapes."""
+
+    def _patch_gh(self, payload):
+        def fake_run(argv, **_kwargs):
+            return FakeRun(stdout=json.dumps(payload))
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = fake_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+
+    def test_path_without_directory_reads_as_the_file(self):
+        # The dynamic entries (Copilot, Dependabot) carry bare paths
+        # like "dynamic/agents/copilot-pull-request-reviewer" - with a
+        # directory - but a workflow entry with no "/" at all must
+        # resolve to itself, not None.
+        self._patch_gh({"total_count": 1, "workflows": [{"name": "W", "path": "w.yml"}]})
+        self.assertEqual(gate._resolve_workflow_file("demo/repo", "W"), "w.yml")
+
+    def test_empty_path_resolves_to_none(self):
+        self._patch_gh({"total_count": 1, "workflows": [{"name": "W", "path": ""}]})
+        self.assertIsNone(gate._resolve_workflow_file("demo/repo", "W"))
+
+    def test_unknown_name_resolves_to_none(self):
+        self._patch_gh(
+            {"total_count": 1, "workflows": [{"name": "Other", "path": ".github/workflows/o.yml"}]}
+        )
+        self.assertIsNone(gate._resolve_workflow_file("demo/repo", "W"))
+
+
+class RunsAtOrAfterCountTests(unittest.TestCase):
+    """The count read's failure shapes (the --jq projection path)."""
+
+    def _patch(self, stdout: str = "", returncode: int = 0):
+        def fake_run(argv, **_kwargs):
+            return FakeRun(stdout=stdout, returncode=returncode)
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = fake_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+
+    def test_numeric_count_is_returned(self):
+        self._patch(stdout="7")
+        self.assertEqual(
+            gate._runs_at_or_after_count("demo/repo", "w.yml", "2026-12-12T00:00:00Z"),
+            7,
+        )
+
+    def test_failed_query_raises(self):
+        self._patch(returncode=1)
+        with self.assertRaises(RuntimeError):
+            gate._runs_at_or_after_count("demo/repo", "w.yml", "2026-12-12T00:00:00Z")
+
+    def test_empty_output_raises(self):
+        self._patch(stdout="   ")
+        with self.assertRaises(RuntimeError):
+            gate._runs_at_or_after_count("demo/repo", "w.yml", "2026-12-12T00:00:00Z")
+
+    def test_non_numeric_output_raises(self):
+        self._patch(stdout="not-a-number")
+        with self.assertRaises(RuntimeError):
+            gate._runs_at_or_after_count("demo/repo", "w.yml", "2026-12-12T00:00:00Z")
+
+
+class AuditAllTitlesGuardTests(unittest.TestCase):
+    """The all-titles walk's page guards and defensive shapes."""
+
+    def _patch_gh(self, responses: dict[str, str]):
+        """The responses fake plus a zero count for every count read.
+
+        The guard tests never assert on the run count, so the count
+        read (its own subprocess shape, ``--jq .total_count``) is
+        served a constant rather than a per-fixture entry.
+        """
+        def fake_run(argv, **_kwargs):
+            if "--jq" in argv:
+                return FakeRun(stdout="0")
+            path = argv[-1]
+            if path not in responses:
+                return FakeRun(returncode=1, stderr="unexpected path {}".format(path))
+            return FakeRun(stdout=responses[path])
+
+        _patch_subprocess_run(self, fake_run)
+
+    def _base_fixture(self) -> dict:
+        return {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 983,
+                        "title": "Workflow failure: Alert Workflow Canary",
+                        "closed_at": "2026-12-12T12:40:43Z",
+                        "state": "closed",
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues/983/events?per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "event": "closed",
+                        "created_at": "2026-12-12T12:40:43Z",
+                        "actor": {"login": "kubestellar-prow[bot]"},
+                        "commit_id": None,
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues/983/comments?per_page=100": json.dumps([]),
+            "repos/demo/repo/actions/workflows?per_page=100": json.dumps(
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {
+                            "name": "Alert Workflow Canary",
+                            "path": ".github/workflows/alert-canary.yml",
+                        }
+                    ],
+                }
+            ),
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1": json.dumps(
+                {"total_count": 0, "workflow_runs": []}
+            ),
+        }
+
+    def test_full_events_page_is_refused(self):
+        # The close event carries no commit, so the walk reads the
+        # referenced events; a page exactly full may hold the commit
+        # past page 1 and is refused rather than judged.
+        fixture = self._base_fixture()
+        fixture["repos/demo/repo/issues/983/events?per_page=100"] = json.dumps(
+            [{"event": "referenced", "created_at": "2026-12-12T12:40:4{}Z".format(i)}
+             for i in range(gate.EVENTS_PAGE_SIZE)]
+        )
+        self._patch_gh(fixture)
+        with self.assertRaises(RuntimeError):
+            gate.audit_failure_tracker_closes("demo/repo")
+
+    def test_full_comments_page_is_refused(self):
+        # The owner-ruling escape hatch reads the timeline; a page
+        # exactly full may hold the ruling past page 1 and is refused
+        # rather than judged.
+        fixture = self._base_fixture()
+        fixture["repos/demo/repo/issues/983/events?per_page=100"] = json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "actor": {"login": "kubestellar-prow[bot]"},
+                    "commit_id": "46314accaf261956e48494a7f327ca1fe48bd8fb",
+                }
+            ]
+        )
+        fixture["repos/demo/repo/issues/983/comments?per_page=100"] = json.dumps(
+            [{"body": "comment {}".format(i)} for i in range(gate.COMMENTS_PAGE_SIZE)]
+        )
+        self._patch_gh(fixture)
+        with self.assertRaises(RuntimeError):
+            gate.audit_failure_tracker_closes("demo/repo")
+
+    def test_verified_close_prints_the_ok_line_without_summary(self):
+        # The OK verdict line and the without-summary path: a run of
+        # the workflow concluded success at or after the fix, printed
+        # with the tracker-close prefix and no record.
+        fixture = self._base_fixture()
+        fixture["repos/demo/repo/issues/983/events?per_page=100&page=1"] = json.dumps(
+            [
+                {
+                    "event": "closed",
+                    "created_at": "2026-12-12T12:40:43Z",
+                    "actor": {"login": "kubestellar-prow[bot]"},
+                    "commit_id": "46314accaf261956e48494a7f327ca1fe48bd8fb",
+                }
+            ]
+        )
+        fixture[
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=success&per_page=1"
+        ] = json.dumps(
+            {
+                "total_count": 1,
+                "workflow_runs": [
+                    {"conclusion": "success", "created_at": "2026-12-13T06:31:00Z"}
+                ],
+            }
+        )
+        self._patch_gh(fixture)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit-all-titles", "demo/repo"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("tracker close audit: #983", out)
+        self.assertIn(": OK", out)
+        self.assertIn("1 tracker(s), 1 close(s), 0 contract violation(s)", out)
+        self.assertNotIn("AUDIT_SUMMARY:", out)
+
+    def test_no_trackers_reports_and_exits_zero_with_summary(self):
+        # The empty-set branch: no Workflow failure: issues at all,
+        # with the record emitted for the green read.
+        fixture = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+        }
+        self._patch_gh(fixture)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit-all-titles", "demo/repo", "--summary"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("no Workflow failure: ", out)
+        self.assertIn("AUDIT_SUMMARY:", out)
+
+    def test_no_trackers_without_summary_prints_no_record(self):
+        # The same empty-set branch without --summary: the report
+        # line alone, no record (the flag is additive).
+        fixture = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+        }
+        self._patch_gh(fixture)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit-all-titles", "demo/repo"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("no Workflow failure: ", out)
+        self.assertNotIn("AUDIT_SUMMARY:", out)
+
+    def test_dead_query_emits_query_error_record_and_exits_one(self):
+        # The query_error path with --summary: the record is emitted
+        # before the exit-status decision, counts "unknown".
+        _patch_failing_query(self)
+        buf = io.StringIO()
+        import contextlib
+
+        with redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = gate.run_cli(["--audit-all-titles", "demo/repo", "--summary"])
+        self.assertEqual(code, 1)
+        self.assertIn("query failed", err.getvalue())
+        self.assertIn("AUDIT_SUMMARY:", buf.getvalue())
+
+    def test_workflow_name_from_title_none_is_defensively_skipped(self):
+        # The walk's defensive continue: a tracker whose title
+        # resolves to no workflow name is skipped rather than
+        # crashing the audit. The listing's startswith filter admits
+        # a bare "Workflow failure: " title, and the resolver returns
+        # None for it - so the walk's own guard is what keeps the
+        # audit alive on that shape. Drive it through the walk with
+        # a bare-prefix tracker in the listing.
+        fixture = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 2,
+                        "title": "Workflow failure: ",
+                        "closed_at": "2026-12-12T12:00:00Z",
+                        "state": "closed",
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+        }
+        self._patch_gh(fixture)
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual(verdicts, [])
+        self.assertIsNone(gate.workflow_name_from_title("not a tracker title"))
 
 
 if __name__ == "__main__":

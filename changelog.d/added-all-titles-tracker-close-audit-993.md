@@ -39,19 +39,29 @@
   rule, the owner-ruling escape hatch, the unresolvable-workflow
   rule, the server-side conclusion filter, the polarity, and the
   verdict-line prefix - beside the burst audit's own paragraph.
-- `scripts/test_check_burst_tracker_closes.py`: fourteen new
-  regression checks (80 -> 94) - the pure classifier's eight shapes
-  (zero-run keyword close, runs-but-none-succeeded, verified,
-  open-not-judged, owner-ruling, human-close-without-runs,
-  unreadable-commit, unknown-count), the title resolver's four
-  (prefix, burst-title exclusion, non-matching, bare prefix), and
-  the live walk's (both Dec-12 closes reported with their merge
-  commits named, the burst title excluded from the walk, the CLI's
-  report-and-exit-0 with the record, the unresolvable-workflow
-  report, the open-tracker pass-through, the dead-query exit 1, the
-  full-page workflow-listing refusal). Red-first verified: with the
-  script change stashed, the 19 new dependent checks fail (19
-  errors); restored, the suite is 94/94.
+- `scripts/test_check_burst_tracker_closes.py`: thirty-five new
+  regression checks (80 -> 115 in this suite) - the pure
+  classifier's eight shapes (zero-run keyword close,
+  runs-but-none-succeeded, verified, open-not-judged, owner-ruling,
+  human-close-without-runs, unreadable-commit, unknown-count), the
+  title resolver's four (prefix, burst-title exclusion, non-matching,
+  bare prefix), the live walk's (both Dec-12 closes reported with
+  their merge commits named, the burst title excluded from the walk,
+  the CLI's report-and-exit-0 with the record, the
+  unresolvable-workflow report, the open-tracker pass-through, the
+  dead-query exit 1, the full-page workflow-listing refusal), and
+  the coverage-floor additions the 100% gate enforces: the
+  `_gh_api` envelope unwrapping (both Actions envelopes, bare
+  array, scalar, dict-without-envelope-keys), the listing walk's
+  dedup and prefix shapes, the workflow-name resolution's
+  directoryless-path and empty-path shapes, the count read's four
+  failure modes, the events and comments full-page refusals, the OK
+  verdict line without `--summary`, the no-trackers branch with and
+  without the record, the query_error record, and the defensive
+  bare-prefix skip. Red-first verified: with the script change
+  stashed, the new dependent checks fail; restored, the suite is
+  green and the module's coverage is 100% (statements and branches)
+  under the gate's include list.
 - `scripts/test_patrol_fix_verification_doc_drift.py`: six new pins
   holding the runbook's all-titles paragraph to its rule sentences
   and the patrol workflow to the second mode's invocation (29 -> 35),
