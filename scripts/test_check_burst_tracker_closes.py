@@ -1454,6 +1454,39 @@ class ClassifyTrackerCloseTests(unittest.TestCase):
         self.assertIn("unknown number of", verdict["reason"])
 
 
+def _fixture_all_titles_one_open_tracker() -> dict:
+    """The open-tracker shape both open-tracker tests share.
+
+    The monitor auto-files every tracker open at failure time and the
+    runbook says to leave it open until the verifying run confirms
+    (``Do not close the auto-filed issue until that passing run is
+    confirmed``), so an open ``Workflow failure:`` tracker in the
+    listing is the steady state between filing and verification, not
+    an edge case: the closed listing is empty, the open listing holds
+    one tracker (``closed_at`` absent, as the API serves an open
+    issue), and the walk must not resolve workflows or read runs for
+    it. One helper holds the shape so the walk-level and CLI-level
+    tests cannot drift apart (the duplication ratchet holds the
+    repository at a 0-clone baseline).
+    """
+    return {
+        "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps([]),
+        "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps(
+            [
+                {
+                    "number": 999,
+                    "title": "Workflow failure: Alert Workflow Canary",
+                    "closed_at": None,
+                    "state": "open",
+                }
+            ]
+        ),
+        "repos/demo/repo/issues/999/events?per_page=100&page=1": json.dumps([]),
+        "repos/demo/repo/issues/999/events?per_page=100": json.dumps([]),
+        "repos/demo/repo/issues/999/comments?per_page=100": json.dumps([]),
+    }
+
+
 def _fixture_all_titles_two_keyword_closes() -> dict:
     """The 2026-12-12 shape the #993 audit exists to see.
 
@@ -1700,22 +1733,7 @@ class AuditAllTitlesTests(unittest.TestCase):
     def test_open_tracker_is_compliant_without_workflow_reads(self):
         # An open tracker has no close to judge; the walk must not
         # resolve workflows or read runs for it.
-        fixture = _fixture_all_titles_two_keyword_closes()
-        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps([])
-        fixture["repos/demo/repo/issues?state=open&per_page=100&page=1"] = json.dumps(
-            [
-                {
-                    "number": 999,
-                    "title": "Workflow failure: Alert Workflow Canary",
-                    "closed_at": None,
-                    "state": "open",
-                }
-            ]
-        )
-        fixture["repos/demo/repo/issues/999/events?per_page=100&page=1"] = json.dumps([])
-        fixture["repos/demo/repo/issues/999/events?per_page=100"] = json.dumps([])
-        fixture["repos/demo/repo/issues/999/comments?per_page=100"] = json.dumps([])
-        self._patch_gh(fixture)
+        self._patch_gh(_fixture_all_titles_one_open_tracker())
         verdicts = gate.audit_failure_tracker_closes("demo/repo")
         self.assertEqual(len(verdicts), 1)
         self.assertTrue(verdicts[0]["compliant"])
@@ -1731,22 +1749,7 @@ class AuditAllTitlesTests(unittest.TestCase):
         # confirmed, so the first future tracker awaiting that run
         # would have crashed the wired step with a traceback instead
         # of a verdict. Drive run_cli so the loop is on the path.
-        fixture = _fixture_all_titles_two_keyword_closes()
-        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps([])
-        fixture["repos/demo/repo/issues?state=open&per_page=100&page=1"] = json.dumps(
-            [
-                {
-                    "number": 999,
-                    "title": "Workflow failure: Alert Workflow Canary",
-                    "closed_at": None,
-                    "state": "open",
-                }
-            ]
-        )
-        fixture["repos/demo/repo/issues/999/events?per_page=100&page=1"] = json.dumps([])
-        fixture["repos/demo/repo/issues/999/events?per_page=100"] = json.dumps([])
-        fixture["repos/demo/repo/issues/999/comments?per_page=100"] = json.dumps([])
-        self._patch_gh(fixture)
+        self._patch_gh(_fixture_all_titles_one_open_tracker())
         buf = io.StringIO()
         with redirect_stdout(buf):
             code = gate.run_cli(["--audit-all-titles", "demo/repo", "--summary"])
