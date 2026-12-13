@@ -1004,6 +1004,46 @@ done
   on one. The ban's scope statement ("ANY PR kind - fix, record, or
   docs") was written from exactly this shape two days before it fired
   again; this line is the receipt.
+- **The 2026-12-12 morning: the ban fired twice more, and both closes
+  outran any run of the workflow they closed for.** On 2026-12-12 the
+  canary's scheduled run (48943069796, 06:43 UTC) and the patrol's
+  (48951952430, 08:23 UTC) both failed - the wiring chain #972 landed
+  on 2026-12-11 and its first scheduled executions found the
+  `WEEKLY_FILE` export gap (#983) and the `--audit --summary` argv
+  order (#985) - and both auto-filed trackers were closed by closing
+  keywords in their fix PRs at merge time, with **zero runs of either
+  workflow at the fix SHA**: #983 (`Workflow failure: Alert Workflow
+  Canary`) closed 2026-12-12T12:40:43Z, two seconds after PR #984
+  merged, by the `Closes #983` in its body; #985 (`Workflow failure:
+  Startup Failure Patrol`) closed 2026-12-12T09:49:31Z, one second
+  after PR #986 merged, by the `Closes #985` in its body. The second
+  close is the sharper one: the patrol has the `workflow_dispatch`
+  trigger the dispatch-and-verify rule below exists for, the fix was a
+  one-word argv move verified green locally, and the rule's exact
+  command was not run - the keyword closed the tracker instead. The
+  first close is the same avoidable shape one layer up: the canary
+  DOES carry a `workflow_dispatch` trigger (beside its `schedule:`
+  entry since it was created, #709), so the dispatch-and-verify rule
+  is followable for a canary fix the same minute (`gh workflow run
+  alert-canary.yml --repo kubestellar/homebrew-tap`) - it simply was
+  never taught for the canary, and no dispatch run of either workflow
+  exists. Both fixes therefore landed unverified by a single
+  execution, and the next firing of either failure will file a *fresh*
+  issue rather than continue the closed tracker's timeline - the exact
+  fork this section's #867 -> #890 -> #906 record documents. The close
+  audit cannot see either close: `check_burst_tracker_closes.py`
+  judges only the burst-tracker title, so the keyword ban still has no
+  mechanical enforcement for any other `Workflow failure:` tracker
+  (the audit-scope extension is specced on #993). For the responders:
+  the closes become retroactively compliant the moment the
+  2026-12-13 slots (canary 06:30 UTC, patrol 08:13 UTC) run green; if
+  either reddens, **reopen the corresponding tracker** so the
+  recurrence continues the original timeline instead of forking a new
+  one, and run the failed workflow's dispatch rather than waiting for
+  the cron - the patrol's (`gh workflow run
+  startup-failure-patrol.yml --repo kubestellar/homebrew-tap`) and the
+  canary's (`gh workflow run alert-canary.yml --repo
+  kubestellar/homebrew-tap`) both exist for exactly this.
 - **The close event itself is audited, not just trusted, one verdict
   per close event.**
   `scripts/check_burst_tracker_closes.py` re-derives the contract
@@ -1086,6 +1126,43 @@ done
   scheduled path it lands); `scripts/test_audit_summary_wiring_doc_drift.py`
   now holds the order itself, a fact the wiring-act regex alone could not
   see.
+- **Every other `Workflow failure:` tracker close is audited too, against
+  the verifying-run rule.** The burst audit above judges exactly one
+  title; the keyword ban covers any auto-filed tracker, and the
+  2026-12-12 closes (#983 two seconds after PR #984 merged, #985 one
+  second after PR #986, zero runs of either workflow at the fix SHA)
+  fired it with no mechanical observer - the record above is the
+  receipt. `scripts/check_burst_tracker_closes.py --audit-all-titles
+  REPOSITORY` closes that gap: for every issue whose title carries the
+  monitor's `Workflow failure: ` prefix (the burst title excluded -
+  its own audit owns it), the audit resolves the named workflow from
+  the repository's workflow listing, reads its runs created at or
+  after the fix the close rode (the commit recorded on the close
+  event, else the referenced event at the close second, else the
+  close instant itself), and rules the close compliant only when a
+  run of that workflow **concluded success at or after the fix** - or
+  when the owner left a ruling comment on the tracker's timeline (the
+  same `OWNER`/`MEMBER` association evidence the burst audit accepts).
+  A close with zero runs at or after the fix - the #983/#985 shape -
+  and a close whose runs exist but none succeeded are both reported
+  as violations; a tracker whose named workflow no longer resolves
+  (renamed or deleted after filing) is reported as a violation with
+  the resolution gap named, never silently skipped. The
+  verifying-run read passes the conclusion server-side
+  (`status=success`, one run body), so the boolean answer cannot be
+  truncated by a page boundary the way a client-side page walk can.
+  The mode carries the same report-and-exit-0 polarity (violations
+  are recorded facts; only a dead query exits 1), the same
+  `AUDIT_SUMMARY` record shape under `--summary`, and its own
+  verdict-line prefix (`tracker close audit:`) so a reader of one
+  line knows which contract judged the close. It runs from the
+  patrol workflow's audit step beside the burst mode
+  (`--summary --audit-all-titles "$REPOSITORY"` after the burst
+  read, guarded the same way), and its pure classification logic
+  (`classify_tracker_close`) runs in CI on fixtures with no network.
+  On this tap today the mode reads 19 trackers and reports the two
+  2026-12-12 keyword closes as the only violations - the record above
+  and the audit now agree.
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

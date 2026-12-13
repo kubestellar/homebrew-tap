@@ -238,8 +238,21 @@ jobs:
         # exit codes and per-close output are byte-identical without
         # it, and the record's own polarity (query_error exits 1,
         # violations reported still exit 0) matches the step's.
+        # --audit-all-titles (issue #993's wiring half): after the
+        # burst read, the same script audits every OTHER
+        # `Workflow failure:` tracker close against the verifying-run
+        # rule (a close is compliant only when the tracker's named
+        # workflow has a run that concluded success at or after the
+        # fix the close rode) - the keyword ban's mechanical
+        # enforcement for every title the burst audit does not own.
+        # The second mode carries the same polarity (violations
+        # reported exit 0, only a dead query reds the job) and emits
+        # its own AUDIT_SUMMARY line beside the burst one, so both
+        # records land in one step's log.
         if: always() && steps.list.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/check_burst_tracker_closes.py --summary --audit "$REPOSITORY"
+        run: |
+          python3 scripts/check_burst_tracker_closes.py --summary --audit "$REPOSITORY"
+          python3 scripts/check_burst_tracker_closes.py --summary --audit-all-titles "$REPOSITORY"
