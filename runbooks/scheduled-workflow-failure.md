@@ -266,6 +266,49 @@ reported stale with `age_hours=unknown` — never fresh.
    dropped in the same PR
    (`scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`
    pins both directions).
+12. For a `contributing-count-drift:` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_contributing_count_drift.py`): CONTRIBUTING.md's
+   local-gates suite counts no longer equal the suites themselves, so
+   a PR landed (or a `CONTRIBUTING.md`-only push was made) that added
+   or removed tests without carrying the count in the same change —
+   the class that fired as #969 (676 claimed vs 732 actual, two days
+   stale) and as the #995 merge race on this gate's first day wired
+   into the job (#970 and #991 merged one minute apart, each green at
+   its own head, only the combined `main` drifted). The banner names
+   both numbers ("CONTRIBUTING.md says N, the suite holds M") and the
+   file the sentence lives in. Write the suite's number, not the
+   doc's: run `scripts/unittest_summary.sh` and
+   `bash scripts/run_shell_tests.sh` (or read the failing banner's
+   "the suite holds M" value) and put that integer into the
+   local-gates comment with a refreshed as-of date, in the same PR
+   that adds or removes a suite. Do not change the gate to make a
+   count pass — the count is the fact, the gate only reports it
+   (both directions fail: a doc that overstates and one that
+   understates). The gate is source-driven; the derivation for each
+   count lives in the gate script itself.
+13. For a `workflow mode-env gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_workflow_mode_env.py`): a workflow step invokes a
+   mode of `scripts/workflow_failure_notify.sh` or
+   `scripts/startup_failure_patrol.sh` whose `require` list names an
+   env var the step neither binds in its `env:` block nor exports in
+   its run block, and that is not in the runner's default env, so the
+   mode refuses at run time ("missing required env var") on the
+   branch that reaches it — the class that fired as #982 (the
+   canary-summary step's credential-less re-query, found only by a
+   reddened scheduled run) and #983 (`WEEKLY_FILE` set by a shell
+   loop but never exported). The banner names the step, the mode and
+   the missing var. Add the binding to the step's `env:` block (or
+   export the var before the invocation), as the banner's guidance
+   line says — do not delete the `require` from the mode to quiet the
+   gate. Vars the GitHub Actions runner sets on every step
+   (`GITHUB_SERVER_URL`, `GITHUB_RUN_ID`, ...) never report: the
+   gate's `RUNNER_DEFAULT_ENV` set counts them as always supplied,
+   the correction review made on this gate's first cut when it
+   flagged the canary's two liveness steps for exactly those vars.
 
 ## Known Recurring Failure Signatures
 

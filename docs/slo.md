@@ -653,6 +653,69 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`,
   the same discipline the weekly-stale and patrol-liveness entries
   follow, so this clause tracks the wiring state.
+- **Workflow-lint health** also has a count-drift gate:
+  `scripts/check_contributing_count_drift.py` (tested in
+  `scripts/test_check_contributing_count_drift.py`) fails with a
+  `contributing-count-drift:` banner when CONTRIBUTING.md's
+  local-gates suite counts no longer equal the suites themselves
+  (the tap instance of the class accepted as
+  [console#25685](https://github.com/kubestellar/console/issues/25685)
+  option A; filed here as
+  [#969](https://github.com/kubestellar/homebrew-tap/issues/969),
+  where 676 claimed vs 732 actual had stood for two days). The gate
+  recomputes each count the way the doc's own sentence describes it
+  (unittest's discover-and-count for `scripts/test_*.py`,
+  `run_shell_tests.sh` discovery for `scripts/test_*.sh`), so a PR
+  that adds a test file without touching CONTRIBUTING.md fails its
+  own CI run instead of drifting until the next manual recount;
+  both directions fail (a doc that overstates and one that
+  understates). The gate's script half landed in
+  [#970](https://github.com/kubestellar/homebrew-tap/pull/970) and
+  the workflow half — the `workflow-paths` job of `actionlint.yml`
+  running it as a sibling of its five earlier gates, with
+  `CONTRIBUTING.md` added to that workflow's path filters — landed
+  in [#997](https://github.com/kubestellar/homebrew-tap/pull/997),
+  after which the gate fired on `main` within the hour on the
+  #970/#991 merge race (tracker
+  [#995](https://github.com/kubestellar/homebrew-tap/issues/995):
+  both PRs green at their own heads, only the combined `main`
+  carried a stale count). The runbook's "Immediate Triage" step 12
+  names the banner and the remedy, and both documents' entries are
+  held to the wiring by
+  `scripts/test_check_contributing_count_drift_doc_drift.py` (the
+  gate-family pin the timeout gate established), so a re-homed or
+  renamed gate fails a test instead of leaving the docs misstating
+  CI behaviour.
+- **Workflow-lint health** also has a mode-env gate:
+  `scripts/check_workflow_mode_env.py` (tested in
+  `scripts/test_check_workflow_mode_env.py`) fails with a
+  `workflow mode-env gate: FAIL` banner when a workflow step invokes
+  a mode of `workflow_failure_notify.sh` or
+  `startup_failure_patrol.sh` whose `require` list names an env var
+  the step neither binds in its `env:` block nor exports in its run
+  block, and that is not in the runner's default env, so the mode
+  would refuse at run time ("missing required env var") on the
+  branch that reaches it — the class that fired twice in production
+  and was found only by reddened scheduled runs after merge
+  ([#982](https://github.com/kubestellar/homebrew-tap/issues/982)'s
+  credential-less re-query,
+  [#983](https://github.com/kubestellar/homebrew-tap/issues/983)'s
+  never-exported `WEEKLY_FILE`). The gate extracts each mode's
+  `require` list from the scripts and the step's supplied set from
+  three sources (`env:` block keys, run-block `export` names, and
+  the runner's documented default env — the set review added when
+  the gate's first cut flagged the canary's two liveness steps for
+  `GITHUB_SERVER_URL`/`GITHUB_RUN_ID`, which the runner sets on
+  every step). The gate's script half landed in
+  [#991](https://github.com/kubestellar/homebrew-tap/pull/991) and
+  the workflow half — the `workflow-paths` job of `actionlint.yml`
+  running it as a sibling of its six earlier gates — landed in
+  [#1008](https://github.com/kubestellar/homebrew-tap/pull/1008).
+  The runbook's "Immediate Triage" step 13 names the banner and the
+  remedy, and both documents' entries are held to the wiring by
+  `scripts/test_check_workflow_mode_env_doc_drift.py` (the same
+  gate-family pin), so a re-homed or renamed gate fails a test
+  instead of leaving the docs misstating CI behaviour.
 - **Alert-coverage gap for `pull_request_target` `startup_failure` bursts
   (was unalerted; now patrolled):** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows
