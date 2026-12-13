@@ -497,4 +497,57 @@ exit_code=$?
 assert_exit_code "no-percent-exit-5" 5 "$exit_code"
 assert_contains "no-percent-diag" "$output" "could not parse percent_covered"
 
+# 24. kcov argv excludes Python files: kcov v43 instruments Python
+#     experimentally, so with --include-path=scripts it registers every
+#     scripts/*.py it recognizes (check_workflow_concurrency.py: 117
+#     lines, formula_test_fixtures.py: 58 lines) at 0% even though the
+#     shell suite never executes them, and kcov --merge folds those 175
+#     dead lines into the top-level percent_covered this gate parses.
+#     Measured on run 49088731100's merged report: 1013/1212 = 83.58%
+#     aggregate while the shell-only aggregate was 1013/1037 = 97.69%.
+#     Both modules already sit on the Python 100% ratchet (.coveragerc
+#     via scripts/coverage_gate.py), so their lines must not count in
+#     the shell gate's denominator. The exclude-pattern the gate passes
+#     to kcov therefore names \.py, in BOTH argv shapes this gate
+#     produces: the direct per-test invocation and the exported
+#     SHELL_COVERAGE_BASH child wrapper (case 17's recorded-argv
+#     pattern). A regression that drops the \.py token from either
+#     shape re-pollutes the denominator silently - the gate keeps
+#     passing at 80 while the number it guards stops meaning "shell
+#     coverage".
+tests24="$work_dir/tests24"
+make_tests_dir "$tests24" 1
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24" --min 0 --out "$work_dir/out24" 2>&1)
+exit_code=$?
+assert_exit_code "py-exclusion-gate-exit-0" 0 "$exit_code"
+per_test_argv="$(find "$work_dir/out24" -maxdepth 2 -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$per_test_argv" ]; then
+  fail "py-exclusion-argv-recorded" "expected a per-test kcov-argv.txt under out24, found none"
+else
+  assert_grep "py-exclusion-direct-argv" "$(cat "$per_test_argv")" '\.py' \
+    "expected the per-test kcov argv to carry the .py exclusion. Got: $(cat "$per_test_argv")"
+fi
+# The child wrapper's kcov invocation: the probe shape from case 17
+# (a test that runs a script through SHELL_COVERAGE_BASH) records the
+# child argv the wrapper built.
+tests24b="$work_dir/tests24b"
+mkdir -p "$tests24b"
+probe24_prod="$tests24b/prod_py_exclusion_target.sh"
+printf '#!/usr/bin/env bash\necho probe24-ok\n' >"$probe24_prod"
+chmod +x "$probe24_prod"
+# shellcheck disable=SC2016  # ${SHELL_COVERAGE_BASH:-bash} must land literally in the generated probe script
+printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe24_prod" \
+  >"$tests24b/test_py_exclusion_probe.sh"
+chmod +x "$tests24b/test_py_exclusion_probe.sh"
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24b" --min 0 --out "$work_dir/out24b" 2>&1)
+exit_code=$?
+assert_exit_code "py-exclusion-wrapper-gate-exit-0" 0 "$exit_code"
+child_argv_file="$(find "$work_dir/out24b/children" -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$child_argv_file" ]; then
+  fail "py-exclusion-child-argv-recorded" "expected a child kcov-argv.txt under out24b/children/, found none"
+else
+  assert_grep "py-exclusion-wrapper-argv" "$(cat "$child_argv_file")" '\.py' \
+    "expected the child wrapper's kcov argv to carry the .py exclusion. Got: $(cat "$child_argv_file")"
+fi
+
 finish "shell_coverage_gate"
