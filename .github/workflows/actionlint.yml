@@ -147,6 +147,19 @@ jobs:
         # main-side CONTRIBUTING.md-only pushes immediately.
         run: python3 scripts/check_contributing_count_drift.py
 
+      - name: Check step-invoked script modes get their required env
+        # Gate for #989: a workflow step invokes a mode of
+        # workflow_failure_notify.sh or startup_failure_patrol.sh whose
+        # require list names an env var the step never binds, exports,
+        # or receives from the runner's default set, so the mode
+        # refuses at run time on the branch that reaches it. Fired
+        # twice in production and only found via reddened scheduled
+        # runs after merge (#982's credential-less re-query, #983's
+        # never-exported WEEKLY_FILE). Also runs from its regression
+        # suite's real-repo test in validate-formulae.yml; this step
+        # covers main-side workflow-file pushes immediately.
+        run: python3 scripts/check_workflow_mode_env.py
+
       - name: Emit CI-observability summary
         if: always()
         env:
