@@ -1454,6 +1454,96 @@ class ClassifyTrackerCloseTests(unittest.TestCase):
         self.assertIn("unknown number of", verdict["reason"])
 
 
+class DeliberateCloseWindowTests(unittest.TestCase):
+    """The #998 window-bound rule for closes with no readable commit.
+
+    A deliberate close (an agent or person closing AFTER verifying)
+    carries no commit on the close event, so its verification window
+    opens at the tracker's filing instant - the earliest bound the API
+    carries for the fix. The fixtures mirror the real #995 timeline:
+    filed 04:14Z when the workflow reddened, the fix merged 05:13Z,
+    the workflow passed on main 05:15Z (run 49070714499), the tracker
+    closed 05:45Z with that run cited in its closing comment. Under
+    the pre-#998 bound (the close instant), the verifying run sat
+    BEFORE the window and the compliant close read as a ZERO-runs
+    VIOLATION.
+    """
+
+    def test_verified_then_closed_tracker_is_compliant(self):
+        # The #995 shape, verbatim: the green run sits inside the
+        # window the filing bound opens (after the filing, before the
+        # close). window_started_at_filing=True is the caller's
+        # declaration of that bound.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T05:45:55Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            None,
+            [{"conclusion": "success", "created_at": "2026-12-13T05:15:34Z"}],
+            2,
+            window_started_at_filing=True,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("at or after the tracker's filing", verdict["reason"])
+        self.assertIn("1 successful run(s) read", verdict["reason"])
+
+    def test_zero_runs_in_filing_window_is_still_a_violation(self):
+        # A deliberate close with no green run anywhere in the filing
+        # window is the same unverified close as before; the reason
+        # names the window actually used, not the keyword shape's
+        # fix-merge line.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T05:45:55Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            None,
+            [],
+            0,
+            window_started_at_filing=True,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("ZERO runs", verdict["reason"])
+        self.assertIn("at or after the tracker's filing", verdict["reason"])
+        self.assertNotIn("the fix merge", verdict["reason"])
+
+    def test_filing_window_reason_on_runs_none_succeeded(self):
+        # The runs-exist-but-none-succeeded arm names the filing bound
+        # too, so a responder reading the line knows which window the
+        # count describes.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T05:45:55Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            None,
+            [],
+            3,
+            window_started_at_filing=True,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("3 run(s)", verdict["reason"])
+        self.assertIn("at or after the tracker's filing", verdict["reason"])
+
+    def test_default_window_keeps_the_keyword_reason_lines(self):
+        # Backwards-compat pin: without the new flag the reason lines
+        # keep the #993 keyword-shape wording, so existing callers
+        # (and the keyword path itself) are unchanged.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-12T09:49:31Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            "d6f47ef2aebc153c2cda87be759763e114dfad56",
+            [],
+            0,
+        )
+        self.assertFalse(verdict["compliant"])
+        self.assertIn("at or after the fix merge d6f47ef2ae", verdict["reason"])
+        self.assertNotIn("tracker's filing", verdict["reason"])
+
+
 def _fixture_all_titles_one_open_tracker() -> dict:
     """The open-tracker shape both open-tracker tests share.
 
@@ -1695,6 +1785,103 @@ class AuditAllTitlesTests(unittest.TestCase):
         self.assertIn("AUDIT_SUMMARY:", out)
         # The verdict-line prefix distinguishes the two audits.
         self.assertNotIn("burst-tracker close audit: #983", out)
+
+    def test_deliberate_close_reads_runs_from_the_filing_instant(self):
+        # The #995 shape (issue #998): a deliberate close - no commit
+        # on the close event - must read its verifying runs from the
+        # tracker's FILING instant, not the close instant. The
+        # fixture pins the exact URLs the walk requests: the runs
+        # reads use created=<filing>..*, so a green run between the
+        # filing and the close (where a correct verification lives)
+        # is read and the close is compliant. Under the pre-#998
+        # bound the same walk asked created=<close>..*, saw nothing,
+        # and printed the ZERO-runs VIOLATION.
+        fixture = {
+            "repos/demo/repo/issues?state=closed&per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "number": 995,
+                        "title": "Workflow failure: Validate Formulae",
+                        "created_at": "2026-12-13T04:14:14Z",
+                        "closed_at": "2026-12-13T05:45:55Z",
+                        "state": "closed",
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues?state=open&per_page=100&page=1": json.dumps([]),
+            "repos/demo/repo/issues/995/events?per_page=100&page=1": json.dumps(
+                [
+                    {
+                        "event": "closed",
+                        "created_at": "2026-12-13T05:45:55Z",
+                        "actor": {"login": "hivecommons-hive[bot]"},
+                        "commit_id": None,
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues/995/events?per_page=100": json.dumps(
+                [
+                    {
+                        "event": "closed",
+                        "created_at": "2026-12-13T05:45:55Z",
+                        "actor": {"login": "hivecommons-hive[bot]"},
+                        "commit_id": None,
+                    }
+                ]
+            ),
+            "repos/demo/repo/issues/995/comments?per_page=100": json.dumps([]),
+            "repos/demo/repo/actions/workflows?per_page=100": json.dumps(
+                [
+                    {
+                        "name": "Validate Formulae",
+                        "path": ".github/workflows/validate-formulae.yml",
+                    }
+                ]
+            ),
+            # The verifying-run read FROM THE FILING INSTANT: the
+            # green run 05:15:34Z (between filing 04:14Z and close
+            # 05:45Z) is the fixture's answer. A walk that asks from
+            # the close instant instead finds no fixture entry and
+            # the fake refuses the path (returncode 1), so the test
+            # fails red on the old bound.
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&status=success&per_page=1": json.dumps(
+                [
+                    {
+                        "conclusion": "success",
+                        "created_at": "2026-12-13T05:15:34Z",
+                    }
+                ]
+            ),
+        }
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T04:14:14Z..*&per_page=1": 2,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual([v["number"] for v in verdicts], [995])
+        self.assertTrue(verdicts[0]["compliant"])
+        self.assertIn("at or after the tracker's filing", verdicts[0]["reason"])
+
+    def test_keyword_close_keeps_reading_runs_from_the_close_instant(self):
+        # The #983/#985 catch is exact and stays: a keyword-shaped
+        # close with a readable commit reads its runs from the close
+        # instant (the same second the merge lands), so a keyword
+        # close with zero runs at or after the merge is still a
+        # violation. The fixture pins the close-instant URL.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&per_page=1": 0,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        by_number = {v["number"]: v for v in verdicts}
+        self.assertFalse(by_number[983]["compliant"])
+        self.assertIn("at or after the fix merge 46314accaf", by_number[983]["reason"])
 
     def test_unresolvable_workflow_is_reported_not_skipped(self):
         # A tracker whose named workflow no longer resolves (renamed
