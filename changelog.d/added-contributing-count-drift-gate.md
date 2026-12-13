@@ -16,15 +16,16 @@
   the shell number is what `run_shell_tests.sh` discovers (`test_*.sh`
   files minus the shared `test_lib.sh`).
 - `scripts/test_check_contributing_count_drift.py`: the gate's
-  regression suite (20 tests, red-first verified: with the comparison
-  removed every mismatch case fails, and the pre-PR doc value 676
-  makes the gate exit 1). The mechanism cases run against synthetic
-  repositories; the real-repo case enforces the gate in CI
-  (validate-formulae.yml's unittest discovery runs it on every PR, on
-  every push touching `scripts/test_*.py`, and on the daily schedule).
-- `CONTRIBUTING.md`: the count corrected to 752 (the post-PR suite
-  size) and the local-gates comment now names the gate that keeps it
-  honest.
+  regression suite (21 tests after the callable-only fix, red-first
+  verified: with the comparison removed every mismatch case fails,
+  and the pre-PR doc value 676 makes the gate exit 1). The mechanism
+  cases run against synthetic repositories; the real-repo case
+  enforces the gate in CI (validate-formulae.yml's unittest discovery
+  runs it on every PR, on every push touching `scripts/test_*.py`,
+  and on the daily schedule).
+- `CONTRIBUTING.md`: the count corrected to 776 (the post-merge suite
+  size: main's 755 plus this branch's own regression suite) and the
+  local-gates comment now names the gate that keeps it honest.
 - `.coveragerc` + `scripts/coverage_gate.py`: the new module joined
   the 100% coverage ratchet (both lists, in the same change, per the
   parity and membership gates).
