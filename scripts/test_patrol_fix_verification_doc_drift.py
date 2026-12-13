@@ -212,6 +212,26 @@ FILING_INSTANT_BOUND_RE = _reflow_safe(
     "fix: the close instant as that bound inverted the contract"
 )
 
+# The #1015 completion filter: both run reads pass status=completed so
+# an in-flight run (the patrol's own execution carrying the audit) is
+# never counted as a failed verification, and the rule is one-sided (a
+# window holding only unfinished work stays a violation).
+COMPLETION_FILTER_RULE_RE = _reflow_safe(
+    "Both run reads also pass `status=completed` (issue #1015): a run "
+    "that has not concluded yet - the patrol's own in-flight execution "
+    "carrying this audit, or a queued run - is excluded rather than "
+    "counted"
+)
+COMPLETION_FILTER_ONE_SIDED_RE = _reflow_safe(
+    "The exclusion is one-sided: a window holding only unfinished "
+    "work still reads as no verifying run, so the close stays a "
+    "violation until a run actually concludes"
+)
+COMPLETION_FILTER_INSTANCE_RE = _reflow_safe(
+    "the 2026-12-13 patrol run judged #985 from inside its own "
+    "execution"
+)
+
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
 
@@ -735,6 +755,52 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "for deliberate closes (issue #998); the all-titles "
             "audit's window rule is half-documented and the close-"
             "instant bound it replaced can drift back in",
+        )
+
+    def test_runbook_states_the_completion_filter_rule(self):
+        # Issue #1015: both run reads pass status=completed so an
+        # in-flight run is excluded rather than counted as a failed
+        # verification. Without the sentence a responder reading a
+        # "none concluded success" line counts unfinished runs as
+        # failures, and the filter can be dropped from either read
+        # without any doc saying it was there.
+        self.assertRegex(
+            self.runbook_text,
+            COMPLETION_FILTER_RULE_RE,
+            "the runbook no longer states the completion filter on "
+            "the all-titles audit's run reads (issue #1015); without "
+            "it the audit's verdicts read as if in-flight runs were "
+            "counted, and a responder cannot tell an unfinished run "
+            "from a failed one",
+        )
+
+    def test_runbook_states_the_completion_filter_is_one_sided(self):
+        # The polarity guard: the exclusion only removes false
+        # failures, never creates a false pass. Without this sentence
+        # the filter reads as if an in-flight-only window could read
+        # clean, which it cannot - it stays a violation until a run
+        # concludes.
+        self.assertRegex(
+            self.runbook_text,
+            COMPLETION_FILTER_ONE_SIDED_RE,
+            "the runbook no longer states that the completion filter "
+            "is one-sided (issue #1015); the polarity rule is what "
+            "keeps a future edit from widening the exclusion into "
+            "silence on a still-unverified window",
+        )
+
+    def test_runbook_cites_the_985_inflight_instance(self):
+        # The worked instance: the 2026-12-13 patrol run judged #985
+        # from inside its own execution. A rule without its instance
+        # reads as hypothetical; this is the evidence the filter is
+        # not theoretical.
+        self.assertRegex(
+            self.runbook_text,
+            COMPLETION_FILTER_INSTANCE_RE,
+            "the runbook no longer cites the 2026-12-13 #985 in-flight "
+            "instance for the completion filter (issue #1015); keep "
+            "the instance with the rule so the next reader knows the "
+            "class fired live",
         )
 
 
