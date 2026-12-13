@@ -1720,6 +1720,43 @@ class AuditAllTitlesTests(unittest.TestCase):
         self.assertEqual(len(verdicts), 1)
         self.assertTrue(verdicts[0]["compliant"])
 
+    def test_cli_prints_open_tracker_verdict_line_without_crashing(self):
+        # The CLI's verdict line formats {closed_at} unconditionally,
+        # so an open tracker's verdict - whose listing carries no
+        # close instant - must still print. The walk-level test above
+        # calls audit_failure_tracker_closes directly and never
+        # reaches the print loop, which is exactly the gap that let
+        # a KeyError: 'closed_at' crash pass the suite: the monitor
+        # leaves every tracker open until its verifying run is
+        # confirmed, so the first future tracker awaiting that run
+        # would have crashed the wired step with a traceback instead
+        # of a verdict. Drive run_cli so the loop is on the path.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps([])
+        fixture["repos/demo/repo/issues?state=open&per_page=100&page=1"] = json.dumps(
+            [
+                {
+                    "number": 999,
+                    "title": "Workflow failure: Alert Workflow Canary",
+                    "closed_at": None,
+                    "state": "open",
+                }
+            ]
+        )
+        fixture["repos/demo/repo/issues/999/events?per_page=100&page=1"] = json.dumps([])
+        fixture["repos/demo/repo/issues/999/events?per_page=100"] = json.dumps([])
+        fixture["repos/demo/repo/issues/999/comments?per_page=100"] = json.dumps([])
+        self._patch_gh(fixture)
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = gate.run_cli(["--audit-all-titles", "demo/repo", "--summary"])
+        self.assertEqual(code, 0)
+        out = buf.getvalue()
+        self.assertIn("tracker close audit: #999", out)
+        self.assertIn("open: no close to judge", out)
+        self.assertIn("1 tracker(s), 1 close(s), 0 contract violation(s)", out)
+        self.assertIn("AUDIT_SUMMARY:", out)
+
     def test_dead_query_fails_loudly(self):
         _patch_failing_query(self)
         buf = io.StringIO()

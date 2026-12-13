@@ -39,8 +39,8 @@
   rule, the owner-ruling escape hatch, the unresolvable-workflow
   rule, the server-side conclusion filter, the polarity, and the
   verdict-line prefix - beside the burst audit's own paragraph.
-- `scripts/test_check_burst_tracker_closes.py`: thirty-five new
-  regression checks (80 -> 115 in this suite) - the pure
+- `scripts/test_check_burst_tracker_closes.py`: thirty-six new
+  regression checks (80 -> 116 in this suite) - the pure
   classifier's eight shapes (zero-run keyword close,
   runs-but-none-succeeded, verified, open-not-judged, owner-ruling,
   human-close-without-runs, unreadable-commit, unknown-count), the
@@ -48,7 +48,11 @@
   bare prefix), the live walk's (both Dec-12 closes reported with
   their merge commits named, the burst title excluded from the walk,
   the CLI's report-and-exit-0 with the record, the
-  unresolvable-workflow report, the open-tracker pass-through, the
+  unresolvable-workflow report, the open-tracker pass-through and
+  the CLI verdict line for a tracker still open awaiting its
+  verifying run (the print loop's `{closed_at}` on a verdict the
+  walk emits without a close instant - the crash shape the
+  walk-level test alone could not reach), the
   dead-query exit 1, the full-page workflow-listing refusal), and
   the coverage-floor additions the 100% gate enforces: the
   `_gh_api` envelope unwrapping (both Actions envelopes, bare

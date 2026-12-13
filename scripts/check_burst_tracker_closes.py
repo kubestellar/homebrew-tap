@@ -986,6 +986,13 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
             verdicts.append(
                 {
                     "number": issue["number"],
+                    # The key must be present even though an open
+                    # tracker has no close instant (the CLI's verdict
+                    # line formats {closed_at} unconditionally, so a
+                    # missing key crashes the report loop on the first
+                    # tracker left open awaiting its verifying run -
+                    # the state the runbook says to leave it in).
+                    "closed_at": closed_at,
                     "compliant": True,
                     "reason": "open: no close to judge",
                 }
