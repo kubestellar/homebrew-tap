@@ -24,5 +24,7 @@ ratchet (`.coveragerc` via `scripts/coverage_gate.py`), so the shell
 gate's denominator carried 175 lines the shell suite can never
 execute - and the 80 `SHELL_COVERAGE_MIN` ratchet (issue #990) was
 calibrated against that polluted denominator. With the exclusion in
-place the number the gate guards means "shell coverage" again, and the
-ratchet can be re-derived from a clean denominator in a later change.
+place the number the gate guards means "shell coverage" again, and
+the ratchet is re-derived from the clean denominator in the same PR
+(see `changed-shell-coverage-ratchet-95-1004.md`: 95 against the
+observed 97.69% shell-only floor).

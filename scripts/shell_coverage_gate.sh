@@ -36,9 +36,10 @@
 # "Install kcov (shell branch coverage)" step (building kcov v43 from
 # source, since apt no longer ships it — see below) and an "Enforce
 # shell coverage gate" step that runs `bash scripts/shell_coverage_gate.sh`
-# with `SHELL_COVERAGE_MIN: "80"` (the ratchet raised from the ~60%
-# landing baseline to 80 against the observed 82.36% floor; see that
-# workflow's comment for the "do not lower" rule, matching the Python
+# with `SHELL_COVERAGE_MIN: "95"` (raised 60 -> 80 against a
+# .py-polluted denominator, then to 95 against the clean 97.69%
+# shell-only floor once the gate excludes .py; see that workflow's
+# comment for the "do not lower" rule, matching the Python
 # 100% ratchet's discipline). This module is
 # not an unwired standalone helper awaiting a maintainer edit — it runs
 # in CI on every push and pull request, same as scripts/coverage_gate.py.
