@@ -2491,4 +2491,18 @@ pin are untouched); this is prose accuracy, not a wiring change.
   distinction in the line, and teach the re-read-once guidance - so
   a responder reading one line can tell a settled verification from
   an outrun one without re-deriving the timeline by hand.
+- `.github/workflows/alert-canary.yml`: the CANARY_SUMMARY record's
+  run-wide `action` leg is wired at last (issue #1028's workflow half,
+  the one #1029's script half guarded but could not land): the
+  alert-liveness step writes `action=` to `$GITHUB_OUTPUT` on every
+  non-error exit path - `none` on the measured-pass exit,
+  `comment`/`issue` before the alarm branch's two filings - and the
+  summary step binds `CANARY_ACTION` from it, so a triager grepping
+  the record after a stale-window alarm can finally distinguish "the
+  canary filed its tracker" from "the binding is missing". A dead
+  query still writes no action, keeping the leg at its honest
+  `unknown` default. The `CANARY_ACTION_WIRED` constant in
+  `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
+  flipped to `True` in the same change, and the slo.md entry plus the
+  failure runbook's canary section dropped their pending wording.
 

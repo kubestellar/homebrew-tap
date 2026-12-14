@@ -70,6 +70,11 @@ jobs:
           COUNT=${COUNT#run_count=}
           echo "Alert workflow runs since $SINCE: $COUNT"
           if [ "$COUNT" -gt 0 ]; then
+            # A MEASURED pass the canary filed nothing about (#1028's
+            # workflow half): the run-wide action leg's write, before
+            # the exit it precedes so it survives into
+            # steps.alert-liveness.outputs.
+            echo "action=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -82,11 +87,17 @@ jobs:
           EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh canary-body)
           if [ -n "$EXISTING" ]; then
+            # The alarm branch's comment filing, written before the
+            # gh call it precedes (#1028's workflow half).
+            echo "action=comment" >> "$GITHUB_OUTPUT"
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
           else
             gh label create workflow-failure --repo "$REPOSITORY" \
               --description "Automated: scheduled or main-branch workflow failed" \
               --color d93f0b 2>/dev/null || true
+            # The alarm branch's new-issue filing, written before the
+            # gh call it precedes (#1028's workflow half).
+            echo "action=issue" >> "$GITHUB_OUTPUT"
             gh issue create --repo "$REPOSITORY" --title "$TITLE" \
               --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
           fi
@@ -382,6 +393,15 @@ jobs:
           WEEKLY_ERROR: ${{ steps.weekly.outputs.error || 'unknown' }}
           STUCK_STATUS: ${{ steps.stuck.outputs.status || 'unknown' }}
           STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
+          # The run-wide action leg (#1028's workflow half, the leg
+          # #1029's script half guarded): what the alert-liveness step
+          # DID about the window it measured - 'none' on the
+          # measured-pass exit, 'comment'/'issue' on the alarm
+          # branch's two filings, the literal 'unknown' when the step
+          # died before any branch ran (the dead-query arm writes no
+          # action; the absent measurement is not a measured
+          # did-nothing).
+          CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}
         run: |
           COUNT=$(scripts/workflow_failure_notify.sh canary-run-count || echo run_count=unknown)
           COUNT=${COUNT#run_count=}

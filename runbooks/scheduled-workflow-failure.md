@@ -155,22 +155,20 @@ guards it carries a fail-fast vocabulary check
 `skipped` is the alarm-steps-skipped-after-query-error state) and
 status/action coherence guards (a `pass` status requires `none` or
 `skipped`; a `stale` status requires a filing action, never `none`; a
-`query_error` status requires `none`, `skipped` or `unknown`). **The
-run-wide `action` leg is record-side only for now: the summary step does not
-yet bind `CANARY_ACTION`, so every wired canary run reads
-`action:"unknown"`** — the honest not-bound reading, on every run
-since #839. The workflow half (a workflows-capable lane or the owner
-must land it; this lane's token cannot push workflow files): the
-alert-liveness step writes `action=` to `$GITHUB_OUTPUT` on every
-non-error exit path — `action=none` on the measured-pass exit (before
-`exit 0`), `action=comment` before the alarm branch's comment on the
-existing tracker, `action=issue` before its new-issue branch — and the
-summary step's `env:` gains
-`CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}`.
-The dead-query arm writes no action (only `unknown` describes a query
-that died before any branch ran). Flip `CANARY_ACTION_WIRED` in
-`scripts/test_canary_summary_runwide_action_wiring_doc_drift.py` to
-`True` in the same change that lands the wiring, so the drift suite
+`query_error` status requires `none`, `skipped` or `unknown`). **Both
+halves have landed: the alert-liveness step writes `action=` to
+`$GITHUB_OUTPUT` on every non-error exit path — `action=none` on the
+measured-pass exit (before `exit 0`), `action=comment` before the
+alarm branch's comment on the existing tracker, `action=issue` before
+its new-issue branch — and the summary step's `env:` binds
+`CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}`,
+so every wired canary run carries the arm's measured action in the one
+grep-able record line.** The dead-query arm writes no action (only
+`unknown` describes a query that died before any branch ran), which
+keeps the leg at its honest `action:"unknown"` default — never a false
+`none`. `CANARY_ACTION_WIRED` sits at `True` in
+`scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`,
+flipped in the same change that landed the wiring, so the drift suite
 and this paragraph cannot disagree about the state.
 
 The count that step echoes is a **window count, not a page count**: the mode
