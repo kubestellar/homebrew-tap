@@ -97,6 +97,15 @@
 #        window;
 #    14. an unexpected status value exits 1 after still emitting the
 #        record;
+#   18a. (issue #1031) an out-of-vocabulary PATROL_ACTION exits 1
+#        with the vocabulary diagnostic and NO record emitted;
+#   18b. status/action coherence (the broken-hand-off class): pass
+#        pairs none/clean_window/unknown, burst pairs
+#        issue/comment/unknown (never none), query_error pairs
+#        unknown/skipped - a crossed pair exits 1 before the record;
+#   18c. every pair the workflow's expression can produce still
+#        emits, and the absent-binding unknown keeps every status
+#        (the one-sided rule, so by-hand runs are never refused);
 #    15. missing PATROL_STATUS / RUN_COUNT exits 1 with the
 #        required-env-var message;
 #    16. the $GITHUB_STEP_SUMMARY table is appended when that variable
@@ -984,6 +993,104 @@ code=$?
 assert_exit_code "patrol-summary bogus-status exit" 1 "$code"
 assert_contains "patrol-summary bogus-status line" "$output" \
   'PATROL_SUMMARY: {"status":"bogus"'
+
+# --- patrol-summary: the run-wide action leg's guards (issue #1031,
+# the same caller-bug class the canary's STUCK_ACTION / CANARY_ACTION
+# guards refuse; the kb sibling's #4238 vocabulary is the reference) ---
+# 18a: the vocabulary refusal, no record emitted. A typo'd binding
+# must fail the step instead of emitting a record that reads as a run
+# that happened.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" PATROL_ACTION="coment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary action-bogus exit" 1 "$code"
+assert_contains "patrol-summary action-bogus message" "$output" \
+  "PATROL_ACTION must be one of none|issue|comment|clean_window|skipped|unknown (got 'coment')"
+assert_not_contains "patrol-summary action-bogus no record" "$output" \
+  'PATROL_SUMMARY: {'
+
+# 18b: status/action coherence, the broken-hand-off class. The burst
+# steps are gated on run_count != '0' and the clean-window resolution
+# step on run_count == '0', both behind the list step's success, so a
+# pass window never reaches a filing arm and a burst window always
+# does. A pass status with a filing action is a wiring bug.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" PATROL_ACTION="issue" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass-issue exit" 1 "$code"
+assert_contains "patrol-summary pass-issue message" "$output" \
+  "a pass PATROL_STATUS requires PATROL_ACTION none or clean_window (got 'issue')"
+assert_not_contains "patrol-summary pass-issue no record" "$output" \
+  'PATROL_SUMMARY: {'
+
+# A burst status with a did-nothing action is the invisible-filing
+# shape this leg exists to prevent: a run that opened a tracker
+# reading as an idle run in the one grep-able line. Refused.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="burst" RUN_COUNT="3" PATROL_ACTION="none" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst-none exit" 1 "$code"
+assert_contains "patrol-summary burst-none message" "$output" \
+  "a burst PATROL_STATUS requires a filing PATROL_ACTION, not none (got 'none')"
+assert_not_contains "patrol-summary burst-none no record" "$output" \
+  'PATROL_SUMMARY: {'
+
+# burst/clean_window is the other crossed binding (the clean-window
+# resolution step only runs on a clean window).
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="burst" RUN_COUNT="3" PATROL_ACTION="clean_window" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst-clean-window exit" 1 "$code"
+assert_contains "patrol-summary burst-clean-window message" "$output" \
+  "a burst PATROL_STATUS requires a filing PATROL_ACTION, not none (got 'clean_window')"
+
+# A dead query never reached a filing branch: only unknown (the
+# absent binding) or skipped (the word the workflow's expression
+# writes on that arm) describe it.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="query_error" RUN_COUNT="unknown" PATROL_ACTION="comment" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error-comment exit" 1 "$code"
+assert_contains "patrol-summary query-error-comment message" "$output" \
+  "a query_error PATROL_STATUS requires PATROL_ACTION unknown or skipped (got 'comment')"
+
+# 18c: every pair the workflow's expression can actually produce
+# still emits (the guards accept the wired vocabulary exactly): none
+# and clean_window on a pass, issue and comment on a burst, skipped on
+# a query_error, and the absent-binding unknown on any status.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="pass" RUN_COUNT="0" PATROL_ACTION="clean_window" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary pass-clean-window exit" 0 "$code"
+assert_contains "patrol-summary pass-clean-window line" "$output" \
+  'PATROL_SUMMARY: {"status":"pass","run_count":"0","lookback_hours":26,"action":"clean_window"}'
+
+# An unknown action keeps every status (the unbound-measurement case,
+# the one-sided rule: a caller that binds no PATROL_ACTION is
+# unmeasured, not wrong).
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="burst" RUN_COUNT="3" "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary burst-unknown exit" 0 "$code"
+assert_contains "patrol-summary burst-unknown line" "$output" \
+  'PATROL_SUMMARY: {"status":"burst","run_count":"3","lookback_hours":26,"action":"unknown"}'
+
+# The query_error+skipped pair the workflow's dead-query arm writes:
+# the record still emits (grep-able) and the pre-existing query_error
+# exit rule - not a guard - carries the failure to the job conclusion.
+output=$(REPOSITORY="kubestellar/homebrew-tap" \
+  PATROL_STATUS="query_error" RUN_COUNT="unknown" PATROL_ACTION="skipped" \
+  "$SCRIPT" patrol-summary 2>&1)
+code=$?
+assert_exit_code "patrol-summary query-error-skipped exit" 1 "$code"
+assert_contains "patrol-summary query-error-skipped line" "$output" \
+  'PATROL_SUMMARY: {"status":"query_error","run_count":"unknown","lookback_hours":26,"action":"skipped"}'
 
 # --- patrol-summary: missing required env vars ---
 output=$(REPOSITORY="kubestellar/homebrew-tap" RUN_COUNT="0" \

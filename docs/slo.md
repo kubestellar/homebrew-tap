@@ -367,7 +367,32 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   exit 1), so a green patrol run leaves a grep-able outcome behind and
   a dead query cannot read as a clean window; the `PATROL_STATUS`
   expression keys on the list step's outcome rather than its count for
-  exactly that reason. The patrol is the only detector for the
+  exactly that reason. The record's trailing **run-wide `action` leg
+  is guarded** (issue
+  [#1031](https://github.com/kubestellar/homebrew-tap/issues/1031),
+  the same record-contract class every sibling closed for its own
+  record - console #25766, docs #7932, console-kb #4197/#4238,
+  kubestellar-mcp #1595, console-marketplace #1335, and this
+  repository's own canary record for its two action legs, #1020 and
+  #1028): the `PATROL_ACTION` env was read but never validated, so a
+  typo'd binding emitted verbatim at exit 0 as a plausible-looking
+  value, and the crossed pairs the workflow's own step gating can
+  never produce (`burst` with `none` - a run that filed a tracker
+  reading as an idle run in the one grep-able line - or `pass` with a
+  filing word) emitted the same way. The mode now carries a fail-fast
+  vocabulary guard (`PATROL_ACTION_VOCABULARY`, the six-member set
+  the env contract documents: `none`/`issue`/`comment`/
+  `clean_window`/`skipped`/`unknown`) plus status/action coherence
+  keyed on the burst arm's step gating (a `pass` window pairs
+  `none`/`clean_window`/`unknown`, a `burst` window pairs
+  `issue`/`comment`/`unknown` - never `none`, the invisible-filing
+  shape - and a `query_error` pairs `unknown`/`skipped`), so an
+  out-of-vocabulary or crossed binding exits 1 before any record is
+  emitted. The absent binding stays the literal `unknown` on every
+  status (the one-sided rule, so a by-hand run that binds no
+  `PATROL_ACTION` is unmeasured, not refused), and every pair the
+  workflow's `PATROL_ACTION` expression can actually produce still
+  emits unchanged. The patrol is the only detector for the
   `pull_request_target` `startup_failure` burst class (the gap entry
   below records why no `workflow_run` arm can serve), so its own
   outcome record closes the same every-sibling-emits-one gap the
