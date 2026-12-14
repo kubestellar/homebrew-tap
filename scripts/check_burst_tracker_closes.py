@@ -113,6 +113,7 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # The stable title the patrol files under (the dedup key
@@ -181,6 +182,21 @@ KEYWORD_CLOSE_ACTOR_SUFFIX = "[bot]"
 # with the dynamic Copilot/Dependabot entries included in the count.
 VERIFYING_RUNS_PAGE_SIZE = 1
 WORKFLOW_LISTING_PAGE_SIZE = 100
+
+# The post-close probe window (issue #1024): how many minutes after
+# the close instant the created-vs-close distinction reads from. The
+# platform applies a PR-body closing keyword the same second the
+# merge lands, so a verifying run created within this window is the
+# merge-triggered run, not a coincidence; the #1001 live instance
+# was created one second after its close. The probe is bounded and
+# one-sided (the class docstring in the test suite carries the full
+# reasoning): a settled close whose verifying run predates the close
+# reads no post-close success in the window, and a slow fix whose
+# first green run lands beyond the window also reads plain - the
+# under-reporting direction. The one-run page is enough because the
+# question is boolean (does ANY success exist in the window) and the
+# run body carries the created_at the gap renders from.
+POST_CLOSE_PROBE_MINUTES = 60
 
 
 def _emit_audit_summary(
@@ -408,6 +424,7 @@ def classify_tracker_close(
     verifying_runs: list[dict],
     runs_at_or_after: int | None = None,
     window_started_at_filing: bool = False,
+    post_close_success: tuple[str, str] | None = None,
 ) -> dict:
     """Decide whether one non-burst failure-tracker close was verified.
 
@@ -437,6 +454,14 @@ def classify_tracker_close(
     is the total count of runs in the window (any conclusion) for the
     verdict's reason line; ``None`` reads as unknown and the reason
     falls back to the verifying-runs fact alone.
+    ``post_close_success`` (issue #1024) is the ``(raw, parsed)``
+    ``created_at`` of a success run created within the post-close
+    probe window - the walk's bounded read answering "was a success
+    created right after the close" - or ``None`` when the window
+    holds none (a settled close, or a slow fix whose first green run
+    landed beyond the probe bound). ``None`` keeps the plain
+    compliant reason; a hit appends the created-after-close
+    distinction with the measured gap.
 
     ``window_started_at_filing`` names which bound the caller read
     the window from (issue #998): ``True`` is the deliberate close's
@@ -494,16 +519,50 @@ def classify_tracker_close(
             if window_started_at_filing
             else "at or after {}".format(fix_word)
         )
-        return {
-            "compliant": True,
-            "reason": (
-                "a run of the workflow concluded success {} ({} "
-                "successful run(s) read)".format(
-                    success_word,
-                    len(verifying_runs),
+        reason = (
+            "a run of the workflow concluded success {} ({} "
+            "successful run(s) read)".format(
+                success_word,
+                len(verifying_runs),
+            )
+        )
+        # The created-vs-close distinction (issue #1024, the folded
+        # #1004 finding): the verifying runs are read by their
+        # CURRENT conclusion, so a run created after the close is
+        # invisible on the close instant and visible on every later
+        # read - the #1001 shape, keyword-closed one second before
+        # its verifying run existed. The verdict stays compliant (the
+        # run did conclude success at or after the fix, and #1015's
+        # one-sided polarity rule stays intact); what changes is what
+        # the line SAYS, so a responder reading one line can tell a
+        # settled verification from an outrun one without re-deriving
+        # the timeline by hand. The walk's probe read answers the
+        # question (the open-ended read cannot: its one run body is
+        # the newest success, which postdates every historical
+        # close); a probe hit past the window bound reads plain, the
+        # under-reporting direction.
+        close_instant = _parse_iso_instant(closed_at)
+        if (
+            close_instant is not None
+            and post_close_success is not None
+            and post_close_success[1] > close_instant
+        ):
+            raw_created, parsed_created = post_close_success
+            gap_seconds = int(
+                (
+                    datetime.fromisoformat(parsed_created)
+                    - datetime.fromisoformat(close_instant)
+                ).total_seconds()
+            )
+            reason = (
+                "{} - the run was created {}, after the close; "
+                "the close outran its verifying run by {}".format(
+                    reason,
+                    raw_created,
+                    _render_gap(gap_seconds),
                 )
-            ),
-        }
+            )
+        return {"compliant": True, "reason": reason}
     total_word = (
         str(runs_at_or_after) if runs_at_or_after is not None else "an unknown number of"
     )
@@ -640,6 +699,95 @@ COMMENTS_PAGE_SIZE = 100
 # a page size of 100 gives each tracker a one-page read today.
 EVENTS_PAGE_SIZE = 100
 EVENTS_PAGE_CAP = 20  # 2,000 events; measured 9/4/12 today
+
+
+def _parse_iso_instant(text: str | None) -> str | None:
+    """Parse one API ISO-8601 timestamp into a comparable canonical form.
+
+    ``None`` or an unparseable value reads as ``None`` (the callers
+    treat a missing instant as "no comparison possible" rather than
+    fabricating one). The API serves ``2026-12-13T08:44:41Z``-shaped
+    strings; the space-separated variant some payloads carry is
+    normalized so a format difference cannot fabricate a distinction.
+    """
+    if not text:
+        return None
+    normalized = text.strip().replace(" ", "T")
+    if normalized.endswith("Z"):
+        normalized = normalized[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).isoformat()
+
+
+def _render_gap(seconds: int) -> str:
+    """Render a duration gap compactly: ``0:00:01``, ``0:07:18``.
+
+    Hours are not zero-padded and minutes/seconds are (the
+    ``timedelta`` str's ``0:00:01`` shape), pinned by
+    ``VerdictReadInstantTests`` so the reason line's format cannot
+    silently change.
+    """
+    return str(timedelta(seconds=seconds))
+
+
+def _probe_window_end(close_instant: str, minutes: int) -> str:
+    """The probe window's end instant, ``minutes`` after the close.
+
+    Both bounds are rendered in the API's native ``Z``-suffixed form
+    (the same form the open-ended read's ``since_iso`` carries, so
+    the probe URL matches the wire contract the fixtures pin) from
+    the close instant's parsed canonical form.
+    """
+    parsed = datetime.fromisoformat(close_instant)
+    end = parsed + timedelta(minutes=minutes)
+    return end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _post_close_success(
+    repository: str,
+    workflow_file: str,
+    close_instant: str,
+) -> tuple[str, str] | None:
+    """The first-read success run created within the post-close probe.
+
+    Asks the named workflow for successful runs created in
+    ``[close, close + POST_CLOSE_PROBE_MINUTES]`` (inclusive ends, one
+    page of one run body). Returns the run's ``created_at`` as
+    ``(raw, parsed)`` when the window holds a success, ``None`` when
+    it does not. The read is server-side filtered like
+    ``_verifying_runs`` (``status=completed&status=success``), so an
+    empty answer is a measured absence, never a short page; the
+    probe adds the upper bound ``created=<close>..<end>`` the
+    open-ended read lacks, because the created-vs-close question is
+    exactly "was a success created right after the close" - the API
+    returns runs newest-first, so the open-ended read's one run body
+    is today's newest success and cannot answer it.
+    """
+    end = _probe_window_end(close_instant, POST_CLOSE_PROBE_MINUTES)
+    start = datetime.fromisoformat(close_instant).astimezone(timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    runs = _gh_api(
+        "repos/{}/actions/workflows/{}/runs?created={}..{}&status=completed&status=success&per_page={}".format(
+            repository,
+            workflow_file,
+            start,
+            end,
+            VERIFYING_RUNS_PAGE_SIZE,
+        )
+    )
+    if not runs:
+        return None
+    created = runs[0].get("created_at")
+    parsed = _parse_iso_instant(created)
+    if parsed is None:
+        return None
+    return (created, parsed)
 
 
 def _walk_issue_listing(repository: str, state: str) -> list[dict]:
@@ -1125,6 +1273,19 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
             run_total = _runs_at_or_after_count(
                 repository, workflow_file, since_iso
             )
+            # The post-close probe (issue #1024): a bounded read of
+            # successes created in [close, close + probe minutes],
+            # answering whether the close outran its verifying run
+            # (the #1001 shape: keyword-closed one second before the
+            # merge-triggered run existed). Only a close with a
+            # readable close instant can be probed; an unreadable one
+            # keeps the plain reason (no fabricated gap).
+            probe_result = None
+            parsed_close = _parse_iso_instant(closed_at)
+            if parsed_close is not None:
+                probe_result = _post_close_success(
+                    repository, workflow_file, parsed_close
+                )
             verdict = classify_tracker_close(
                 issue_comments,
                 closed_at,
@@ -1134,6 +1295,7 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
                 runs,
                 run_total,
                 window_started_at_filing=not keyword_bound,
+                post_close_success=probe_result,
             )
         verdicts.append(
             {"number": issue["number"], "closed_at": closed_at, **verdict}

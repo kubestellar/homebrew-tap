@@ -2329,4 +2329,97 @@ pin are untouched); this is prose accuracy, not a wiring change.
   shell script as the haystack. Red-first verified: the `grep -q`
   shape returns 78 wrong verdicts in 6000 iterations; the fixed shape
   returns zero.
+- `scripts/check_burst_tracker_closes.py`: the all-titles close
+  audit's compliant verdict names the created-vs-close distinction
+  (issue #1024, the folded #1004 finding the dedupe checklist
+  carried). The Actions API retains no conclusion-at-instant
+  history, so the audit reads each window's runs by their CURRENT
+  conclusion whenever it runs; until now a keyword close whose
+  verifying run was CREATED after the close - the live #1001 shape,
+  keyword-closed 2026-12-13T08:44:41Z on merge `ab1f069` while its
+  verifying run 49088731100 was created one second later - read
+  `OK - a run of the workflow concluded success ... (1 successful
+  run(s) read)` forever, indistinguishable from a settled
+  verification. The distinction reads from a BOUNDED post-close
+  probe: `_post_close_success` asks the named workflow for
+  successful runs created in `[close, close + 60 minutes]` (one
+  page, one run body, the same server-side completion and success
+  filters the open-ended read carries). The probe is bounded
+  because the open-ended read cannot answer the question - the API
+  returns runs newest-first, so its one run body is today's newest
+  success, which postdates every historical close (the pre-probe
+  draft stamped the distinction on all 21 of the tap's compliant
+  closes, including #483 from 2026-09-17). On a probe hit the
+  compliant reason appends `- the run was created <instant>, after
+  the close; the close outran its verifying run by <gap>` (the #1001
+  line reads `by 0:00:01`; #486 from 2026-09-17, outrun by two
+  seconds, is the other live instance). The probe is one-sided like
+  the #1015 filter: a settled close reads no post-close success in
+  the window and keeps its plain reason, and a slow fix whose first
+  green run lands beyond the bound also reads plain, the
+  under-reporting direction. The verdict itself does not flip: the
+  run did conclude success at or after the fix, the #1015 one-sided
+  polarity rule stays intact, and the #983/#985, #998 and #1015
+  shapes all keep their current verdicts (the existing suite stays
+  green). New helpers `_parse_iso_instant` (a missing or
+  unparseable instant reads as no comparison, never a fabricated
+  one), `_render_gap` (the compact `0:00:01` form) and
+  `_post_close_success`/`_probe_window_end` (the bounded read, its
+  URL rendered in the API's native `Z`-suffixed form).
+- `runbooks/scheduled-workflow-failure.md`: the all-titles audit
+  paragraph gains the read-instant rule - the verdict's read instant
+  is the audit's own, not the close's; a verdict on a tracker closed
+  within the last patrol cadence is re-read once before acting on it
+  (the #1015 flicker); the #1001 close-before-verification instance
+  with its timestamps; the bounded probe with its 60-minute window
+  and why the open-ended read cannot answer the question; the exact
+  appended reason-line wording with the #486 second live instance;
+  and the polarity notes that the probe is one-sided and the verdict
+  stays compliant while the enforcement gap itself belongs to the
+  keyword ban, not the audit.
+- `docs/slo.md`: the `AUDIT_SUMMARY` record's entry gains the
+  companion sentence (read at audit time, not close time; the #1001
+  shape; the reason line names the distinction) beside the
+  runbook pointer.
+- `scripts/test_check_burst_tracker_closes.py`: sixteen new
+  regression tests (124 -> 140 in this suite) - the pure
+  classifier's (#1001 shape names the created-after-close fact and
+  the gap, the one-second gap renders `0:00:01`, a run created
+  before the close keeps the plain reason, a probe hit at the
+  window bound still names the gap, a probe result not postdating
+  the close is ignored, a run without created_at and a close
+  without an instant keep the plain reason, the filing-window
+  variant, the compact gap format) and the helper/walk level (the
+  parser's defensive arms and cross-zone equality, the probe window
+  end, the probe read's pinned URL shape, the empty-window and
+  missing-created_at probe reads, the walk-level #1001 fixture
+  through `audit_failure_tracker_closes`, and the walk's
+  unreadable-close-instant probe skip).
+- `scripts/test_patrol_fix_verification_doc_drift.py`: eight new pins
+  (39 -> 47 in this suite) holding the runbook's read-instant rule,
+  the re-read-once guidance, the #1001 instance, the pinned
+  reason-line wording, the probe's 60-minute bound, the probe's
+  one-sided polarity, the stays-compliant note, and the
+  `docs/slo.md` companion sentence.
+- `CONTRIBUTING.md`: local-gates Python count carried 924 -> 948 for
+  the twenty-four new tests (the pre-rebase branch read 886 -> 910;
+  main's #1026 added its own tests between the branch cut and the
+  rebase).
+- Issue
+  [#1024](https://github.com/kubestellar/homebrew-tap/issues/1024)
+  (re-filing the folded #1004 finding): the all-titles audit's
+  verdicts are time-of-audit, not time-of-close. Two live shapes
+  read the wrong way - #1001, keyword-closed one second before its
+  verifying run existed (exactly the #983/#985 mechanical shape the
+  #993 keyword ban exists to catch), reads OK forever because the
+  historical read pairs `created_at` with the current conclusion;
+  and #985's verdict flipped from VIOLATION to OK between the
+  2026-12-13 and 2026-12-14 patrol runs with no close-event change
+  (the #1015 completion filter removed the false count but cannot
+  make the verdict stable, because the conclusion still arrives
+  after the read). The fix is the folded finding's
+  documentation-first recommendation: keep the verdicts, name the
+  distinction in the line, and teach the re-read-once guidance - so
+  a responder reading one line can tell a settled verification from
+  an outrun one without re-deriving the timeline by hand.
 

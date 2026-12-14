@@ -1544,6 +1544,340 @@ class DeliberateCloseWindowTests(unittest.TestCase):
         self.assertNotIn("tracker's filing", verdict["reason"])
 
 
+class VerdictReadInstantTests(unittest.TestCase):
+    """The #1024 verdict-semantics rule: which moment the verdict reads.
+
+    The Actions API retains no conclusion-at-instant history, so the
+    all-titles audit cannot ask what had concluded at the close
+    instant; what it CAN do - and until #1024 did not - is read a
+    BOUNDED post-close probe (successes created in
+    ``[close, close + PROBE_MINUTES]``) and name the distinction in
+    the compliant reason line. The fixtures mirror the two live
+    shapes:
+
+    - **#1001** (the under-reported class): keyword-closed
+      2026-12-13T08:44:41Z on merge ``ab1f069`` with the verifying
+      run created 08:44:42Z - one second AFTER the close - and only
+      concluding success at 08:47:43Z. At the close instant zero runs
+      had concluded anything: the #983/#985 mechanical shape the
+      #993 keyword ban exists to catch. The historical read pairs
+      ``created_at`` with the CURRENT conclusion, so #1001 read
+      ``OK ... 1 successful run(s) read`` forever with nothing in the
+      line saying the run was created after the close.
+    - **the settled shape**: a verifying run created BEFORE the close
+      (verified-then-closed, the only ordering a deliberate close
+      can take and the compliant ordering for a keyword close whose
+      run landed before the keyword applied) keeps the plain reason.
+
+    The verdict itself does not flip (issue #1024 takes the folded
+    finding's documentation-first recommendation): the run DID
+    conclude success at or after the fix, and #1015's one-sided
+    polarity rule stays intact. What changes is what the line SAYS:
+    a responder reading one line can now tell a settled verification
+    from an outrun one without re-deriving the timeline by hand.
+
+    The distinction reads from a BOUNDED probe, not the one-run
+    open-ended read: the walk asks the named workflow for successes
+    created in ``[close, close + PROBE_MINUTES]`` (one page, one run
+    body). The open-ended read cannot answer the question because
+    the API returns runs NEWEST-FIRST and retains no
+    conclusion-at-instant history: the one run it crosses the wire
+    with is today's newest success, which postdates every historical
+    close and would stamp the distinction on all of them (the
+    pre-probe draft read every one of the tap's 21 compliant closes
+    as "outran", including #483 from 2026-09-17). The probe is
+    one-sided like the #1015 filter: a settled close whose verifying
+    run was created before the close reads zero post-close successes
+    in the probe window and keeps its plain reason, while a close
+    that outran its run - #1001, the run created one second after -
+    reads the probe hit and the gap. A run created later than the
+    probe window bounds (a slow fix whose first green run took more
+    than the probe minutes) also keeps the plain reason: the probe
+    under-reports the outrun shape on long gaps, the conservative
+    direction (the alternative - reading the whole open-ended window
+    - would over-report it on every settled close, as above). The
+    keyword-close enforcement gap itself stays the keyword ban's to
+    carry (rule 1); the probe only names the shape when the evidence
+    is a minute away, which is the platform's keyword-apply
+    semantics: the close fires the same second the merge lands, so a
+    verifying run created within the probe window is the
+    merge-triggered run, not a coincidence.
+    """
+
+    # The #1001 probe hit: the run created one second after the
+    # close, as the walk's _post_close_success read returns it.
+    PROBE_1001 = ("2026-12-13T08:44:42Z", "2026-12-13T08:44:42+00:00")
+
+    def test_close_that_outran_its_run_names_the_fact_and_gap(self):
+        # The #1001 shape verbatim: closed 08:44:41Z, the probe read
+        # a success created 08:44:42Z. The reason must name the
+        # created-vs-close distinction and the measured gap (one
+        # second on #1001), so the line no longer reads as a settled
+        # verification and a responder can tell how far the close ran
+        # ahead without re-deriving the timestamps.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T08:44:41Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [
+                {"conclusion": "success", "created_at": "2026-12-13T08:44:42Z"},
+            ],
+            1,
+            post_close_success=self.PROBE_1001,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("the run was created", verdict["reason"])
+        self.assertIn("after the close", verdict["reason"])
+        self.assertIn("the close outran its verifying run", verdict["reason"])
+        self.assertIn("by 0:00:01", verdict["reason"])
+
+    def test_run_created_before_the_close_keeps_the_plain_reason(self):
+        # The settled shape: the probe read found no post-close
+        # success (the verifying run was created before the close),
+        # so the compliant reason keeps its plain wording - the
+        # distinction sentence appears only on a probe hit.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T05:45:55Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            "d6f47ef2aebc153c2cda87be759763e114dfad56",
+            [
+                {"conclusion": "success", "created_at": "2026-12-13T05:15:34Z"},
+            ],
+            2,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("concluded success", verdict["reason"])
+        self.assertNotIn("the run was created", verdict["reason"])
+        self.assertNotIn("outran", verdict["reason"])
+
+    def test_probe_hit_at_window_bound_still_names_the_gap(self):
+        # A probe hit exactly at the window's far bound (the run
+        # created PROBE_MINUTES after the close) still names the
+        # distinction: the bound is inclusive, so the shape cannot
+        # silently lose its sentence at the edge.
+        close = "2026-12-13T08:44:41Z"
+        bound = "2026-12-13T09:44:41Z"
+        verdict = gate.classify_tracker_close(
+            [],
+            close,
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [{"conclusion": "success", "created_at": bound}],
+            1,
+            post_close_success=(bound, "2026-12-13T09:44:41+00:00"),
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("the run was created 2026-12-13T09:44:41Z", verdict["reason"])
+        self.assertIn("by 1:00:00", verdict["reason"])
+
+    def test_probe_result_created_before_the_close_is_ignored(self):
+        # Defensive: a probe result whose created_at does NOT
+        # postdate the close (a caller bug or an inclusive-second
+        # coincidence) must not fabricate a gap - the classifier
+        # re-checks the comparison itself, so the plain reason stands.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T08:44:41Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [{"conclusion": "success", "created_at": "2026-12-13T08:44:40Z"}],
+            1,
+            post_close_success=("2026-12-13T08:44:40Z", "2026-12-13T08:44:40+00:00"),
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertNotIn("the run was created", verdict["reason"])
+        self.assertNotIn("outran", verdict["reason"])
+
+    def test_run_without_created_at_keeps_the_plain_reason(self):
+        # A run body without created_at (a defensive shape: the API
+        # always carries it today, but the classifier must not crash
+        # or fabricate a distinction when it is absent) keeps the
+        # plain compliant reason.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T08:44:41Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [{"conclusion": "success"}],
+            1,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertNotIn("the run was created", verdict["reason"])
+
+    def test_close_without_instant_keeps_the_plain_reason(self):
+        # A closed tracker whose close instant is unreadable (the
+        # walk's defensive shape) cannot be probed; the reason keeps
+        # its plain wording rather than fabricating a gap.
+        verdict = gate.classify_tracker_close(
+            [],
+            None,
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [
+                {"conclusion": "success", "created_at": "2026-12-13T08:44:42Z"},
+            ],
+            1,
+            post_close_success=self.PROBE_1001,
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertNotIn("the run was created", verdict["reason"])
+
+    def test_filing_window_close_outran_names_the_filing_bound(self):
+        # The deliberate-close window (#998) carries the same
+        # distinction, worded for its bound: the run was created
+        # after the close, and the filing window's open end is why
+        # the read sees it at all.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T05:45:55Z",
+            "closed",
+            "hivecommons-hive[bot]",
+            None,
+            [{"conclusion": "success", "created_at": "2026-12-13T06:15:34Z"}],
+            1,
+            window_started_at_filing=True,
+            post_close_success=("2026-12-13T06:15:34Z", "2026-12-13T06:15:34+00:00"),
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("the run was created", verdict["reason"])
+        self.assertIn("after the close", verdict["reason"])
+
+    def test_preceding_zeros_are_not_zero_padded(self):
+        # The gap renders compact (0:00:01, not 0:00:01 with hours
+        # zero-padded or seconds padded to two digits), pinned so a
+        # reformat cannot silently change the line's shape.
+        verdict = gate.classify_tracker_close(
+            [],
+            "2026-12-13T08:44:41Z",
+            "closed",
+            "kubestellar-prow[bot]",
+            "ab1f069f01619953a3ba6a7bfec9b8bca2bf5d7f",
+            [{"conclusion": "success", "created_at": "2026-12-13T08:51:59Z"}],
+            1,
+            post_close_success=("2026-12-13T08:51:59Z", "2026-12-13T08:51:59+00:00"),
+        )
+        self.assertTrue(verdict["compliant"])
+        self.assertIn("by 0:07:18", verdict["reason"])
+        self.assertNotIn("0:07:018", verdict["reason"])
+
+    def test_parse_iso_instant_defensive_arms(self):
+        # The parser's three defensive shapes, pinned for the 100%
+        # coverage floor the gate enforces: an unparseable string
+        # reads as no instant (never a fabricated one), a
+        # space-separated timestamp parses to the same instant as
+        # its T-separated twin (a format difference cannot fabricate
+        # a distinction), and a naive timestamp (no zone) reads as
+        # UTC rather than crashing on comparison.
+        self.assertIsNone(gate._parse_iso_instant("not-a-timestamp"))
+        self.assertEqual(
+            gate._parse_iso_instant("2026-12-13 08:44:41Z"),
+            gate._parse_iso_instant("2026-12-13T08:44:41Z"),
+        )
+        self.assertEqual(
+            gate._parse_iso_instant("2026-12-13T08:44:41"),
+            "2026-12-13T08:44:41+00:00",
+        )
+        # None and empty read as no instant, never a crash.
+        self.assertIsNone(gate._parse_iso_instant(None))
+        self.assertIsNone(gate._parse_iso_instant(""))
+
+    def test_parse_iso_instant_matches_across_zones(self):
+        # An offset-carrying timestamp parses to the same canonical
+        # instant as its Z form, so a payload carrying +00:00 vs Z
+        # cannot flip the created-vs-close comparison.
+        self.assertEqual(
+            gate._parse_iso_instant("2026-12-13T09:44:42+01:00"),
+            gate._parse_iso_instant("2026-12-13T08:44:42Z"),
+        )
+
+    def test_probe_window_end_adds_the_probe_minutes(self):
+        # The probe URL's end bound is the close plus
+        # POST_CLOSE_PROBE_MINUTES, rendered in the API's native
+        # Z-suffixed form (the #1001 close probes to 09:44:41Z).
+        self.assertEqual(
+            gate._probe_window_end("2026-12-13T08:44:41+00:00", 60),
+            "2026-12-13T09:44:41Z",
+        )
+
+    def test_post_close_success_reads_the_bounded_window(self):
+        # The probe read asks exactly [close, close + probe minutes]
+        # with the completion and success filters: the fixture map
+        # pins the URL, so an unbounded probe (or a probe without
+        # the conclusion filters) asks a path the fake does not
+        # serve and the test fails red.
+        fixture = {
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T08:44:41Z..2026-12-13T09:44:41Z&status=completed&status=success&per_page=1": json.dumps(
+                [
+                    {
+                        "conclusion": "success",
+                        "created_at": "2026-12-13T08:44:42Z",
+                    }
+                ]
+            ),
+        }
+        self._patch_gh(fixture)
+        result = gate._post_close_success(
+            "demo/repo", "validate-formulae.yml", "2026-12-13T08:44:41+00:00"
+        )
+        self.assertEqual(result, ("2026-12-13T08:44:42Z", "2026-12-13T08:44:42+00:00"))
+
+    def test_post_close_success_empty_window_reads_none(self):
+        # A settled close (no success created in the probe window)
+        # reads None - the measured absence, never a crash.
+        fixture = {
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T08:44:41Z..2026-12-13T09:44:41Z&status=completed&status=success&per_page=1": json.dumps(
+                []
+            ),
+        }
+        self._patch_gh(fixture)
+        result = gate._post_close_success(
+            "demo/repo", "validate-formulae.yml", "2026-12-13T08:44:41+00:00"
+        )
+        self.assertIsNone(result)
+
+    def test_post_close_success_run_without_created_at_reads_none(self):
+        # A probe hit whose run body lacks created_at reads None (no
+        # fabricated instant), the same defensive rule the
+        # classifier carries.
+        fixture = {
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T08:44:41Z..2026-12-13T09:44:41Z&status=completed&status=success&per_page=1": json.dumps(
+                [{"conclusion": "success"}]
+            ),
+        }
+        self._patch_gh(fixture)
+        result = gate._post_close_success(
+            "demo/repo", "validate-formulae.yml", "2026-12-13T08:44:41+00:00"
+        )
+        self.assertIsNone(result)
+
+    def _patch_gh(self, responses: dict[str, str]):
+        """Swap subprocess.run for a fixture map (the shared shape)."""
+
+        class _Run:
+            def __init__(self, stdout="", returncode=0, stderr=""):
+                self.stdout = stdout
+                self.returncode = returncode
+                self.stderr = stderr
+
+        def fake_run(argv, **_kwargs):
+            path = argv[-1]
+            if path not in responses:
+                return _Run(returncode=1, stderr="unexpected path {}".format(path))
+            return _Run(stdout=responses[path])
+
+        real_run = gate.subprocess.run
+        gate.subprocess.run = fake_run
+        self.addCleanup(setattr, gate.subprocess, "run", real_run)
+
+
 def _fixture_all_titles_one_open_tracker() -> dict:
     """The open-tracker shape both open-tracker tests share.
 
@@ -1690,6 +2024,17 @@ def _fixture_all_titles_two_keyword_closes() -> dict:
             []
         ),
         "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&status=success&per_page=1": json.dumps(
+            []
+        ),
+        # The post-close probe reads (issue #1024): both closes are
+        # settled for the probe (no success created within the hour
+        # after either close), so their verdicts keep the plain
+        # wording. A test that wants the outrun shape overrides the
+        # probe entry the same way it overrides the verifying read.
+        "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..2026-12-12T13:40:43Z&status=completed&status=success&per_page=1": json.dumps(
+            []
+        ),
+        "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..2026-12-12T10:49:31Z&status=completed&status=success&per_page=1": json.dumps(
             []
         ),
     }
@@ -1852,6 +2197,13 @@ class AuditAllTitlesTests(unittest.TestCase):
                     }
                 ]
             ),
+            # The post-close probe (issue #1024): no success created
+            # in the hour after the close (the verifying run was
+            # created before it), so the verdict keeps the plain
+            # wording.
+            "repos/demo/repo/actions/workflows/validate-formulae.yml/runs?created=2026-12-13T05:45:55Z..2026-12-13T06:45:55Z&status=completed&status=success&per_page=1": json.dumps(
+                []
+            ),
         }
         self._patch_gh(
             fixture,
@@ -1882,6 +2234,95 @@ class AuditAllTitlesTests(unittest.TestCase):
         by_number = {v["number"]: v for v in verdicts}
         self.assertFalse(by_number[983]["compliant"])
         self.assertIn("at or after the fix merge 46314accaf", by_number[983]["reason"])
+
+    def test_close_outran_its_run_walk_names_the_distinction(self):
+        # The #1001 live shape (issue #1024), through the walk: a
+        # keyword close one second ahead of its verifying run. The
+        # verifying-runs fixture body carries created_at (the field
+        # the live API returns and the one-run read crosses the
+        # wire), so the walk's verdict names the created-after-close
+        # distinction and the gap - the line a responder reads on
+        # the patrol's log, not the pure classifier's return value.
+        fixture = _fixture_all_titles_two_keyword_closes()
+        # Give the canary tracker the #1001 shape: closed by keyword
+        # at 12:40:43Z, its verifying run created one second later.
+        fixture[
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&status=success&per_page=1"
+        ] = json.dumps(
+            [
+                {
+                    "conclusion": "success",
+                    "created_at": "2026-12-12T12:40:44Z",
+                }
+            ]
+        )
+        # The probe entry: the same run, created one second after the
+        # close, inside the probe window. The URL pins the bounded
+        # read (close + the probe minutes), so an unbounded probe
+        # asks a path the fake does not serve and fails red.
+        fixture[
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..2026-12-12T13:40:43Z&status=completed&status=success&per_page=1"
+        ] = json.dumps(
+            [
+                {
+                    "conclusion": "success",
+                    "created_at": "2026-12-12T12:40:44Z",
+                }
+            ]
+        )
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 1,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        by_number = {v["number"]: v for v in verdicts}
+        self.assertTrue(by_number[983]["compliant"])
+        self.assertIn(
+            "the run was created 2026-12-12T12:40:44Z, after the close",
+            by_number[983]["reason"],
+        )
+        self.assertIn("outran its verifying run by 0:00:01", by_number[983]["reason"])
+
+    def test_unreadable_close_instant_skips_the_probe(self):
+        # The walk's defensive branch: a closed tracker whose
+        # closed_at the API does not serve (the fallback sentinel)
+        # is judged from its runs alone - the probe is skipped, no
+        # fabricated gap. The fixture serves no probe URL at all, so
+        # a walk that probed anyway would ask a path the fake does
+        # not serve and fail red (the polarity rule the guard tests
+        # carry).
+        fixture = _fixture_all_titles_two_keyword_closes()
+        fixture["repos/demo/repo/issues?state=closed&per_page=100&page=1"] = json.dumps(
+            [
+                {
+                    "number": 983,
+                    "title": "Workflow failure: Alert Workflow Canary",
+                    "closed_at": None,
+                    "state": "closed",
+                }
+            ]
+        )
+        # The open-ended verifying read serves the sentinel bound
+        # (the walk's fallback for a missing close instant); the
+        # count read shares it.
+        fixture[
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=1970-01-01T00:00:00Z..*&status=completed&status=success&per_page=1"
+        ] = json.dumps([])
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=1970-01-01T00:00:00Z..*&status=completed&per_page=1": 0,
+            },
+        )
+        verdicts = gate.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual(len(verdicts), 1)
+        # The verdict stands on the open-ended read alone; no probe
+        # ran and no distinction was fabricated.
+        self.assertFalse(verdicts[0]["compliant"])
+        self.assertNotIn("the run was created", verdicts[0]["reason"])
 
     def test_unresolvable_workflow_is_reported_not_skipped(self):
         # A tracker whose named workflow no longer resolves (renamed
@@ -2322,6 +2763,13 @@ class AuditAllTitlesGuardTests(unittest.TestCase):
                 ],
             }
         )
+        # The post-close probe (issue #1024): the success was created
+        # outside the probe window (2026-12-13, the day after), so
+        # the probe reads empty and the OK line keeps its plain
+        # wording - the under-reporting direction.
+        fixture[
+            "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..2026-12-12T13:40:43Z&status=completed&status=success&per_page=1"
+        ] = json.dumps([])
         self._patch_gh(fixture)
         buf = io.StringIO()
         with redirect_stdout(buf):

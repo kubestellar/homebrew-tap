@@ -1254,6 +1254,48 @@ done
   still reads as no verifying run, so the close stays a violation
   until a run actually concludes; reading a "none concluded success"
   line, count only runs that finished.
+  The verdict's **read instant is the audit's own, not the close's**
+  (issue #1024, the folded #1004 finding): the Actions API retains
+  no conclusion-at-instant history, so the audit cannot ask what had
+  concluded at the close instant - it reads each window's runs by
+  their CURRENT conclusion whenever it runs. Two consequences a
+  responder must know. First, a verdict line for a tracker closed
+  within the last patrol cadence is read once more before acting on
+  it: a run in flight at close time is invisible to that day's audit
+  and visible the next day (the #1015 worked instance above is
+  exactly this flicker), so a fresh VIOLATION on a young close can
+  self-heal on the next read with no close-event change. Second, a
+  keyword close whose verifying run was CREATED after the close -
+  the #1001 shape: `Workflow failure: Validate Formulae`
+  keyword-closed 2026-12-13T08:44:41Z on merge `ab1f069` while its
+  verifying run 49088731100 was created at 08:44:42Z, one second
+  later, and only concluded success at 08:47:43Z - reads `OK`
+  forever, because the historical read pairs `created_at` with the
+  current conclusion and never asks what had concluded at the close
+  instant. The audit names this in the verdict line through a
+  BOUNDED post-close probe: it asks the named workflow for
+  successful runs created in `[close, close + 60 minutes]` (one
+  page, one run body, the same server-side completion and success
+  filters). The probe is bounded because the open-ended read cannot
+  answer the question - the Actions API returns runs newest-first,
+  so the one run the open-ended read crosses the wire with is
+  today's newest success, which postdates every historical close
+  and would stamp the distinction on all of them. A probe hit
+  appends `- the run was created <instant>, after the close; the
+  close outran its verifying run by <gap>` (the #1001 line reads
+  `by 0:00:01`; #486 from 2026-09-17, outrun by two seconds, is the
+  other live instance). The verdict stays compliant (the run did
+  conclude success at or after the fix; the #1015 one-sided
+  polarity rule stays intact) - the enforcement gap itself, a close
+  ahead of any run, is the class the keyword ban (rule 1 above)
+  carries, not the audit; the line says which moment each fact was
+  read at so a settled verification and an outrun one are no longer
+  indistinguishable. The probe is one-sided the same way the
+  completion filter is: a settled close whose verifying run was
+  created before the close reads no post-close success in the
+  window and keeps its plain reason, and a slow fix whose first
+  green run lands beyond the 60 minutes also reads plain - the
+  under-reporting direction, never a false distinction.
   The mode carries the same report-and-exit-0 polarity (violations
   are recorded facts; only a dead query exits 1), the same
   `AUDIT_SUMMARY` record shape under `--summary`, and its own

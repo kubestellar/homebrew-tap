@@ -231,6 +231,47 @@ COMPLETION_FILTER_INSTANCE_RE = _reflow_safe(
     "the 2026-12-13 patrol run judged #985 from inside its own "
     "execution"
 )
+# The #1024 verdict-semantics rule (the folded #1004 finding): the
+# verdict's read instant is the audit's own, not the close's. A run
+# in flight at close time is invisible to that day's audit and
+# visible the next, and a keyword close whose verifying run was
+# CREATED after the close (the #1001 shape) reads OK forever - the
+# verdict line names the created-after-close distinction so a
+# settled verification and an outrun one are distinguishable.
+READ_INSTANT_RULE_RE = _reflow_safe(
+    "The verdict's **read instant is the audit's own, not the "
+    "close's** (issue #1024, the folded #1004 finding)"
+)
+READ_INSTANT_REREAD_RE = _reflow_safe(
+    "a verdict line for a tracker closed within the last patrol "
+    "cadence is read once more before acting on it"
+)
+READ_INSTANT_1001_INSTANCE_RE = _reflow_safe(
+    "the #1001 shape: `Workflow failure: Validate Formulae` "
+    "keyword-closed 2026-12-13T08:44:41Z on merge `ab1f069` while its "
+    "verifying run 49088731100 was created at 08:44:42Z, one second "
+    "later"
+)
+READ_INSTANT_REASON_LINE_RE = _reflow_safe(
+    "A probe hit appends `- the run was created <instant>, after the "
+    "close; the close outran its verifying run by <gap>`"
+)
+READ_INSTANT_PROBE_BOUND_RE = _reflow_safe(
+    "it asks the named workflow for successful runs created in "
+    "`[close, close + 60 minutes]`"
+)
+READ_INSTANT_PROBE_ONE_SIDED_RE = _reflow_safe(
+    "a settled close whose verifying run was created before the close "
+    "reads no post-close success in the window and keeps its plain reason"
+)
+READ_INSTANT_COMPLIANCE_KEPT_RE = _reflow_safe(
+    "The verdict stays compliant (the run did conclude success at or "
+    "after the fix; the #1015 one-sided polarity rule stays intact)"
+)
+SLO_READ_INSTANT_RE = _reflow_safe(
+    "The audit's verdicts are also **read at audit time, not close "
+    "time**"
+)
 
 _DISPATCH_TRIGGER_RE = re.compile(r"^\s*workflow_dispatch:\s*$", re.MULTILINE)
 
@@ -801,6 +842,114 @@ class PatrolFixVerificationDocDriftTests(unittest.TestCase):
             "instance for the completion filter (issue #1015); keep "
             "the instance with the rule so the next reader knows the "
             "class fired live",
+        )
+
+    def test_runbook_states_the_read_instant_rule(self):
+        # Issue #1024: the verdict's read instant is the audit's own,
+        # not the close's. Without the sentence a responder reading a
+        # verdict line cannot tell which moment the conclusion was
+        # read at, and the two live shapes (#1015's flicker, #1001's
+        # permanent OK) read as stable facts.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_RULE_RE,
+            "the runbook no longer states the verdict's read-instant "
+            "rule (issue #1024); the all-titles audit's verdicts read "
+            "as time-of-close facts they are not",
+        )
+
+    def test_runbook_states_the_reread_once_guidance(self):
+        # The operational rule: a fresh violation on a young close is
+        # re-read once before acting on it, because an in-flight run
+        # at close time becomes visible the next day.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_REREAD_RE,
+            "the runbook no longer teaches the re-read-once guidance "
+            "for a verdict on a tracker closed within the last patrol "
+            "cadence (issue #1024); a responder would act on a "
+            "one-patrol-day flicker",
+        )
+
+    def test_runbook_cites_the_1001_outran_instance(self):
+        # The worked instance: #1001 keyword-closed one second before
+        # its verifying run existed. A rule without its instance
+        # reads as hypothetical; this is the evidence the
+        # under-reported class fired live.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_1001_INSTANCE_RE,
+            "the runbook no longer cites the #1001 close-before-"
+            "verification instance (issue #1024); keep the instance "
+            "with the rule so the next reader knows the class fired "
+            "live",
+        )
+
+    def test_runbook_pins_the_outran_reason_line(self):
+        # The verdict line's exact appended wording: `- the run was
+        # created <instant>, after the close; the close outran its
+        # verifying run by <gap>`. Pinning the phrase keeps the doc
+        # and the classifier's reason line from drifting apart.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_REASON_LINE_RE,
+            "the runbook no longer pins the outrun-close reason "
+            "line's wording (issue #1024); a responder grepping the "
+            "log cannot match the documented phrase to the line the "
+            "audit prints",
+        )
+
+    def test_runbook_states_the_verdict_stays_compliant(self):
+        # The polarity note: the verdict does not flip on this change
+        # (the run did conclude success; #1015's one-sided rule stays
+        # intact), and the enforcement gap belongs to the keyword
+        # ban, not the audit.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_COMPLIANCE_KEPT_RE,
+            "the runbook no longer states that the outrun-close "
+            "verdict stays compliant and why (issue #1024); without "
+            "the sentence the distinction reads like a new violation "
+            "class and a future edit could flip verdicts on it",
+        )
+
+    def test_runbook_pins_the_probe_bound(self):
+        # The probe's exact bound: successes created in
+        # [close, close + 60 minutes]. Pinning the number keeps the
+        # doc and POST_CLOSE_PROBE_MINUTES from drifting apart.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_PROBE_BOUND_RE,
+            "the runbook no longer pins the post-close probe's "
+            "60-minute bound (issue #1024); a responder cannot tell "
+            "how far past the close the distinction reads from, and "
+            "the bound can change without the doc noticing",
+        )
+
+    def test_runbook_states_the_probe_is_one_sided(self):
+        # The polarity note: the probe under-reports (a settled
+        # close reads plain, a slow fix beyond the bound reads
+        # plain), never fabricates a distinction.
+        self.assertRegex(
+            self.runbook_text,
+            READ_INSTANT_PROBE_ONE_SIDED_RE,
+            "the runbook no longer states that the post-close probe "
+            "is one-sided (issue #1024); without the sentence the "
+            "probe reads as if a plain reason proved the run "
+            "predated the close, which it cannot",
+        )
+
+    def test_slo_doc_states_the_read_instant_property(self):
+        # docs/slo.md carries the same property beside its audit
+        # entry, so an operator reading only the SLO doc learns the
+        # verdicts' read-instant semantics.
+        self.assertRegex(
+            self.slo_text,
+            SLO_READ_INSTANT_RE,
+            "docs/slo.md no longer states that the audit's verdicts "
+            "are read at audit time, not close time (issue #1024); "
+            "the SLO doc's audit entry reads as if verdicts were "
+            "close-instant facts",
         )
 
 
