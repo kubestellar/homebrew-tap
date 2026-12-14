@@ -507,6 +507,79 @@ assert_exit_code "canary-summary all-legs-plus-action exit" 0 "$code"
 assert_contains "canary-summary all-legs-plus-action line" "$output" \
   'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"stuck","stuck_run_count":"2","stuck_action":"comment","window_hours":24,"action":"none"}'
 
+# --- Case 17 (the run-wide action leg's guards, issue #1028, the #1019
+# remainder): the CANARY_ACTION env has been in the mode's contract
+# since #839 but carried no vocabulary guard and no status/action
+# coherence check - a typo'd or incoherent binding would be emitted
+# verbatim into the record as a plausible-looking value, exactly the
+# caller-bug class the STUCK_ACTION guard (case 16d) refuses. The
+# workflow half (the summary step's CANARY_ACTION binding plus the
+# alert-liveness step's action= writes) is specced in issue #1028 for a
+# workflows-capable lane; these guards land first so the binding that
+# half will supply is already held to the vocabulary.
+# --- 17a: the vocabulary refusal, no record emitted ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="coment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action bogus exit" 1 "$code"
+assert_contains "canary-summary runwide-action bogus message" "$output" \
+  "CANARY_ACTION must be one of none|issue|comment|skipped|unknown (got 'coment')"
+assert_not_contains "canary-summary runwide-action bogus no record" "$output" \
+  'CANARY_SUMMARY:'
+# --- 17b: status/action coherence, the broken-hand-off class ---
+# A pass status with a filing action is a wiring bug: the alert-liveness
+# step writes the action on the exit path its window selected, and a
+# pass window never reaches a filing branch.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action pass-issue exit" 1 "$code"
+assert_contains "canary-summary runwide-action pass-issue message" "$output" \
+  "a pass CANARY_STATUS requires CANARY_ACTION none or skipped (got 'issue')"
+# A stale status with a did-nothing action is the invisible-action shape:
+# the canary that measured a dead alert window and filed nothing is what
+# the leg exists to make visible. Refused, not recorded.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="stale" RUN_COUNT="0" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action stale-none exit" 1 "$code"
+assert_contains "canary-summary runwide-action stale-none message" "$output" \
+  "a stale CANARY_STATUS requires a filing CANARY_ACTION, not none (got 'none')"
+# A query_error status never reached a filing branch: only none/skipped/
+# unknown describe it (the alarm steps were skipped or never ran).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="query_error" RUN_COUNT="unknown" CANARY_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action query-error-comment exit" 1 "$code"
+assert_contains "canary-summary runwide-action query-error-comment message" "$output" \
+  "a query_error CANARY_STATUS requires CANARY_ACTION none, skipped or unknown (got 'comment')"
+# The measured pass arms the workflow half will write: none and skipped
+# both record (skipped is the alarm-steps-skipped-after-query-error
+# state the mode's contract documents - one member wider than the stuck
+# vocabulary, which has no skipped because the stuck arm has no
+# query-then-skip shape).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="skipped" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action pass-skipped exit" 0 "$code"
+assert_contains "canary-summary runwide-action pass-skipped line" "$output" \
+  '"window_hours":24,"action":"skipped"'
+# An unknown action keeps every status (the unbound state is not a
+# measured did-nothing): today's every-run state, safe until the
+# workflow half lands.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="stale" RUN_COUNT="0" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-action unknown exit" 0 "$code"
+assert_contains "canary-summary runwide-action unknown line" "$output" \
+  '"window_hours":24,"action":"unknown"'
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1

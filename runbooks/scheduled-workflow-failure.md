@@ -139,6 +139,40 @@ query that died before any branch ran). Flip
 to `True` in the same change that lands the wiring, so the drift
 suite and this paragraph cannot disagree about the state.
 
+**The run-wide `action` leg** (issue
+[#1028](https://github.com/kubestellar/homebrew-tap/issues/1028), the
+#1019 remainder — the same record-contract class, on the one leg
+#1019's optional final paragraph deferred to its own finding): the
+record's trailing `action` leg says what the canary did about the
+alert-liveness window itself — `none` for a measured pass it filed
+nothing about, `comment` or `issue` when it commented on or filed the
+workflow-failure alarm, `skipped` when a dead query skipped the alarm
+branches. The mode has documented the `CANARY_ACTION` env since the
+record landed (#839) and since
+[#1020](https://github.com/kubestellar/homebrew-tap/pull/1020)'s
+guards it carries a fail-fast vocabulary check
+(`CANARY_ACTION_VOCABULARY`, one member wider than the stuck leg's:
+`skipped` is the alarm-steps-skipped-after-query-error state) and
+status/action coherence guards (a `pass` status requires `none` or
+`skipped`; a `stale` status requires a filing action, never `none`; a
+`query_error` status requires `none`, `skipped` or `unknown`). **The
+run-wide `action` leg is record-side only for now: the summary step does not
+yet bind `CANARY_ACTION`, so every wired canary run reads
+`action:"unknown"`** — the honest not-bound reading, on every run
+since #839. The workflow half (a workflows-capable lane or the owner
+must land it; this lane's token cannot push workflow files): the
+alert-liveness step writes `action=` to `$GITHUB_OUTPUT` on every
+non-error exit path — `action=none` on the measured-pass exit (before
+`exit 0`), `action=comment` before the alarm branch's comment on the
+existing tracker, `action=issue` before its new-issue branch — and the
+summary step's `env:` gains
+`CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}`.
+The dead-query arm writes no action (only `unknown` describes a query
+that died before any branch ran). Flip `CANARY_ACTION_WIRED` in
+`scripts/test_canary_summary_runwide_action_wiring_doc_drift.py` to
+`True` in the same change that lands the wiring, so the drift suite
+and this paragraph cannot disagree about the state.
+
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback
 (`gh api` on the workflow's runs endpoint, the window passed server-side as

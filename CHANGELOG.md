@@ -839,6 +839,52 @@ against what each invoking step supplies until this gate.
   installer-script fetch (downloaded, never executed, removed) and
   migrated the mode-env gate's inline step-walk copy onto the shared
   `scripts/lib_workflow_steps.py` walker both gates now import.
+- `scripts/workflow_failure_notify.sh`: the `canary-summary` mode's
+  run-wide `action` leg (issue #1028, the half #1019's optional final
+  paragraph deferred to its own finding) gains the guard set every
+  other leg already carries: a shared `CANARY_ACTION_VOCABULARY`
+  constant (`none|issue|comment|skipped|unknown` - one member wider
+  than the stuck leg's, because `skipped` names the
+  alarm-steps-skipped-after-query-error state the mode's contract has
+  documented since #839) backing a fail-fast vocabulary guard, plus
+  status/action coherence guards in the broken-hand-off class the
+  stuck pair checks reject: a `pass` status requires `none` or
+  `skipped`, a `stale` status requires a filing action (never `none`:
+  a canary that measured a dead alert window and did nothing about it
+  is the invisible-action shape), a `query_error` status requires
+  `none`/`skipped`/`unknown`. An `unknown` action keeps every status
+  (the unbound state is not a measured did-nothing), so the guards
+  are safe ahead of the workflow half that will bind the env.
+- `scripts/test_workflow_failure_notify_canary_summary.sh`: case 17 -
+  the vocabulary refusal (no record emitted), the three coherence
+  refusals, the pass-`skipped` measured record, the
+  unknown-action-keeps-every-status rule.
+- `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
+  (new, 5 checks): a both-directions wiring-state suite holding the
+  workflow half to its recorded unwired state - while no executed
+  line of `alert-canary.yml` writes or binds `CANARY_ACTION`, the
+  docs must say so; a dead `action=` write nothing reads is refused;
+  the `CANARY_ACTION_WIRED` constant must flip in the same change
+  that lands the wiring.
+- `runbooks/scheduled-workflow-failure.md` and `docs/slo.md`: the
+  run-wide leg's how-to-read and pending wording (every wired canary
+  run reads `action:"unknown"` until the workflow half lands) plus
+  the workflow half's exact spec for a workflows-capable lane.
+- `CONTRIBUTING.md`: suite count carried 948 -> 953.
+- Why:
+- The `CANARY_ACTION` env has been in the mode's contract since #839
+landed the record, but the summary step's `env:` map binds none - so
+every canary run since then reads `"action":"unknown"` in the one
+grep-able outcome line, on pass runs and alarm runs alike, and no
+vocabulary guard protected the leg: a typo'd binding would have been
+emitted verbatim as a plausible-looking value. Verified live on the
+2026-12-14T06:59Z run: every measurement leg measured, both action
+legs `unknown`. A triager grepping `action:` cannot distinguish "the
+canary filed its alarm" from "the binding is missing". The sibling
+repositories each closed this class for their own records (console
+#25766, docs #7932, console-kb #4197, kubestellar-mcp #1595,
+console-marketplace #1335), and #1020 closed this repository's stuck
+arm; the run-wide leg was the one remainder.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

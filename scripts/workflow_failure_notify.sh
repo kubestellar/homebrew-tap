@@ -142,7 +142,20 @@
 #                       for a pass, "comment" or "issue" when it filed
 #                       or commented on the workflow-failure alarm,
 #                       "skipped" when the alarm steps were skipped
-#                       after a query error); defaults to "unknown"
+#                       after a query error); defaults to "unknown".
+#                       Guarded by CANARY_ACTION_VOCABULARY (a
+#                       fail-fast vocabulary check, the same contract
+#                       the STUCK_ACTION leg carries) and by
+#                       status/action coherence guards: a "pass"
+#                       status requires "none" or "skipped", a "stale"
+#                       status requires a filing action ("issue"/
+#                       "comment"), a "query_error" status requires
+#                       "none"/"skipped"/"unknown". An "unknown" action
+#                       keeps every status (the unbound state is not a
+#                       measured did-nothing, the same one-sided rule
+#                       the stuck coherence guards carry), so the
+#                       guards are safe ahead of the workflow half
+#                       that will bind the env (#1028)
 #
 # canary-summary also carries the canary's three OTHER detector windows
 # (issue #978, the console 25736 record-contract class: one canary run
@@ -313,6 +326,19 @@ now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
 # self-heal sweep (the cancel is a maintainer step the runbook names),
 # so there is no cleared-exit action the arm could record.
 STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'
+
+# The run-wide action vocabulary (canary-summary's CANARY_ACTION leg, the
+# #1019 remainder): the canary's own measured actions about the
+# alert-liveness window plus the two not-measured states. "none" is a
+# MEASURED pass the canary filed nothing about; "skipped" is the
+# alarm-steps-skipped-after-query-error state the mode's contract
+# documents; "unknown" is the absent binding. One member wider than
+# STUCK_ACTION_VOCABULARY because the run-wide arm has no clean/stuck
+# pair to key on - a query_error status still leaves "skipped" as a
+# meaningful action reading (the alarm branches were skipped, not run).
+# One shared constant so the mode's case spelling and the tests cannot
+# drift apart (the same rule STUCK_ACTION_VOCABULARY follows).
+CANARY_ACTION_VOCABULARY='none|issue|comment|skipped|unknown'
 
 require() {
   local var_name="$1"
@@ -727,6 +753,63 @@ case "$mode" in
     if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ]; then
       echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_STATUS requires the STUCK_ACTION literal unknown (got '${stuck_action}')" >&2
       exit 1
+    fi
+    # The run-wide action leg's own vocabulary guard (issue #1028, the
+    # #1019 remainder): the same fail-fast contract the stuck_action
+    # guard carries - a typo'd binding exits 1 without printing a
+    # record that reads as a run that happened. The case spelling
+    # mirrors CANARY_ACTION_VOCABULARY's members exactly. The leg has
+    # one member more than the stuck vocabulary: "skipped", the
+    # alarm-steps-skipped-after-query-error state the mode's contract
+    # has documented since #839.
+    canary_action="${CANARY_ACTION:-unknown}"
+    case "$canary_action" in
+      none|issue|comment|skipped|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: CANARY_ACTION must be one of ${CANARY_ACTION_VOCABULARY} (got '${canary_action}')" >&2
+        exit 1
+        ;;
+    esac
+    # The run-wide status/action pair coherence (the same broken-hand-off
+    # class the stuck pair checks above reject): a measured CANARY_STATUS
+    # pins what the run-wide action leg may say, because the workflow
+    # will write the action on the exit path its alert-liveness window
+    # selected - a pass window only reaches the arm that filed nothing
+    # (none, or skipped when a dead query skipped the alarm branches), a
+    # stale window always reaches a filing arm (never none: a canary
+    # that measured a dead alert workflow and did nothing about it is
+    # the invisible-action shape), and a query_error status never
+    # reached a filing branch. An unknown action keeps every status
+    # (today's every-run state: the workflow binds no CANARY_ACTION
+    # yet, and the absent binding is not a measured did-nothing), the
+    # same one-sided rule the stuck pair checks carry - so the guard is
+    # safe to land ahead of the workflow half that will bind the env.
+    if [ "$CANARY_STATUS" = "pass" ]; then
+      case "$canary_action" in
+        unknown|none|skipped) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a pass CANARY_STATUS requires CANARY_ACTION none or skipped (got '${canary_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$CANARY_STATUS" = "stale" ]; then
+      case "$canary_action" in
+        unknown|issue|comment) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a stale CANARY_STATUS requires a filing CANARY_ACTION, not none (got '${canary_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$CANARY_STATUS" = "query_error" ]; then
+      case "$canary_action" in
+        unknown|none|skipped) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a query_error CANARY_STATUS requires CANARY_ACTION none, skipped or unknown (got '${canary_action}')" >&2
+          exit 1
+          ;;
+      esac
     fi
     # run_count keeps its caller-given form: 0 for a stale window, N for
     # a healthy one, or the literal "unknown" after a failed query.
