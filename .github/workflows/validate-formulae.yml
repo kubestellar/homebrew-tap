@@ -24,6 +24,10 @@ on:
       - '.coveragerc'
       - 'requirements-dev.txt'
       - 'requirements-dev.in'
+      - 'CHANGELOG.md'
+      - 'changelog.d/**'
+      - 'scripts/assemble_changelog.py'
+      - 'scripts/test_assemble_changelog.py'
       - '.github/workflows/validate-formulae.yml'
   pull_request:
     branches: [main]
@@ -80,6 +84,10 @@ jobs:
               - '.coveragerc'
               - 'requirements-dev.txt'
               - 'requirements-dev.in'
+              - 'CHANGELOG.md'
+              - 'changelog.d/**'
+              - 'scripts/assemble_changelog.py'
+              - 'scripts/test_assemble_changelog.py'
               - '.github/workflows/validate-formulae.yml'
 
   validate-formulae:
@@ -171,6 +179,17 @@ jobs:
         # jscpd-baseline.json; a PR that reduces duplication should lower
         # the baseline in the same PR.
         run: node scripts/jscpd-ratchet.mjs
+
+      - name: Check changelog fragments are folded
+        # Gate for #1003 (option A, ruling 2026-12-14): the fragment-per-PR
+        # convention this repo's lanes ported from console now has its
+        # consumer half - scripts/assemble_changelog.py folds changelog.d/
+        # into CHANGELOG.md's [Unreleased] section. This --check step fails
+        # while any fragment sits unconsumed, so a PR that lands a fragment
+        # without folding it reddens this job instead of accumulating the
+        # 63-fragment dead-weight state the issue found. Also runs on the
+        # daily schedule, so main-side drift is caught within a day.
+        run: python3 scripts/assemble_changelog.py --check
 
       - name: Install kcov (shell branch coverage)
         id: install-kcov

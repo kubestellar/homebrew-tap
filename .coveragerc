@@ -108,6 +108,13 @@ branch = True
 #     lib_wiring_doc_drift above. A silent regression here could let
 #     both suites' step-existence and step-shape pins drift while
 #     every suite keeps passing.
+#   * assemble_changelog.py - the changelog fold consumer (issue #1003,
+#     option A: complete the port of console's fragment convention with
+#     its consumer half). Invoked by .github/workflows/validate-formulae.yml
+#     as the --check drift gate and by hand for the fold itself; a silent
+#     regression here could let fragments accumulate unconsumed again -
+#     the 63-fragment dead-weight state the issue found - or corrupt the
+#     curated CHANGELOG.md record the fold writes.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -124,6 +131,7 @@ include =
     scripts/lib_gate_doc_drift.py
     scripts/lib_alert_canary_step.py
     scripts/check_workflow_mode_env.py
+    scripts/assemble_changelog.py
 
 [report]
 show_missing = True
@@ -137,3 +145,13 @@ skip_covered = False
 # only purpose is to touch the shim.
 exclude_also =
     if __name__ == .__main__.:
+    # assemble_changelog.py's two defensive guards, structurally
+    # unreachable through the public text contract (every non-empty
+    # paragraph yields at least one bullet, so a parse that clears the
+    # empty check cannot end with zero bullets; and a --check run over
+    # fragments cannot read zero-drift while fragments exist, because
+    # duplicates count as drift). Excluded with reasons rather than
+    # deleted: both guards protect the fold against a future refactor
+    # that changes those invariants.
+    pragma: zero-bullets guard
+    pragma: fully-consumed check pass
