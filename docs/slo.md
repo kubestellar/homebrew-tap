@@ -748,6 +748,26 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_check_workflow_mode_env_doc_drift.py` (the same
   gate-family pin), so a re-homed or renamed gate fails a test
   instead of leaving the docs misstating CI behaviour.
+- **Workflow-lint health** also has a download-digest gate:
+  `scripts/check_workflow_download_digests.py` (tested in
+  `scripts/test_check_workflow_download_digests.py`) fails with a
+  `workflow download-digest gate: FAIL` banner when a workflow step
+  fetches a release asset or installer script at run time and executes
+  it without verifying a digest in the same step — the class #527
+  filed (mutable tag plus no integrity check on the actionlint
+  bootstrap), #528 half-fixed by pinning the installer *script* URL
+  while explicitly deferring the digest check, and #1009's ruling
+  (option A) closed with both the site pin (the actionlint bootstrap
+  now fetches the tarball directly and checks `${ACTIONLINT_SHA256}`
+  through `sha256sum -c`) and this standing check, because the class
+  had already propagated into two sibling repos through porting — the
+  propagation shape per-site fixes fail to stop. The gate's script
+  half, its site pin and its workflow wiring landed together in the
+  #1009 change. The runbook's "Immediate Triage" step 14 names the
+  banner and the remedy, and both documents' entries are held to the
+  wiring by `scripts/test_check_workflow_download_digests_doc_drift.py`
+  (the same gate-family pin), so a re-homed or renamed gate fails a
+  test instead of leaving the docs misstating CI behaviour.
 - **Alert-coverage gap for `pull_request_target` `startup_failure` bursts
   (was unalerted; now patrolled):** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows

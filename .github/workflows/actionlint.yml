@@ -46,12 +46,31 @@ jobs:
           # actionlint v1.7.7 = rhysd/actionlint@03d0035246f3e81f36aed592ffb4bebf33a03106
           ACTIONLINT_REF: '03d0035246f3e81f36aed592ffb4bebf33a03106'
           ACTIONLINT_VERSION: '1.7.7'
+          # actionlint v1.7.7 linux_amd64 tarball sha256, from the
+          # release's own actionlint_1.7.7_checksums.txt (independently
+          # re-verified against a fresh download 2026-12-14). The
+          # upstream installer pipes curl straight into tar with no
+          # digest check, so the tarball is downloaded and verified
+          # here instead of via the installer (#1009's site pin).
+          ACTIONLINT_SHA256: '023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757'
         run: |
           set -euo pipefail
           curl -fsSL -o download-actionlint.bash \
             "https://raw.githubusercontent.com/rhysd/actionlint/${ACTIONLINT_REF}/scripts/download-actionlint.bash"
-          bash download-actionlint.bash "${ACTIONLINT_VERSION}"
-          rm -f download-actionlint.bash
+          # The installer fetches the release tarball unverified
+          # (curl | tar, no sha256sum), so fetch and verify the
+          # tarball directly (#1009): every other external artifact
+          # this repo executes in CI is pinned by immutable digest
+          # (actions by commit SHA, pip by --require-hashes, kcov by
+          # commit SHA) - the release tarball this step runs as a
+          # binary was the one class it missed.
+          curl -fsSL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar xzf actionlint.tar.gz -C . actionlint
+          ./actionlint -version
+          echo "executable=${PWD}/actionlint" >> "${GITHUB_OUTPUT:-/dev/null}"
+          rm -f download-actionlint.bash actionlint.tar.gz
 
       - name: Run actionlint
         run: ${{ steps.get_actionlint.outputs.executable }} -color
@@ -146,6 +165,19 @@ jobs:
         # real-repo test in validate-formulae.yml; this step covers
         # main-side CONTRIBUTING.md-only pushes immediately.
         run: python3 scripts/check_contributing_count_drift.py
+
+      - name: Check run-time downloads verify a digest
+        # Gate for #1009 (option A, ruling 2026-12-14): a step that
+        # fetches a release asset or installer script at run time and
+        # executes it must verify the artifact's digest in the same
+        # step (the class #527 filed and #528 half-fixed by pinning the
+        # installer URL; the deferred digest half is the standing check
+        # this accepts). The actionlint bootstrap above now fetches the
+        # tarball directly and checks ${ACTIONLINT_SHA256} through
+        # sha256sum -c. Also runs from its regression suite's real-repo
+        # test in validate-formulae.yml; this step covers main-side
+        # workflow-file pushes immediately.
+        run: python3 scripts/check_workflow_download_digests.py
 
       - name: Check step-invoked script modes get their required env
         # Gate for #989: a workflow step invokes a mode of

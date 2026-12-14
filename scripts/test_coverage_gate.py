@@ -83,6 +83,7 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/lib_alert_canary_step.py,"
             "scripts/check_workflow_mode_env.py,"
             "scripts/assemble_changelog.py",
+            "scripts/check_workflow_download_digests.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -174,6 +175,7 @@ class MainGuardTests(unittest.TestCase):
             "scripts/lib_alert_canary_step.py,"
             "scripts/check_workflow_mode_env.py,"
             "scripts/assemble_changelog.py",
+            "scripts/check_workflow_download_digests.py",
             True,
         )
 
