@@ -495,7 +495,23 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_alert_canary_dedup_read_doc_drift.py` pins this
   paragraph to the workflow's actual read shape in both directions,
   re-arming the pending wording if any future read reintroduces a
-  `| sed` pipeline between the mode and its capture.
+  `| sed` pipeline between the mode and its capture. The record also
+  carries the stuck arm's **action** leg (`stuck_action`, the console
+  #25766 record-contract class): `none` for a measured clean window
+  the arm filed nothing about, `comment`/`issue` when it commented on
+  or filed the stuck tracker, defaulting to the literal `unknown` -
+  never `none` - so a `stuck_status: stuck` window with
+  `stuck_action: unknown` is a missing binding, not a filed-nothing.
+  The `stuck_action` leg is record-side only: the summary step does
+  not yet bind it, so every wired canary run reads `stuck_action:
+  unknown` (the honest not-bound reading), and
+  `scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`
+  holds this entry and the failure runbook's canary section to that
+  unwired state in both directions - the workflow half (the stuck
+  step's `stuck_action=` writes and the summary step's `STUCK_ACTION`
+  binding) is specced in the runbook for a workflows-capable lane,
+  and the drift suite's `STUCK_ACTION_WIRED` constant must flip in
+  the same change that lands it.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,

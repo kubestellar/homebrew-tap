@@ -175,6 +175,20 @@
 #                       ("clean"/"stuck"/"query_error", the console
 #                       #25737 shape), or "unknown" when not bound
 #   STUCK_RUN_COUNT   - the stuck-queued step's count, or "unknown"
+#   STUCK_ACTION      - what the stuck arm DID about its window
+#                       ("none" for a measured clean window it filed
+#                       nothing about, "comment" or "issue" when it
+#                       commented on or filed the stuck tracker), or
+#                       "unknown" when not bound - never "none": the
+#                       absent binding is not a measured did-nothing
+#                       (the same polarity every measurement leg
+#                       carries). The run-wide CANARY_ACTION below
+#                       cannot carry this: no workflow expression
+#                       derives it from the stuck step's filing
+#                       branches, so a stuck run that comments on its
+#                       tracker records action "unknown" today (the
+#                       console #25766 class, this repository's 6th
+#                       sibling instance)
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -287,6 +301,18 @@ repo_root_notify="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 mode="${1:-}"
 now="${NOW:-$(date -u '+%Y-%m-%d %H:%M UTC')}"
+
+# The stuck arm's action vocabulary (canary-summary's STUCK_ACTION leg,
+# the mcp #1595 / mp #1350 / console #25766 / docs #7932 / kb #4197
+# sibling shape): the arm's two measured actions plus the absent
+# binding. "none" is a MEASURED clean window the arm filed nothing
+# about; "unknown" is the absent binding; never the other way round.
+# One shared constant so the mode's case spelling and the tests cannot
+# drift apart (the same rule BURST_TRACKER_TITLE follows in the patrol
+# script). No "cancel_clean" member: this repository's stuck arm has no
+# self-heal sweep (the cancel is a maintainer step the runbook names),
+# so there is no cleared-exit action the arm could record.
+STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'
 
 require() {
   local var_name="$1"
@@ -612,6 +638,12 @@ case "$mode" in
     weekly_error="${WEEKLY_ERROR:-unknown}"
     stuck_status="${STUCK_STATUS:-unknown}"
     stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+    # The stuck arm's action leg (the console #25766 class): the record
+    # must say what the arm DID, not only what it measured. The absent
+    # binding is the literal "unknown" - never "none" - the same
+    # polarity the measurement legs carry: a dropped binding must
+    # surface as unknown, not read as a measured did-nothing.
+    stuck_action="${STUCK_ACTION:-unknown}"
     # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
     # an out-of-vocabulary value is a caller bug, and the record must
     # not silently carry it as though it were measured. The guard fires
@@ -642,12 +674,58 @@ case "$mode" in
         exit 1
         ;;
     esac
+    # The stuck action leg's own vocabulary guard, the same fail-fast
+    # contract: a typo'd binding exits 1 without printing a record that
+    # reads as a run that happened. The case spelling mirrors
+    # STUCK_ACTION_VOCABULARY's members exactly.
+    case "$stuck_action" in
+      none|issue|comment|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: STUCK_ACTION must be one of ${STUCK_ACTION_VOCABULARY} (got '${stuck_action}')" >&2
+        exit 1
+        ;;
+    esac
     if [ "$stuck_status" = "clean" ] && [ "$stuck_run_count" != "0" ]; then
       echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'clean' with STUCK_RUN_COUNT '$stuck_run_count' (expected 0) would emit an incoherent record" >&2
       exit 1
     fi
     if [ "$stuck_status" = "stuck" ] && [ "$stuck_run_count" = "0" ]; then
       echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'stuck' with STUCK_RUN_COUNT '0' would emit an incoherent record" >&2
+      exit 1
+    fi
+    # The status/action pair coherence (the same broken-hand-off class
+    # the status/count cross-checks above reject): a measured
+    # stuck_status pins what the arm's action leg may say, because the
+    # workflow writes stuck_action on the exit path its measurement
+    # selected - a clean window only reaches the arm that filed nothing
+    # (none), a stuck window always reaches a filing arm (never none:
+    # the arm that measured a stuck window and did nothing about it is
+    # the invisible-action shape this leg exists to prevent), and a
+    # query_error status never reached a filing branch (the arm died
+    # before acting, so only unknown can describe it). An unknown
+    # status keeps any action (the unbound-measurement case the
+    # fallback arms deliver), the same one-sided rule the count checks
+    # carry.
+    if [ "$stuck_status" = "clean" ]; then
+      case "$stuck_action" in
+        unknown|none) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a clean STUCK_STATUS requires STUCK_ACTION none (got '${stuck_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$stuck_status" = "stuck" ]; then
+      case "$stuck_action" in
+        unknown|issue|comment) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got '${stuck_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_STATUS requires the STUCK_ACTION literal unknown (got '${stuck_action}')" >&2
       exit 1
     fi
     # run_count keeps its caller-given form: 0 for a stale window, N for
@@ -666,6 +744,7 @@ case "$mode" in
       weekly_error:str="${weekly_error}" \
       stuck_status:str="${stuck_status}" \
       stuck_run_count:str="${stuck_run_count}" \
+      stuck_action:str="${stuck_action}" \
       window_hours="${WINDOW_HOURS:-24}" \
       action:str="${CANARY_ACTION:-unknown}"
     # A query_error (or an unexpected status value) must not read as a
