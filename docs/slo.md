@@ -527,7 +527,27 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   step's `stuck_action=` writes and the summary step's `STUCK_ACTION`
   binding) is specced in the runbook for a workflows-capable lane,
   and the drift suite's `STUCK_ACTION_WIRED` constant must flip in
-  the same change that lands it.
+  the same change that lands it. The record's trailing **run-wide
+  `action` leg** is the same class's remainder (issue #1028, the half
+  #1019's optional final paragraph deferred to its own finding): the
+  mode has documented the `CANARY_ACTION` env since the record
+  landed and its value set (`none` for a pass, `comment`/`issue`
+  when it filed or commented on the alarm, `skipped` when a dead
+  query skipped the alarm branches) is guarded by a fail-fast
+  vocabulary check plus status/action coherence guards
+  (`CANARY_ACTION_VOCABULARY`, one member wider than the stuck leg's
+  - `skipped`, which the stuck arm has no query-then-skip shape to
+  produce), but no workflow expression derives it from the
+  alert-liveness step's filing branches. The run-wide `action` leg is record-side only: the summary step does
+  not yet bind `CANARY_ACTION`, so every wired canary run reads
+  `action: unknown` - on every run since the record landed, pass or
+  alarm - and `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
+  holds this entry and the failure runbook's canary section to that
+  unwired state in both directions; the workflow half (the
+  alert-liveness step's `action=` writes and the summary step's
+  `CANARY_ACTION` binding) is specced in the runbook for a
+  workflows-capable lane, and the drift suite's `CANARY_ACTION_WIRED`
+  constant must flip in the same change that lands it.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
