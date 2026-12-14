@@ -411,6 +411,22 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   line (the wiring-state suite
   `scripts/test_audit_summary_wiring_doc_drift.py` holds this entry to
   the workflow's argv in both directions).
+  The audit's verdicts are also **read at audit time, not close
+  time** ([#1024](https://github.com/kubestellar/homebrew-tap/issues/1024),
+  the folded #1004 finding): the Actions API retains no
+  conclusion-at-instant history, so a keyword close whose verifying
+  run was created after the close - the live #1001 shape, closed
+  2026-12-13T08:44:41Z with its run created one second later - reads
+  `OK` forever on the historical read, and a verdict for a tracker
+  closed within the last patrol cadence can flip on the next read
+  with no close-event change (the #1015 flicker). The verdict line
+  names the distinction through a bounded post-close probe
+  (`the run was created <instant>, after the close; the close outran
+  its verifying run by <gap>` when a success was created within the
+  hour after the close) so a settled verification and an outrun one
+  are distinguishable on one line; the runbook's Closing the Loop
+  section carries the full rule, the probe's bound and the
+  re-read-once guidance.
 - **Alert-canary health** has the matching structured-summary record
   for the canary itself, landed by the workflow step that invokes it:
   `scripts/workflow_failure_notify.sh` (tested in
