@@ -1,0 +1,2332 @@
+# Changelog
+
+All notable changes to the KubeStellar Homebrew Tap are documented in
+this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+every pull request ships one fragment under `changelog.d/`
+(`<category>-<slug>.md`, categories `added`, `changed`, `fixed`,
+`improved`, `removed`, `security`, body as bullets or prose only - no
+intra-file section headers) and the fragment is folded into the
+`[Unreleased]` section below by `python3 scripts/assemble_changelog.py`
+(the consumer half of the convention #1003 adopted; the fragment rule
+is stated in CONTRIBUTING.md). The `--check` mode of the same script
+is the CI drift gate: a PR that lands fragments without folding them
+reddens `unit tests + drift check` in `Validate Formulae`.
+
+This tap distributes formulae whose versions, URLs and checksums are
+synchronized by GoReleaser on every upstream release, so the curated
+record below tracks the tap's own tooling, gates and documentation
+rather than formula version bumps (those ride the auto-generated
+formula commits).
+
+## [Unreleased]
+
+### Added
+- `.github/workflows/actionlint.yml`: the `workflow-paths` job now
+  runs `python3 scripts/check_contributing_count_drift.py` as a
+  sibling step after the pr-filter-parity gate, and `CONTRIBUTING.md`
+  joined the workflow's `on.push.paths` and `on.pull_request.paths`
+  filters. Until now the count-drift gate's only CI surface was its
+  regression suite's real-repo test (validate-formulae.yml's unittest
+  discovery: every PR, every push touching `scripts/test_*.py`, and
+  the daily schedule), so a `CONTRIBUTING.md`-only push to `main`
+  that drifted the count reddenend nothing until the next daily run
+  - the exact gap issue #971's spec 4 names (the wiring was deferred
+  until #970 merged because the step runs a script that only existed
+  on that PR's branch). The actionlint job runs on every
+  workflow-file PR and on the weekly catch-all schedule, so the gate
+  now covers main-side doc-only pushes immediately. The step text is
+  the verbatim spec from #971; `scripts/check_workflow_paths.py` and
+  its `--pr-filter-parity` mode both exit 0 on the edited workflow
+  (the step's script is covered by the existing `scripts/**` path
+  entry, and `CONTRIBUTING.md` is an additive trigger entry no gate
+  forbids).
+- `CONTRIBUTING.md`: no net change. The branch's first push carried
+  the count to 800 (the then-live main suite) so the new step passed
+  on its own wiring PR; main has since moved through PR #994's merge
+  (which carries the same sentence to the post-#991+#993-suite total
+  857), so this branch now merges main in and keeps main's 857 - the
+  drift gate exits 0 on the merged tree either way, and the wiring
+  step is the change that matters.
+- `.github/workflows/actionlint.yml`: the `workflow-paths` job now runs
+  `python3 scripts/check_workflow_mode_env.py` as a sibling step after
+  the count-drift gate. Until now the mode-env gate's only CI surface
+  was its regression suite's real-repo test (validate-formulae.yml's
+  unittest discovery: every PR, every push touching `scripts/test_*.py`,
+  and the daily schedule), so a workflow-file-only push to `main` that
+  added an unbound `require` reddenend nothing until the next daily run
+  - the exact gap issue #989's wiring spec names (the wiring was
+  deferred until PR #991 merged because the step runs a script that
+  only existed on that PR's branch). The actionlint job runs on every
+  workflow-file PR and push to `main`, plus the weekly catch-all
+  schedule, so the gate now covers workflow-file changes at PR time.
+  The step text follows the spec recorded on #989 by the architect
+  lane's park withdrawal; `scripts/check_workflow_mode_env.py` reports
+  `workflow mode-env gate: OK` on today's tree, so the wiring cannot
+  redden main (verified read-only on the pre-change tree). The script
+  is covered by the existing `scripts/**` path entry, and the path
+  filter, timeout, action-pin and concurrency gates all exit 0 on the
+  edited workflow.
+- `.github/workflows/scheduled-workflow-failure-issue.yml`: `Alert
+  Workflow Canary` joins `on.workflow_run.workflows:` (with a header
+  comment recording the #926 reasoning), so the canary's own red runs
+  now file `Workflow failure: Alert Workflow Canary` through the same
+  deduplicated pipeline every other watched workflow uses. Loop-free
+  by construction: the canary observes the alert workflow through an
+  Actions-API run-count query, not a `workflow_run` trigger, so a
+  canary completion cannot re-trigger the canary, and the alert
+  workflow does not list itself (the #708/#709 self-watch loop).
+- `scripts/test_scheduled_workflow_failure_issue_invariants.py`:
+  `EXPECTED_WATCHED_WORKFLOWS` and the module docstring carry the 9th
+  name with a comment citing #926.
+- `scripts/test_alert_canary_watch_wiring_doc_drift.py` (new): a
+  both-directions doc-drift suite pinning the canary-watch coverage
+  claim to `scheduled-workflow-failure-issue.yml`'s actual
+  `workflow_run.workflows:` list - green while `Alert Workflow
+  Canary` is unlisted and both docs carry the accurate pending
+  wording, red the moment the list entry lands without its doc
+  flips (runbook dead-query paragraph, SLO alert-watch paragraph).
+- `scripts/lib_wiring_doc_drift.py`: `read_watch_list_state()`, the
+  fourth family reader - decides the wiring state from the
+  alert-issue workflow's non-comment list lines instead of a mode
+  invocation in `alert-canary.yml`, the reverse-direction detection
+  this entry needs.
+- `docs/slo.md`: the alert-watch paragraph now names
+  `Alert Workflow Canary` in the watched list with the reason (the
+  canary cannot safely watch itself, #708's self-listing loop, so the
+  alert workflow is the reverse-direction observer) and the count
+  flips from eight to nine.
+- `runbooks/scheduled-workflow-failure.md`: the dead-query paragraph
+  flips to the wired statement (a red `Alert Workflow Canary` run now
+  files `Workflow failure: Alert Workflow Canary` through the same
+  pipeline), keeping the dead-query diagnostic guidance and recording
+  that the no-runs alarm firing both watchers files two issues,
+  correctly (two distinct facts, each deduplicated to one open
+  issue); the Applies-to line and the When-to-Use trigger bullet gain
+  the canary.
+- `scripts/test_workflow_failure_notify_canary_summary.sh`: its header
+  comment's "alert for eight watched workflows" becomes nine.
+- The canary is the last watcher in this repository's alerting chain:
+it is the only detector for the alert workflow stopping triggering,
+and its dead-query mode (`canary-run-count` exit 1 on a failed
+`gh api` call, before any issue is considered) is a red run with no
+issue filed anywhere - invisible to the alert workflow's own watch
+list (the canary is not in it), to the patrol (a step-level failure
+started its jobs, so it is not in the `startup_failure` class), and
+to the next day's canary run (which queries the alert workflow, not
+itself). The canary cannot watch itself (#708's self-listing loop),
+but the reverse direction - the alert workflow watching the canary -
+is loop-free and was simply never wired (#926 specs the one-line
+list entry for a workflows-capable lane). The canary had run 60
+times since landing, all green, so the gap never fired - the worst
+property of a watchdog blind spot, since the first live instance is
+the day the whole alerting layer's liveness signal dies silently.
+- This PR lands both halves: the record half (the drift suite plus the
+pending wording that stated the gap) and, from the workflows-capable
+lane, the list entry with its lockstep flips. Red-first verified
+both directions: with the two doc edits stashed and the list entry
+in place, 2 of 4 suite cases fail; restored, all pass; with only the
+record half on the pristine tree, the suite passes in the correct
+pending direction.
+- The canary's no-runs alarm path exits 1 by design after filing its
+own issue; once watched, that same red run also makes the alert
+workflow file `Workflow failure: Alert Workflow Canary`. Two issues
+from one event is correct, not a defect: they record two distinct
+facts, each deduplicated to one open issue by the existing pipeline.
+- A canary that stops **triggering entirely** (GitHub's 60-day
+scheduled-workflow inactivity auto-disable, a dropped `schedule:`)
+still files nothing: a never-started run produces no `workflow_run`
+completion to see. That residual needs the #837 shape (a run-count
+liveness check from a different scheduled workflow) and is
+deliberately out of scope here.
+- `scripts/check_burst_tracker_closes.py`: a third mode,
+  `--audit-all-titles REPOSITORY`, extends the close audit to every
+  other `Workflow failure:` tracker title (issue #993's enforcement
+  half - the burst audit above it judges exactly one title, so the
+  keyword ban had no mechanical enforcement for any other auto-filed
+  tracker). For each such tracker the audit resolves the named
+  workflow from the repository's workflow listing, reads the runs of
+  that workflow created at or after the fix the close rode (the
+  commit recorded on the close event - the squash commit for a
+  squash-merged keyword PR, the PR head for a merge-commit PR - else
+  the referenced event at the close second, else the close instant
+  itself), and rules the close compliant only when a run of the
+  workflow **concluded success at or after the fix**, or when the
+  owner left a ruling comment on the timeline (the same
+  `OWNER`/`MEMBER` association evidence the burst audit accepts).
+  A close with zero runs at or after the fix - the #983/#985 shape
+  the issue filed: #983 closed two seconds after PR #984 merged and
+  #985 one second after PR #986, with zero runs of either workflow
+  at the fix SHA - and a close whose runs exist but none succeeded
+  are both reported as violations. A tracker whose named workflow no
+  longer resolves (renamed or deleted after filing) is reported as a
+  violation with the resolution gap named, never silently skipped.
+  The verifying-run read passes the conclusion server-side
+  (`status=success`, one run body), so the boolean answer cannot be
+  truncated by a page boundary; the mode carries the same
+  report-and-exit-0 polarity as the burst audit (violations are
+  recorded facts; only a dead query exits 1), the same
+  `AUDIT_SUMMARY` record shape under `--summary`, and its own
+  verdict-line prefix (`tracker close audit:`).
+- `.github/workflows/startup-failure-patrol.yml`: the patrol's
+  "Audit closed burst trackers" step now runs the second mode after
+  the burst read (`--summary --audit-all-titles "$REPOSITORY"`, the
+  same `if:` guard), so every successful patrol run observes both
+  contracts and both `AUDIT_SUMMARY` records land in one step's log.
+- `runbooks/scheduled-workflow-failure.md`: the Closing the Loop
+  section gains the all-titles audit's paragraph - the compliance
+  rule, the owner-ruling escape hatch, the unresolvable-workflow
+  rule, the server-side conclusion filter, the polarity, and the
+  verdict-line prefix - beside the burst audit's own paragraph.
+- `scripts/test_check_burst_tracker_closes.py`: thirty-six new
+  regression checks (80 -> 116 in this suite) - the pure
+  classifier's eight shapes (zero-run keyword close,
+  runs-but-none-succeeded, verified, open-not-judged, owner-ruling,
+  human-close-without-runs, unreadable-commit, unknown-count), the
+  title resolver's four (prefix, burst-title exclusion, non-matching,
+  bare prefix), the live walk's (both Dec-12 closes reported with
+  their merge commits named, the burst title excluded from the walk,
+  the CLI's report-and-exit-0 with the record, the
+  unresolvable-workflow report, the open-tracker pass-through and
+  the CLI verdict line for a tracker still open awaiting its
+  verifying run (the print loop's `{closed_at}` on a verdict the
+  walk emits without a close instant - the crash shape the
+  walk-level test alone could not reach), the
+  dead-query exit 1, the full-page workflow-listing refusal), and
+  the coverage-floor additions the 100% gate enforces: the
+  `_gh_api` envelope unwrapping (both Actions envelopes, bare
+  array, scalar, dict-without-envelope-keys), the listing walk's
+  dedup and prefix shapes, the workflow-name resolution's
+  directoryless-path and empty-path shapes, the count read's four
+  failure modes, the events and comments full-page refusals, the OK
+  verdict line without `--summary`, the no-trackers branch with and
+  without the record, the query_error record, and the defensive
+  bare-prefix skip. Red-first verified: with the script change
+  stashed, the new dependent checks fail; restored, the suite is
+  green and the module's coverage is 100% (statements and branches)
+  under the gate's include list.
+- `scripts/test_patrol_fix_verification_doc_drift.py`: six new pins
+  holding the runbook's all-titles paragraph to its rule sentences
+  and the patrol workflow to the second mode's invocation (29 -> 35),
+  the same wiring-pair discipline the burst audit's own pins carry.
+- Issue
+  [#993](https://github.com/kubestellar/homebrew-tap/issues/993):
+  the Closing the Loop keyword ban widened to "ANY PR kind" on
+  2026-12-07 (#897) and fired twice more on 2026-12-12 - both of
+  that morning's auto-filed trackers closed by `Closes` keywords in
+  their fix PRs at merge time, with zero runs of either workflow at
+  the fix SHA. The ban's only mechanical enforcement
+  (`check_burst_tracker_closes.py --audit`) judged the burst-tracker
+  title alone, so neither close had an observer. The runbook record
+  (landed with #994) is the receipt; this mode is the observer: the
+  next such close is reported on the next patrol run instead of
+  waiting for a human to notice a tracker that closed two seconds
+  after a merge. Verified live against the repository before
+  landing: the mode reads 19 non-burst trackers and reports exactly
+  the two 2026-12-12 keyword closes as the only violations - the
+  record and the audit now agree.
+- `scripts/check_burst_tracker_closes.py`: the live `--audit` mode
+  gained a `--summary` flag that emits one bounded
+  `AUDIT_SUMMARY: {status,tracker_count,close_count,violation_count}`
+  line via `scripts/lib_emit_summary.py` (the Python owner of the
+  shared `'<PREFIX>: {json}'` wire contract), plus the generic
+  `$GITHUB_STEP_SUMMARY` table when that variable is set. The record
+  distinguishes a successful read with reported violations
+  (`status:"pass"`, exit 0 - violations are recorded facts, not gate
+  regressions) from a failed query (`status:"query_error"`, all three
+  counts the literal `"unknown"` - never 0 - and exit 1), emitted
+  before the exit-status decision so a dead query leaves a grep-able
+  record behind. Without the flag, every existing output contract
+  (per-close verdict lines, the prose summary line, both exit codes)
+  is byte-identical.
+- `scripts/test_check_burst_tracker_closes.py`: a new
+  `AuditSummaryRecordTests` class (7 tests, red-first verified: with
+  the `--summary` handling removed every assertion fails) pinning the
+  record on the violations path, the no-trackers path, the dead-query
+  path, the flag's additivity (no record without it), the line's
+  byte-shape against the shared wire contract, the sys.path-insert
+  branch of the lazy import, and the `--selftest`
+  path's unchanged stdout. The class subclasses
+  `AuditRepositoryTests` for its fixture map, so its 5 inherited
+  repository-walk cases re-run under the new name (the suite total is
+  63 -> 75, not 63 -> 70).
+- `scripts/test_audit_summary_wiring_doc_drift.py`: a new
+  wiring-state doc-drift suite (the family's fifth member) holding
+  `docs/slo.md`'s AUDIT_SUMMARY entry and the runbook's close-audit
+  paragraph to `startup-failure-patrol.yml`'s actual argv, both
+  directions: while the workflow passes no `--summary` flag, both
+  docs must carry the not-yet wording and their grep-for-the-record
+  diagnostics; once the one-word argv edit lands, the pending wording
+  must come out in the same PR. Red-first verified both directions
+  (5 failures with the doc lines reverted; 4 failures against a
+  simulated wired argv).
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure.md`: the
+  matching AUDIT_SUMMARY entries, stating the flag's contract and the
+  pending wiring.
+- The patrol workflow's "Audit closed burst trackers" step (wired
+2026-12-09 by #920) was the last repo script a scheduled workflow runs
+with no structured `*_SUMMARY:` outcome record: every sibling in that
+job emits one (`PATROL_SUMMARY` for the patrol's own outcome), and the
+audit's outcome - trackers walked, closes judged, violations found -
+lived only in prose lines a consumer must parse per line. The counts
+are load-bearing facts in this repo's records (the runbook's dated
+patrol records cite them), and a dead query reds the job with nothing
+grep-able left behind. The record closes the every-sibling-emits-one
+gap (#544, #726, #730, #735, #811, #829, #839, #865) for the audit
+step, script-first: the one-word workflow argv edit
+(`... --audit "$REPOSITORY" --summary`) is specced in issue #957 for a
+workflows-capable lane, and the new drift suite makes that PR remove
+the pending wording in the same change instead of leaving a stale one
+behind.
+- Refs #957
+- `runbooks/scheduled-workflow-failure.md`: the dead-dedup-query triage
+  paragraph no longer claims the canary shares the
+  failed-query-is-fatal contract. The alert workflow and the patrol read
+  the tested `check-existing-issue` mode with a plain capture, so the
+  mode's exit 1 reds their jobs - but the canary's two liveness steps
+  strip the mode's `issue_number=` line through a `| sed` pipeline, and
+  under a GitHub `run:` block's default `bash -e` (no pipefail) a
+  pipeline's status is the last command's, so `sed`'s 0 swallows the
+  mode's exit 1 (the exact swallow the run-count read in the same step
+  was reworked away from in PR #849). A new pending paragraph states
+  what actually happens in the canary on a dead dedup query: it reads
+  as no-open-issue, the step files a duplicate `workflow-failure`
+  issue for an alarm an open issue already tracks, and the run still
+  exits 1 - a red run that DID file, the inverse of the
+  nothing-was-filed contract the paragraph above it teaches.
+- `docs/slo.md`: the Alert-canary health entry now states the dedup
+  read's pending state rather than implying the mode's
+  failed-query-is-fatal policy reaches the canary.
+- `scripts/test_alert_canary_dedup_read_doc_drift.py` (5 checks, new
+  suite): pins both docs to `alert-canary.yml`'s actual read shape, in
+  both directions - while a canary step still pipes `check-existing-issue`
+  into `sed`, the runbook's pending paragraph and the SLO entry's
+  pending clause must stay (red-first verified: all five checks fail
+  against the pre-change docs); once every read is a plain capture
+  (verified against a simulated flip), both pending clauses must drop
+  in the same PR that flips the reads. Detection keys on the read
+  shape itself (a command substitution piping the mode into `sed`), so
+  any future read that reintroduces the swallow re-arms the pending
+  branch.
+- The `check-existing-issue` mode gained its failed-query-is-fatal policy
+on 2026-12-08 (exit 1 on a dead `gh issue list`, never `exists=false`),
+and the runbook's triage paragraph landed in the same change teaching
+that a red run with `gh issue list failed` in its step log filed
+nothing. That contract holds for the two workflows whose steps capture
+the mode's output into a variable, but the canary's two liveness steps
+read the same mode through a `sed` pipeline, and without pipefail the
+pipeline returns `sed`'s 0 - the mode's exit 1 never reaches the step.
+The two canary steps therefore kept the exact silent branch the policy
+was written to close, and the runbook's triage guidance for them is
+inverted: an on-call reader who hits a dead canary dedup query during
+an API incident (the moment several workflows fail together) is told
+nothing was filed, while the step has just filed a duplicate
+workflow-failure issue. The workflow-file fix (flipping the two reads
+to the capture-then-strip shape the sibling workflows use) needs a
+workflows-capable lane; this change lands the record half - the honest
+docs plus the both-directions pin - so the flip PR has a contract to
+satisfy and the gap is not invisible until then.
+- `startup-failure-patrol.yml`'s "Audit closed burst trackers" step
+  now passes `--summary` (issue #971, wiring the script half #957
+  landed): every patrol run's log carries the bounded `AUDIT_SUMMARY:`
+  record alongside the per-close verdict lines, so a green audit run
+  leaves a grep-able outcome behind and a dead query cannot read as a
+  clean audit. The flag is additive - exit codes and per-close output
+  are byte-identical without it.
+- `alert-canary.yml` gained its `Emit canary CI-observability summary`
+  step (the wiring half of #839's `canary-summary` mode): an
+  `if: always()` final step that reads the alert-liveness and
+  patrol-liveness steps' outcomes through their new step ids and
+  emits the bounded `CANARY_SUMMARY:` line, so a healthy window, the
+  canary's stale alarm condition and a dead query are distinguishable
+  in the job log.
+- `alert-canary.yml` gained its `Check weekly workflows are not
+  stale` step (the wiring half of #877's `weekly-stale` /
+  `weekly-stale-body` modes): the four weekly-cron workflows
+  (`codeql.yml`, `scorecard.yml`, `fuzz.yml`, `actionlint.yml`) each
+  get a fresh/stale verdict on every daily canary run - the
+  workflow_run alert fires only on completed runs, so a weekly
+  workflow that stops triggering entirely produced no signal anywhere
+  - and a stale verdict files or comments on a deduplicated
+  per-file `Workflow failure: Weekly liveness: <file>` tracker.
+  `age_hours=unknown` (a workflow with no runs at all, the
+  most-alarming state) passes the literal through so the alarm body
+  renders instead of the body mode's missing-env refusal exiting 1
+  with no tracker filed.
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure.md` flipped
+  the three entries' pending wording to the live-coverage wording in
+  the same change as each wiring act, the doc flip the wiring-state
+  suites (`test_audit_summary_wiring_doc_drift.py`,
+  `test_canary_summary_wiring_doc_drift.py`,
+  `test_weekly_stale_wiring_doc_drift.py`) require in the same PR.
+- `scripts/workflow_failure_notify.sh`: the `canary-summary` mode gains
+  a `stuck_action` record leg beside the stuck measurement legs - what
+  the stuck arm DID about its window (`none` for a measured clean
+  window it filed nothing about, `comment` or `issue` when it
+  commented on or filed the stuck tracker), defaulting to the literal
+  `unknown`, never `none`: the absent binding is not a measured
+  did-nothing, the same absent-measurement polarity every leg carries.
+  The run-wide `CANARY_ACTION` cannot carry this (no workflow
+  expression derives it from the stuck step's filing branches), so a
+  stuck run that comments on its tracker recorded `action:"unknown"`
+  one second after doing it - the console #25766 record-contract
+  class, this repository's 6th sibling instance (console #25766,
+  docs #7932, console-kb #4197, kubestellar-mcp #1595,
+  console-marketplace #1335). A shared `STUCK_ACTION_VOCABULARY`
+  constant (`none|issue|comment|unknown` - no `cancel_clean`: this
+  repository's stuck arm has no self-heal sweep) backs a fail-fast
+  vocabulary guard and three status/action coherence guards (a clean
+  status requires `none`, a stuck status requires a filing action,
+  a `query_error` status requires the literal `unknown`), the same
+  broken-hand-off class the status/count cross-checks reject.
+- `scripts/test_workflow_failure_notify_canary_summary.sh`: case 16 -
+  the absent-binding default, the measured-clean and filing records,
+  the vocabulary refusal (no record emitted), the three coherence
+  refusals, the unknown-status-keeps-any-action one-sided rule, and
+  the fully-bound record; the byte-pins and step-summary table pins
+  updated to the additive shape (37 shell tests unchanged in count;
+  the file's assertions grew within its cases).
+- `scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`
+  (new, 5 checks): a both-directions wiring-state suite holding the
+  workflow half to its recorded unwired state - while no executed
+  line of `alert-canary.yml` writes or binds `STUCK_ACTION`, the
+  docs must say so; the dead-write arm (a write nothing reads) is
+  refused in the unwired state; the `STUCK_ACTION_WIRED` constant
+  must flip in the same change that lands the wiring.
+- `runbooks/scheduled-workflow-failure.md` and `docs/slo.md`: the
+  stuck-action how-to-read (a `stuck_status: stuck` window with
+  `stuck_action: unknown` is a missing binding, not a filed-nothing)
+  and the workflow half's exact spec (the stuck step's
+  `stuck_action=` writes on every non-error exit path, the summary
+  step's `STUCK_ACTION` binding), each pinned to the unwired state by
+  the new drift suite.
+- `CONTRIBUTING.md`: suite count carried 881 -> 886.
+- The canary's own record could not say what its stuck arm did. The
+record's per-window legs carry measurements
+(`stuck_status`/`stuck_run_count`), but the run-wide `action` leg keys
+on the alert-liveness window's outcome expression only - no leg says
+the stuck arm commented on a tracker, filed one, or filed nothing.
+Every sibling fixed exactly this through its own ordinary finding
+(console #25766 via #25765, docs #7932 via #7937, console-kb #4197 via
+#4198, kubestellar-mcp #1595 via #1597, console-marketplace #1335 via
+the folded #1350); this repository's instance is the 6th, verified
+live: every canary run's record reads `"action":"unknown"` while the
+stuck step's dedup-and-file branch sits unwritten in the summary
+step's env map.
+- `.github/workflows/alert-canary.yml`: the canary's `Emit canary
+  CI-observability summary` step now binds all six record legs issue
+  #978's script half added, completing the four-window
+  `CANARY_SUMMARY` record. The weekly-liveness step (new `id: weekly`)
+  tallies its verdicts into `$GITHUB_OUTPUT`
+  (`fresh=`/`stale=`/`error=`, written after the loop so a dead query
+  still writes `error >= 1`), the new `Check for stuck queued runs`
+  step (id `stuck`, the run-that-never-starts window, invoking the
+  tested `stuck-queued-count` mode carried here from #971's branch)
+  captures `status=`/`count=` before its alarm branch, and the summary
+  step's `env:` binds `WEEKLY_*`/`STUCK_*` from those step ids with
+  `PATROL_LIVENESS`'s default flipped from `'skipped'` to `'unknown'`
+  (a measured skip is an outcome; an absent binding must not read as
+  one). The summary step moved after the two steps it reads, so the
+  `steps.<id>.outputs` expressions resolve at its position. A dead
+  weekly query (`WEEKLY_ERROR` non-zero) or a stuck `query_error`
+  reds the summary step, so an `if: always()` record cannot wash a
+  sibling step's red out; a detected state (stale weekly, stuck
+  zombie) stays exit 0 with the alarm on the detecting step.
+- `scripts/test_canary_summary_legs_wiring_doc_drift.py`: the
+  `SUMMARY_STEP_BINDS_ALL_LEGS` pin flipped to `True` in the same
+  change, per the recorded-broken-state convention (#25697).
+- `docs/slo.md` / `runbooks/scheduled-workflow-failure.md`: the
+  "does not yet bind the new legs" pending clauses replaced with the
+  wired wording, as the drift suites require.
+- `scripts/startup_failure_patrol.sh`,
+  `scripts/test_startup_failure_patrol.sh`,
+  `scripts/test_stuck_queued_wiring_doc_drift.py`,
+  `changelog.d/added-stuck-queued-count-mode.md`: carried from the
+  `ops/dec11-stuck-queued-count` branch (#973) so the workflow half's
+  stuck step invokes a mode that exists on this tree; #973 remains
+  the PR of record for the mode itself.
+- `scripts/workflow_failure_notify.sh`'s `canary-summary` mode gained
+  the record legs for the canary's three other detector windows
+  (issue #978, the record-contract class kubestellar/console#25736
+  landed for its patrol): `patrol_liveness` (the env the summary step
+  has bound since #972 - before this change the mode never read it, a
+  dead hand-off), `weekly_fresh`/`weekly_stale`/`weekly_error` (the
+  weekly-liveness step's verdict tallies) and
+  `stuck_status`/`stuck_run_count` (the console #25737 shape, for the
+  stuck-queued step). Each leg defaults to the literal `unknown` -
+  never `success`/`fresh`/`0`/`clean` - when its measurement is not
+  bound, so an absent measurement reads as unmeasured, not as
+  measured-clean. Exit contract: a dead query on any leg
+  (`weekly_error` non-zero, `stuck_status: query_error`) exits 1 so an
+  `if: always()` summary step cannot wash a sibling step's red out; a
+  detected state (`weekly_stale` non-zero, `stuck_status: stuck`)
+  stays an info-level incident marker that exits 0, the same polarity
+  the canary's own `stale` carries.
+- The record and its `$GITHUB_STEP_SUMMARY` table are additive: a
+  caller that binds no new env gets its previous field set plus the
+  `unknown` defaults.
+- 34 new red-first assertions in
+  `scripts/test_workflow_failure_notify_canary_summary.sh` (the
+  unbound-legs default, the `PATROL_LIVENESS` dead-hand-off
+  regression, the weekly tallies' clean/detected/dead-query/incoherent
+  arms, the stuck legs' clean/detected/dead-query/incoherent arms, the
+  vocabulary guards, the fully-bound record, and the extended
+  step-summary table).
+- New drift suite
+  `scripts/test_canary_summary_legs_wiring_doc_drift.py`: the
+  `#25697` recorded-broken-state pin for the workflow half (the
+  weekly step's `$GITHUB_OUTPUT` tally, the stuck step's outputs
+  capture and the summary step's env bindings need a workflows-capable
+  lane; `SUMMARY_STEP_BINDS_ALL_LEGS` records the absent state and
+  flips in the same change that lands them), plus both-direction doc
+  pins anchored to the four-window record in `docs/slo.md` and the
+  failure runbook.
+- One canary run measures four detector windows; the record described
+only the first, so a detected window on any other leg read as a clean
+canary in the one grep-able line the `CI_OBSERVABILITY` convention
+exists to produce. The console sibling (kubestellar/console#25736,
+closed by merged PR #25737) is the landed model for the stuck legs and
+the pin convention.
+- `scripts/check_contributing_count_drift.py`: a new gate that fails
+  when CONTRIBUTING.md's local-gates comment states a
+  `scripts/test_*.py` or `scripts/test_*.sh` count that differs from
+  the suites themselves. This repository's instance of the count-drift
+  class accepted in kubestellar/console#25685 (option A; prior
+  instances console#25653, this repo's #952): #954 corrected the count
+  to 676 by hand on 2026-12-10, and five suites landed in the next two
+  days without the doc, leaving it at 676 against a 732-test suite.
+  The gate counts the way the doc's own sentence describes: the python
+  number is what unittest discovery counts (importing each discovered
+  module and counting every `test*` method of every `TestCase`
+  subclass, inherited methods included - the burst-tracker suite's
+  subclassing shape a static `def test_` grep undercounts by 25), and
+  the shell number is what `run_shell_tests.sh` discovers (`test_*.sh`
+  files minus the shared `test_lib.sh`).
+- `scripts/test_check_contributing_count_drift.py`: the gate's
+  regression suite (21 tests after the callable-only fix, red-first
+  verified: with the comparison removed every mismatch case fails,
+  and the pre-PR doc value 676 makes the gate exit 1). The mechanism
+  cases run against synthetic repositories; the real-repo case
+  enforces the gate in CI (validate-formulae.yml's unittest discovery
+  runs it on every PR, on every push touching `scripts/test_*.py`,
+  and on the daily schedule).
+- `CONTRIBUTING.md`: the count corrected to 776 (the post-merge suite
+  size: main's 755 plus this branch's own regression suite) and the
+  local-gates comment now names the gate that keeps it honest.
+- `.coveragerc` + `scripts/coverage_gate.py`: the new module joined
+  the 100% coverage ratchet (both lists, in the same change, per the
+  parity and membership gates).
+- `scripts/test_scheduled_workflow_failure_signal_drift.py` (new): the
+  failure-signal drift gate, the tap instance of the class ruled on in
+  kubestellar/console-marketplace#1200 (issue #932). It derives the
+  scheduled-workflow set from the workflow tree (a top-level
+  `schedule:` block under `on:`) and checks the three hand-maintained
+  failure-signal lists against it in both directions: every scheduled
+  workflow's display name is on the alert workflow's
+  `on.workflow_run.workflows:` watch list and every watched name maps
+  to a real workflow; the invariants suite's
+  `EXPECTED_WATCHED_WORKFLOWS` set equals both the watch list and the
+  derived set (list and copy cannot drift together); `docs/slo.md`'s
+  alert-watch paragraph names every watched workflow and its count
+  claim ("all nine watched workflows") matches the tree; the runbook's
+  When-to-Use trigger bullets enumerate the scheduled set.
+- Lands **warning-only** per the owner ruling on that proposal ("do it,
+  as a warning-only gate first (one release), then enforce"): a
+  mismatch writes a `::warning::` annotation (via `os.write(2, ...)`,
+  which survives `unittest discover --buffer`) and the suite stays
+  green; the `WARNING_ONLY = True` constant is the grace-period
+  switch, pinned boolean by its own test, and flipping it to `False`
+  is the enforcement step once the gate has survived a green release
+  window.
+- `docs/slo.md`: a "Failure-signal drift health" record bullet joins
+  the structured-records list (the gate's existence, warning-only
+  state, annotation location and flip condition).
+- `runbooks/scheduled-workflow-failure.md`: a "Keeping the coverage
+  lists honest" note records the gate, its warning-only state and the
+  response path for its annotation (the #1257 lesson from the
+  marketplace sibling: a gate with no doc surface leaves a responder
+  seeing its warning with nowhere to go).
+- The failure-signal wiring for unattended workflows lives in three
+hand-maintained places (the alert workflow's watch list, the
+invariants suite's hardcoded set plus the runbook's enumeration, and
+the SLO doc's alert-watch paragraph with its count claim), none
+derived from the tree. Four landed changes each shipped a gap between
+them found only by hand after the fact: #441 (the alert workflow
+itself watched a hand-listed subset), #551 (actionlint's weekly
+schedule landed unwatched), #620 (the main-push arm narrowed to a
+2-name subset), #926 (the canary's red runs unwatched until today's
+list entry). The next instance - a PR adding a `schedule:` block
+without the watch-list edit - merges green on every gate, and its
+scheduled failures then file no issue, the pre-#441 blindness. The
+ruling on console-marketplace#1200 accepted exactly this gate for
+that class (warning-only first, then enforce), and this is the tap's
+port of it.
+- A PR that adds or removes a `schedule:` block, renames a watched
+workflow, drops a name from the runbook's trigger bullets or the SLO
+paragraph, edits `EXPECTED_WATCHED_WORKFLOWS` alone, or lets the
+watch list drift from the invariants set, sees a
+`scheduled-workflow failure-signal drift gate` `::warning::`
+annotation in the `validate-formulae.yml` unit-test step's log (the
+suite stays green during the grace period); after the enforcement
+flip, the same PR fails that step. Red-first verified against ten
+mutations (unwatched new scheduled workflow, renamed watched workflow,
+dropped runbook name, dropped main-push bullet, dropped `schedule:`
+block, staled invariants set, staled SLO count claim, dropped SLO
+paragraph name): each trips the warning under `WARNING_ONLY = True`
+and fails the suite under `WARNING_ONLY = False`; the pristine tree
+is green under both switch states.
+- `alert-canary.yml` gained its `Check startup-failure patrol ran in
+  last 24h` step: the workflow half of #837, wiring the tested
+  `patrol-canary-run-count` / `patrol-canary-body` modes of
+  `scripts/workflow_failure_notify.sh` (PR #872) into the daily
+  canary run. A patrol that never runs at all is invisible to every
+  `workflow_run` arm; this step resolves the patrol's 24h run count
+  through the tested mode and, on zero runs, files the same
+  deduplicated `Workflow failure: Startup Failure Patrol` issue shape
+  the alert workflow's patrol arm files for a failing run, so a dead
+  patrol and a failing patrol share one tracker. Pinned by
+  `scripts/test_alert_canary_patrol_step_wiring.py` (7 facts, PR
+  #917), which arms now that the step exists.
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure.md` flipped
+  the patrol-liveness entry from the pending ("the step is not yet
+  invoked by any workflow") to the live-coverage wording, the doc
+  flip `test_patrol_canary_wiring_doc_drift.py` requires in the same
+  change as the wiring act.
+- `scripts/test_verify_release_artifacts.sh` gained Case 11: the
+  `shasum` fallback arm of `sha256_of()` now has a regression pin.
+  The case builds a PATH that carries a real `shasum` and the other
+  external commands the script needs but deliberately no
+  `sha256sum`, then asserts the full happy path (download, sha256
+  match, archive contents check, pass summary) still succeeds
+  through the fallback. Red-first verified by breaking the fallback
+  (`shasum -a 224`): all three assertions fail; pristine main
+  passes. The case skips with a clear message on a machine without
+  `shasum` (the same skip shape `test_formula_fuzz.sh` uses for a
+  missing `ruby`).
+- The kcov shell gate's merged report on main run 49113985314
+(97.69% aggregate) lists `verify_release_artifacts.sh` line 81 -
+`shasum -a 256 "$1" | awk '{print $1}'` - as zero-execution. Line
+by line, 23 of the 24 uncovered lines in that report are kcov
+line-attribution artifacts or fixture-copy blind spots with real
+behavioral tests behind them; line 81 was the one genuine gap, and
+issue #990's artifact list misclassified it. Every CI runner ships
+`sha256sum`, so nothing exercised the branch a stock macOS machine
+(without coreutils) takes on every invocation: a regression there -
+a dropped `-a 256`, a wrong awk field - would land green on every
+PR and only surface for a macOS user as a false sha256 mismatch on
+a healthy artifact.
+- `scripts/test_verify_release_artifacts.sh` gained two regression
+  cases: a `--list` run with a working parser (asserting exit 0 and
+  the exact `name<TAB>url<TAB>sha<TAB>bin` line the fuzz workflow's
+  list-triples step greps - previously the only `--list` case in the
+  suite paired the flag with a failing parser, so the print path
+  never executed under coverage) and an unknown-argument case
+  (asserting exit 2 and the diagnostic).
+- `scripts/test_formula_fuzz.sh` gained a missing-metadata fixture
+  (Formula subclass + install method, no desc/homepage/url) asserting
+  exit 1 and the `Missing metadata in` log - the only structure guard
+  that had no case.
+- `scripts/test_run_shell_tests.sh` gained a nonexistent-search-dir
+  case asserting exit 1, the explicit diagnostic and the error-status
+  `RUN_SHELL_TESTS_SUMMARY:` line.
+- All four arms were reported as never-executed by the kcov shell
+coverage gate's merged report while the suite passed; each new case
+was red-first verified by breaking its arm and confirming the
+assertion fails.
+- Four shell test files gained one regression case per never-executed
+  arm the kcov gate's merged report listed (issue #990, round 2):
+  `test_shell_coverage_gate.sh` covers the `--kcov <value>` /
+  `--kcov=<value>` parse arms (both spellings consume the flag's
+  value; neither falls through to the unknown-argument arm) and the
+  no-percent-field merged json exit-5 "could not parse percent_covered"
+  path; `test_brew_test_installed.sh` covers the `brew list --formula`
+  fallback when `INSTALLED_FORMULAE` is fully unset; `test_unittest_summary.sh`
+  covers the `COVERAGE_SOURCE` discovery arm; `test_lib_emit_summary.sh`
+  covers the zero-key step-table heading-only append.
+- The shell coverage ratchet raised `SHELL_COVERAGE_MIN` 60 -> 80 in
+  `.github/workflows/validate-formulae.yml` (issue #990's second
+  half): the observed main floor is 82.36% (80.77 on Dec 8, 81.33 on
+  Dec 11, 82.36 since), and 80 (not 82) leaves the observed
+  run-to-run variance headroom while closing most of the 22-point
+  gap. `scripts/shell_coverage_gate.sh`'s header comment, which cites
+  the workflow's ratchet value, is updated in the same change.
+- The kcov gate's merged report on main showed five executable arms with
+zero executions while their suites passed, so a regression in any of
+them could not fail a test. One case per arm closes each window with
+the file that already covers its siblings. All test-only changes; no
+production edits.
+- The ratchet raise is the issue's second half: the gate's own header
+says "Start at the observed baseline and ratchet up over time", and
+the baseline sat 22 points below the observed floor — the gate could
+not fail a change that dropped shell coverage by a fifth.
+- `scripts/startup_failure_patrol.sh`: gained a `stuck-queued-count`
+  mode, the detector for the run-that-never-starts class (a workflow
+  run that enters `queued` and never starts: no conclusion, no jobs,
+  no events), ported from kubestellar-mcp #1552 and docs #7905. No
+  existing detector in this tap can see the class: the alert
+  workflow's `workflow_run` arm fires only on completed events, the
+  canary's patrol-liveness step counts the patrol's own runs,
+  `list-runs` queries runs that concluded `startup_failure`, and the
+  weekly-stale modes read the newest run's age - so a stuck run sits
+  invisible in the Actions tab forever while a PR-gating workflow
+  stuck this way silently blocks its merge with a pending check no
+  gate can red. The mode counts runs still `queued` older than
+  `STUCK_THRESHOLD_HOURS` (default 6h; this tap's queue latency is
+  ~0s) over a server-side `created=*..<before>` window reading the
+  Actions API's server-computed `total_count` (`per_page=1`, so a
+  queue larger than any client page still counts exactly - the #846
+  page-ceiling class closed by construction), prints one
+  `run_count=<N>` line with gh's stderr kept out of the count
+  (captured to a scratch file, passed back on success, so a gh that
+  succeeds while warning cannot read as an unparsable multi-line
+  total), and exits 0 whether the count is zero or non-zero (a
+  non-zero count is the detected state; the alarm branch belongs to
+  the caller) while a failed or unparsable query or a non-numeric
+  threshold exits 1 - a dead query can never read as a clean queue.
+  This tap holds zero stuck runs today (verified 2026-12-11), so the
+  mode is preventive coverage for the burst shape the siblings
+  recorded (a 2026-12-07 event left 7 zombies in console, 6 in docs
+  and 1 in kubestellar-mcp in one 19:28Z window; console carries 36
+  since 2026-03-05, all found by hand, none by a detector).
+- `scripts/test_startup_failure_patrol.sh`: ten new red-first
+  regression cases (s1-s10) mirroring the mcp sibling's #47-56: the
+  argv shape (repo-wide runs endpoint, `status=queued`, server-side
+  closed `created=*..` window, `per_page=1`), the single-line stdout
+  contract, the non-zero-count-is-not-a-failure exit, the zero-count
+  exit, the failed-query fatality with the diagnostic naming repo and
+  window, the unparsable-total refusal, the non-numeric-threshold
+  refusal, the missing-REPOSITORY refusal, the threshold override
+  moving the window, and the warn-on-stderr passthrough with stdout
+  exactly the count line. Verified red-first: against the pristine
+  script all ten fail (23 assertion failures); with the mode they
+  pass. The unknown-mode message's expected-mode list now teaches the
+  new mode's name.
+- `runbooks/scheduled-workflow-failure.md`: a run-that-never-starts
+  record in the detection section - the class, why every existing
+  detector is blind to it, the sibling zombie evidence, the mode's
+  contract, the by-hand count, the triage steps for a non-zero count
+  (find the run, check whether it gates an open PR, cancel it - a
+  maintainer step), and the pending wiring state.
+- `docs/slo.md`: a run-that-never-starts entry (script half landed,
+  wiring pending) naming the class, the mode's contract, the sibling
+  zombie populations and the by-hand backstop while the canary step
+  that would alarm on a non-zero count stays unwired.
+- `scripts/test_stuck_queued_wiring_doc_drift.py` (new): the
+  wiring-state doc-drift family's sixth member, holding both docs to
+  the pending state in both directions - while `alert-canary.yml`
+  invokes no `stuck-queued-count` on a non-comment line, both docs
+  must say the mode is not yet invoked by any workflow (anchored to
+  this entry's own subject, the #892 rule); once a step invoking the
+  mode lands, the not-yet wording, the SLO entry's grep diagnostic
+  and the runbook's by-hand-is-the-coverage framing must all be
+  dropped in the same PR. Red-first verified both directions:
+  stripping either doc's pending wording fails its pin; a simulated
+  executed invocation of the mode in the workflow fails four.
+- `.github/workflows/alert-canary.yml`: the `Check for stuck queued
+  runs` step (the workflow half the folded finding specced for a
+  workflows-capable lane): invokes the tested mode on every daily
+  canary run with `if: always()`, reads the single `run_count=<N>`
+  line with the capture-then-strip shape, exits clean on zero, and on
+  a non-zero count dedups onto the stable `Workflow failure: run
+  stuck in queued and never started` title through the tested
+  `check-existing-issue` mode before reding the job (exit 1) so a
+  detected zombie is never silent. In the same change, all three
+  `check-existing-issue` reads in the canary (the two liveness steps
+  and the weekly-stale step's) flip from the `| sed` pipeline to the
+  capture-then-strip shape the alert workflow and the patrol use -
+  the issue #974 read flip, closing the swallow under `bash -e` that
+  read a dead dedup query as *no open issue* and filed a duplicate
+  `workflow-failure` issue.
+- The runbook's run-that-never-starts paragraph and dead-dedup
+  paragraph, and `docs/slo.md`'s run-that-never-starts and
+  Alert-canary dedup-read entries, flip from the pending to the wired
+  wording in the same change, as both drift suites'
+  (`test_stuck_queued_wiring_doc_drift.py`,
+  `test_alert_canary_dedup_read_doc_drift.py`) both-directions pins
+  require. Verified on the wired tree: both suites pass in the wired
+  state, and the full python suite (743 tests) passes.
+- `scripts/check_workflow_mode_env.py` (new): the workflow mode-env
+  gate (issue #989's script half). For every step of every workflow
+  that invokes a mode of `scripts/workflow_failure_notify.sh` or
+  `scripts/startup_failure_patrol.sh`, it extracts the mode's `require`
+  env-var list from the script's own dispatch arms (depth-aware: a
+  nested `case` with its `;;` on its own line cannot truncate an arm)
+  and the step's supplied set (its `env:` block keys, executed `export`
+  lines including multi-var `export A B`, and the GitHub Actions
+  runner's default env - a frozen tuple of the vars the runner sets on
+  every step, so a mode requiring one of them never counts as missing),
+  and fails on any required var in none of the three - the same
+  line-based, conservative extraction discipline the four sibling
+  workflow gates (path filters, job timeouts, action pins, push
+  concurrency) enforce for their classes. `GH_TOKEN` never appears in a
+  `require` list, so token bindings stay outside this gate (#982's
+  class keeps its own per-step pin).
+- `scripts/test_check_workflow_mode_env.py` (new): 24 cases. The
+  parser's contracts (depth-aware arm-close handling, unknown-arm
+  exclusion, multi-var export, comment lines contributing nothing,
+  command-substitution invocations counting, repeated-invocation
+  dedupe, missing-script skip, runner-default vars always counting as
+  supplied), the fix shapes (an added env binding clears its
+  violation; an export-before-invocation clears it), and the coverage
+  statement on the real tree, both directions: the gate reports zero
+  violations on today's tree (with the runner-default set emptied it
+  reports exactly the two liveness steps' four
+  `GITHUB_SERVER_URL`/`GITHUB_RUN_ID` requires - review's
+  false-positive finding on the first cut, both being runner defaults -
+  so the zero is the set doing its job, not blindness), and a copy of
+  the real tree with the weekly loop's `WEEKLY_FILE` export deleted
+  reddens with the #983 shape. 100% line and branch coverage of the
+  gate, keeping the ratchet's floor.
+- `.coveragerc` + `scripts/coverage_gate.py`: the gate joins the 100%
+  coverage ratchet's include list in both places (the parity suite
+  enforces their sync), with the membership-reason comment the
+  ratchet's convention requires; `scripts/test_coverage_gate.py`'s two
+  include-default expectations grow the same entry.
+- The gate is **not yet wired into CI**: its one `run:` line belongs in
+  `actionlint.yml`'s `workflow-paths` job beside the four siblings,
+  which needs a workflows-capable lane or a maintainer (issue #989 is
+  parked on the gate accept/decline ruling; the wiring line is specced
+  on the issue - the alert-canary.yml liveness steps' unbound
+  runner-default requires are no longer a fix item, since the runner
+  supplies both vars on every step).
+- Two instances of the same gap have fired in this repository, both
+found only by a reddened scheduled run after merge: #982 (the
+canary-summary step's credential-less re-query) and #983's run record
+(the weekly-stale step's never-exported `WEEKLY_FILE`, which reddened
+all four iterations of the first scheduled run and made the alert
+workflow file the canary's own failure tracker). A third instance
+shows the class is not hypothetical but is *not* a run-time incident:
+both liveness steps of `alert-canary.yml` invoke
+`canary-body`/`patrol-canary-body`, whose `require` lists name
+`GITHUB_SERVER_URL` and `GITHUB_RUN_ID` with no binding in the step -
+vars the GitHub Actions runner sets on every step, so the alarm branch
+renders and files (the review of this PR corrected the first cut's
+claim that it would refuse; the runner-default env now counts as
+always supplied, so the gate reports neither). The class stands on the
+two real incidents: the mode suites pin the script's contract by
+exporting the env themselves, and the wiring suites pin named
+per-step facts, so nothing compared the mode's declared requires
+against what each invoking step supplies until this gate.
+- Completed the changelog convention's consumer half (#1003, option A):
+  `scripts/assemble_changelog.py` folds `changelog.d/` fragments into
+  `CHANGELOG.md`'s `[Unreleased]` section (ported from console's
+  #25362 assembler into this repo's Python gate family, 38-test suite,
+  100% coverage ratchet membership), a `CHANGELOG.md` skeleton landed,
+  the 63 accumulated pre-consumer fragments folded once with
+  `--strip-headers` (headers dropped per the #25771-class discipline),
+  the `--check` drift gate wired into `validate-formulae.yml`'s
+  `unit tests + drift check` job with its paths entries, and the
+  fragment rule documented in CONTRIBUTING.md.
+
+### Changed
+- `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
+  widened the closing-keyword ban from "the fix PR's body or commits"
+  to ANY PR kind (fix, record, or docs), and recorded the 2026-12-07
+  morning that forced the widening: three premature closes of live
+  burst trackers in one morning (#879's `Fixes #867` at 02:07:14Z, a
+  direct close of #867 at 06:11:38Z with no all-clear comment, and
+  #893's `Closes #890` at 11:23:15Z with 83 in-class runs in the
+  window and the newest four minutes old).
+- `scripts/check_burst_tracker_closes.py` (new): the close-event
+  observer the contract was missing. A closed burst-tracking issue is
+  compliant only when its own timeline carries the patrol's
+  clean-window all-clear comment; a close without one is reported as
+  a contract violation with the evidence, whatever closed it. Pure
+  classification runs in CI on fixtures; the live `--audit <owner/name>`
+  mode reads the real tracker timelines via read-only `gh api` calls
+  and reports (verified live: it flags both #867 and #890).
+- `scripts/test_check_burst_tracker_closes.py` (new): 10 assertions
+  over the classification logic (red-first verified: neutralizing the
+  all-clear check fails 6), including the pins that the audit's title
+  key matches the patrol workflow's filing TITLE and that prose
+  discussing a clean window does not satisfy the contract.
+- `scripts/test_patrol_fix_verification_doc_drift.py`: four new pins
+  keep the widened rule, its two new instances, and the audit-script
+  pointer from being quietly narrowed away; the rule-1 pin follows
+  the widened phrasing.
+- The close condition ("the burst clears AND a patrol window reports a
+clean pass") had a detector for its second half (the clean-window
+step) but nothing observed the close event itself, so the contract was
+honor-system. On 2026-12-07 it failed three times in one morning while
+the burst was verifiably live; every premature close forces the patrol
+to file a fresh tracker rather than comment on the existing one, and
+the all-clear the closed issue was waiting for lands on a dead
+timeline (#867 closed 06:11:38Z, re-filed as #890 at 08:24:03Z by the
+same patrol). The live audit's wiring into the patrol workflow (failing
+the job on a live violation) is specified in the runbook for a
+workflows-capable lane, the same hand-off shape the parity gate used.
+- `scripts/test_clean_window_heading_parity.py` (new): pins the
+  clean-window all-clear heading across its two owners, mirroring the
+  existing bash/Python parity suites
+  (`test_emit_summary_parity.py`,
+  `test_verify_release_artifacts_parser_parity.py`). It runs the real
+  `startup_failure_patrol.sh clean-window-body` mode and asserts its
+  first output line is byte-identical to
+  `check_burst_tracker_closes.py`'s `CLEAN_WINDOW_HEADING`, plus a
+  source-level pin that the bash renderer still writes the heading
+  from a single literal printf line (the greppable landing spot when
+  the parity assertion fails).
+- The close-event audit added in #897 keys its all-clear detection on a
+byte-exact heading that two files must keep in agreement by hand: the
+bash mode that renders the evidence comment and the Python constant
+that matches it. Neither suite pinned the other side, so a wording
+change that updated the renderer and its own shell test in the same PR
+left every suite green (36/36 shell, all Python) while the audit
+silently reclassified every genuinely-compliant close as a contract
+violation - verified red-first by editing both files together before
+this test existed. The contract's other half (the tracker title the
+audit filters on) already had exactly this cross-module pin
+(`test_tracker_title_is_the_stable_filing_key`); the heading was the
+one hand-synced string left unpinned.
+- `scripts/check_burst_tracker_closes.py`: `classify_close` now
+  recognizes the owner-ruling close shape (#906's root-cause close,
+  #945's detector-replay close) beside the clean-window all-clear: a
+  close whose tracker timeline carries a comment authored by the
+  repository owner (the API's `author_association`
+  `OWNER`/`MEMBER` field, now passed through with the body and the
+  author login in `audit_repository`'s comment shaping) reads as
+  compliant with the ruling named in its reason (`OK - owner-ruling
+  close: the repository owner's evidence comment (...) is on the
+  timeline`). A new exported pure half, `select_ruling_evidence`,
+  finds the first OWNER/MEMBER comment; bot and outside comments
+  (association `CONTRIBUTOR`/`NONE`, the shape every premature close
+  in the class took) return nothing, so the ruling cannot be
+  self-granted by the agent lanes that comment on these trackers
+  daily. The all-clear heading keeps precedence (a timeline with both
+  reads as an all-clear close), the per-close-event walk names the
+  ruling on every verdict it satisfies (#906's collateral Dec-8 close
+  now also reports OK with the ruling applied), and `--selftest`
+  gained the owner-ruling fixture.
+- `scripts/test_check_burst_tracker_closes.py`: a new
+  `OwnerRulingCloseTests` class (6 pure cases: the compliant verdict
+  with the ruling named, the self-grant guard, the all-clear
+  precedence, `select_ruling_evidence`'s find and miss, the MEMBER
+  association, the per-close-event application on a reopened
+  tracker), a new `OwnerRulingAuditWalkTests` class (2 in-process
+  live-walk cases: the OK form end to end with the association
+  pass-through, and the violation that stays when the owner
+  association is stripped), and the selftest fixture verdict pinned.
+  Red-first verified: 4 of the 6 pure cases and the live-walk OK case
+  fail against the pristine script and shaping.
+- `runbooks/scheduled-workflow-failure.md`: both dated records that
+  rule the owner closes expected (#906 in the fifth-day record, #945
+  in the 2026-12-10 second record) now say the audit has learned to
+  read that ruling from the evidence itself, with the OK form, the
+  association it keys on and the self-grant guard stated; the
+  Closing-the-Loop audit bullet carries the second compliant shape
+  beside the all-clear, and the measured summary line is updated
+  (`4 tracker(s), 7 close(s), 4 contract violation(s)` on this tap:
+  the three owner-ruled close events report OK across two trackers
+  (#945's one close, #906's two - the ruling applies to both its
+  closes), the four collateral closes stay violations).
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py`: the two
+  ruling pins follow the records' past-tense forms, and three new
+  tests hold the recognition (the fifth-day sentence, the second
+  record's OK form, association key and self-grant guard) so a fresh
+  `--audit` run printing OK for #906/#945 has its cause recorded.
+- The runbook ruled both owner closes "expected VIOLATION" and left the
+reinterpretation to the reader: every fresh `--audit` run (the patrol
+workflow runs it daily) re-printed
+`#945 closed 2026-12-10T14:35:01Z: VIOLATION` and
+`#906 closed 2026-12-09T15:40:13Z: VIOLATION` against a runbook that
+says those exact lines are expected - the audit's own output
+contradicted its recorded contract on every run, and a responder
+reading the audit line first had no way to know the ruling applied
+without reading two dated runbook records. The evidence the rulings
+rest on is already on each tracker's timeline (#906: the owner's
+15:40:09Z `Fixed:` comment; #945: the 14:34:59Z closing comment one
+second before the close), and the audit's comment read already
+fetches the field that identifies it, so the audit can read the
+ruling from the evidence it already has rather than from a
+hand-maintained exemption list. The association field is also the
+self-grant guard: bots and outside contributors never carry it, so
+the recognition cannot weaken the audit for the closes that actually
+violated the contract (the four collateral closes on #867/#890 stay
+violations). Measured live after the change:
+`4 tracker(s), 7 close(s), 4 contract violation(s)` (was 7
+violations), with the three owner-ruled close events (two trackers)
+carrying the ruling in their reason strings.
+- Issue #953 follow-on (the audit half of the replay-close ruling the
+runbook's 2026-12-10 second record documents).
+- `scripts/check_burst_tracker_closes.py`: the live `--audit` walk now
+  walks the `state=open` issue listing beside the `state=closed` one
+  (same page walk and loud page-cap refusal per state, deduped by
+  tracker number with the closed walk first), reads each tracker's
+  close-event history from the events endpoint (paged to its end with
+  an `EVENTS_PAGE_CAP` loud refusal - a missed close event is a missed
+  verdict, the same truncation polarity the listing walk and the #921
+  comment guard carry), and emits **one verdict per close event**
+  judged by the existing all-clear rule against the tracker's shared
+  comment timeline. A violation on a currently-open tracker notes the
+  reopen in its reason. The finally-closed fallback (no close events
+  readable) still judges the listing's `closed_at`, so the previous
+  three-verdict output on this tap is a subset, not a rewrite: the
+  audit now reports six verdicts where it reported three. The summary
+  line counts trackers AND closes (`3 tracker(s), 6 close(s), 6
+  contract violation(s)`), the `--selftest` smoke test gained the
+  reopened-tracker fixture, and `classify_tracker_closes` /
+  `select_close_events` are exported pure halves for the suite.
+- `scripts/test_check_burst_tracker_closes.py`: a new
+  `ClassifyTrackerClosesTests` class (5 cases: one verdict per close
+  event, reopened tracker keeps its past closes, compliant reopened
+  close notes nothing, the finally-closed fallback, the event
+  selection's filter and order) and a new `ReopenedTrackerAuditTests`
+  class (6 cases: the reopened tracker in the open listing audited,
+  the closed-reopened-closed shape judging all three closes, dedup
+  when a tracker appears in both listings, the events walk paging to
+  its end, the events cap refusal, the dead events query failing
+  loudly), plus the existing live-mode fixtures extended for the open
+  listing and events reads. Red-first verified: 23 failures/errors
+  against the pristine script.
+- `runbooks/scheduled-workflow-failure.md`: the audit-contract bullet
+  now states the per-close-event rule, the open-listing walk, the
+  events-read cap, and the sibling lineage, with the tap's own
+  six-closes-vs-three-judged measurement.
+- `scripts/test_patrol_fix_verification_doc_drift.py`: the audit-rule
+  pin follows the widened bullet heading, and a new pin holds the
+  per-close-event contract and the open-listing walk in the runbook.
+- The audit judged one verdict per finally-closed tracker from the
+listing's `closed_at`, so both halves of the collateral-close class it
+exists to observe were invisible to it: a collateral-closed tracker
+that a lane reopens (the established remediation - this tap's own #867
+and #906 both lived it) returns to `state=open` and vanishes from the
+closed-only walk with its past closes, and a closed-reopened-closed
+tracker has only its final close judged. Measured live before the
+change: this tap's three burst trackers carry six close events, the
+audit reported three. Every sibling repository that runs this audit
+fixed the identical gap on live data (console-kb #4131, where the
+wired audit step reported `trackers:0` over a tracker with five
+recorded collateral closes; kubestellar-mcp #1533; docs #7869 carried
+the per-close-event contract from day one), and the tap is the
+Python original the whole lineage descends from.
+- Issue #937.
+- `runbooks/scheduled-workflow-failure.md`: the Immediate Triage
+  section gains step 10 for the `workflow push-concurrency gate: FAIL`
+  banner (the runbook previously ended the gate family at the
+  job-timeout, action-pin and PR-filter-parity steps, so a red
+  `path filters cover invoked files` check caused by the concurrency
+  gate reached a maintainer with no entry to read). The entry names
+  the banner, the `workflow-paths` job of `actionlint` and
+  `scripts/check_workflow_concurrency.py`, and teaches the remedy:
+  the listed push-triggered workflow needs the same
+  `cancel-in-progress: true` group its siblings carry, and a
+  `pull_request`-only workflow is out of the gate's scope. The former
+  step 10 (PR-filter parity) renumbers to step 11.
+- `scripts/lib_gate_doc_drift.py` (new): the shared actionlint-gate
+  doc-drift assertion bodies plus the per-gate suite factory
+  `make_gate_doc_drift_tests`, extracted from
+  `scripts/test_check_workflow_timeouts_doc_drift.py` (the family's
+  first member) so the three gate suites carry only their gates'
+  constants and the jscpd ratchet (baseline 0) stays green - the same
+  extraction `lib_wiring_doc_drift.py` performed for the wiring-state
+  suites. On the 100% coverage ratchet via the discovery-imported
+  duty source (`.coveragerc` and `scripts/coverage_gate.py`'s
+  `--include` default, kept in sync with
+  `scripts/test_coverage_gate.py`'s expectations).
+- `scripts/test_check_workflow_concurrency_doc_drift.py` (new): pins
+  `docs/slo.md`'s push-concurrency bullet and the new runbook step 10
+  to the gate's actual wiring - the script and test exist, the
+  workflow still runs `python3 scripts/check_workflow_concurrency.py`,
+  the banner text is unchanged, and both docs keep naming the banner,
+  job and script path, plus the remedy needles.
+- `scripts/test_check_workflow_action_pins_doc_drift.py` (new): the
+  same six pins for the action-pin gate's bullet and its existing
+  runbook step 9, closing the fourth column's other empty cell (the
+  runbook entry had landed with the gate but nothing held either
+  document to the wiring).
+- `scripts/test_check_workflow_timeouts_doc_drift.py`: refactored onto
+  the shared factory; its five assertions and failure messages are
+  unchanged in substance.
+- `docs/slo.md`: each of the three gates' Workflow-lint health bullets
+  now names its triage step and its drift suite, so the coverage claim
+  in the doc and the test that pins it point at each other.
+- Four regression gates run as sibling steps in `actionlint.yml`'s
+`workflow-paths` job, and the repository's own convention for each is
+three surfaces: the slo.md bullet, a runbook triage entry keyed on the
+failure banner, and a drift suite pinning both to the wiring. The
+timeout and parity gates have all three; the push-concurrency gate had
+only the bullet (its wiring, 366ac8d5, predates the convention's full
+shape and skipped the runbook edit its changelog fragment describes as
+"the way the timeout and path gates already do"), and the action-pin
+gate had the bullet and the runbook entry but no suite. A red check
+from the concurrency gate therefore reached a maintainer through a
+runbook that had no entry for it, and both gates' doc entries could
+silently rot in either direction with no failing test - the exact
+silence the timeouts suite exists to break for its sibling. Filed as
+#935.
+- `CONTRIBUTING.md`'s "Sign-off and review" section gained a
+  "PRs from forks: workflows await maintainer approval" subsection:
+  GitHub gates fork-PR workflow runs for first-time contributors until
+  a maintainer approves them, so those PRs' Checks tab shows
+  `Homebrew CI`, `Validate Formulae`, `CodeQL Analysis`, and
+  `Copilot DCO` in the `action_required` state instead of running.
+  The subsection says what the state means, how a maintainer starts
+  the runs (PR page -> Checks -> the awaiting workflow ->
+  "Approve and run"), that a new push can re-arm the gate, and that
+  the required checks cannot report before the approval - so a fork
+  PR's checks sitting unstarted is this gate, not broken CI.
+- PR #860 (a fork PR from a first-time contributor) has had all four
+`pull_request` workflows sit `action_required` on every head commit
+since 2026-12-05 (12 runs across three heads, each push re-arming the
+gate), and the contributor asked for the approval click four times in
+PR comments. Nothing in the repository told either side what the state
+was: `action_required` is GitHub's first-contribution fork gate, not a
+CI failure, and the required merge contexts cannot start until it is
+approved. The gap is documentation only - no workflow edit is wanted,
+matching the runbook's no-workflow-churn rule while the
+sibling-correlated `pull_request_target` burst is live.
+- `scripts/test_scheduled_workflow_failure_signal_drift.py`: the
+  `WARNING_ONLY` grace-period switch flipped from `True` to `False`,
+  so a scheduled-workflow failure-signal drift (an unwatched
+  scheduled workflow, a watched name with no workflow, a drifted
+  invariants set or doc enumeration) now fails the suite instead of
+  emitting a `::warning::` annotation and staying green. The flip is
+  the enforcement step the owner ruling on
+  kubestellar/console-marketplace#1200 prescribed ("do it, as a
+  warning-only gate first (one release), then enforce"); the grace
+  period elapsed with the gate green through the 2026-12-10 07:48 UTC
+  scheduled `validate-formulae.yml` run and the 08:31 UTC main-push
+  run that followed it. No test bodies change: the switch pin accepts
+  either literal, and the derivation cases were written hard-gated on
+  the constant.
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure.md`: the two
+  record surfaces say the gate is enforcing (and record the
+  completed flip with its evidence) rather than "warning-only for
+  now", so a reader triaging a future gate failure is not told to
+  expect a non-failing warning.
+- Closes #932 (the tracked remainder: the enforcement flip).
+- `runbooks/scheduled-workflow-failure.md`: the Immediate Triage
+  section gains steps 12 and 13 for the two gates that joined the
+  `workflow-paths` job of `actionlint` on 2026-12-13 - step 12 for the
+  `contributing-count-drift:` banner
+  (`scripts/check_contributing_count_drift.py`, wired in #997) and
+  step 13 for the `workflow mode-env gate: FAIL` banner
+  (`scripts/check_workflow_mode_env.py`, wired in #1008). The runbook
+  previously ended the gate family at step 11 (PR-filter parity), so a
+  red `path filters cover invoked files` check caused by either new
+  banner reached a maintainer with no entry to read. Each entry names
+  the banner, the job, the script and the remedy (write the suite's
+  number into the local-gates comment for the count-drift gate; bind
+  the missing env var on the step for the mode-env gate).
+- `scripts/test_check_contributing_count_drift_doc_drift.py` (new):
+  six pins holding the gate's slo.md bullet and the new runbook step
+  12 to its actual wiring - the script and test module exist,
+  `actionlint.yml` still runs the gate, the banner prefix is
+  unchanged, and both documents keep naming the banner, job, script
+  and test paths, plus the remedy needles.
+- `scripts/test_check_workflow_mode_env_doc_drift.py` (new): the same
+  six pins for the mode-env gate's slo.md bullet and runbook step 13.
+- `docs/slo.md`: two new "Workflow-lint health" bullets naming each
+  gate's script, test module, job, banner, class history (#969 and the
+  #995 merge race; #982 and #983 plus the runner-default correction),
+  wiring PR numbers, triage step number and drift suite path.
+- `CONTRIBUTING.md`: the local-gates Python suite count carried to
+  876 (the 12 new doc-drift tests, enforced by the count-drift gate
+  itself in the same change).
+- The repository's own convention for every landed
+`workflow-paths` gate is three surfaces (the slo.md bullet, a runbook
+triage entry keyed on the banner, and a doc-drift suite pinning both
+documents to the wiring), completed for the earlier gates by #813 and
+#935/PR #936. The count-drift and mode-env gates' wiring PRs (#997,
+#1008) landed the workflow steps with none of the three - the #935
+omission class recurring on the next generation of gates. Both gates
+are already live on every workflow-file PR and push, and the
+count-drift banner already fired on main once (tracker #995), so the
+runbook gap was live, not theoretical. Filed as #1010.
+- The startup-failure patrol now posts the all-clear on the
+  burst-tracking issue when a window comes back clean: a new
+  `clean-window-body` mode in `scripts/startup_failure_patrol.sh`
+  renders the resolution comment (clean window, close condition,
+  patrol-run link), and the workflow gains a
+  `Comment resolution on existing issue for a clean window` step gated
+  on `run_count == 0` plus an open dedup issue.
+- The dedup `Check for existing open issue` step now also runs on a
+  clean window (`if: always() && steps.list.outcome == 'success'`),
+  since the resolution step needs to know whether a tracking issue is
+  still open; a failed query still skips it.
+- The `PATROL_SUMMARY` record's `action` vocabulary gains
+  `clean_window` (a clean window with an open tracking issue that got
+  the resolution comment), keeping `none` for a clean window with no
+  open issue.
+- `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
+  documents the delivered all-clear, and
+  `scripts/test_startup_failure_patrol.sh` pins the new mode's body
+  contract, lookback override, missing-env and stdout-only behavior.
+- The burst-tracking issue's own close condition ("closes when the burst
+clears and a patrol window reports a clean pass") had no detector for
+its second half: on a clean window every patrol step was skipped, so
+the patrol went silent exactly when the issue was waiting for its
+all-clear (#867). The resolution comment closes that loop while keeping
+the close itself a human act.
+- Refs #867
+- `scripts/startup_failure_patrol.sh`: `list-runs` resolves a burst
+  cutoff and drops every run created before it, in the
+  console-#25668 order (the earliest active enabling policy's
+  `created_at` from `repos/<owner>/<repo>/actions/policies`, then the
+  `POLICY_CUTOFF` env override, then the recorded activation instant
+  `2026-12-09T15:27:20Z`). The policies endpoint answers the 403
+  shape the repository token gets live, so the fallback is loud on
+  stderr, never silent; a malformed `POLICY_CUTOFF` exits 1 instead
+  of widening the window; epoch 0 legitimately disables the cutoff
+  for the window-filter tests. A window holding only pre-policy runs
+  now reads as a clean window, so the #945-class re-filing (settled
+  history counted as current failure) resolves instead of re-filing.
+- `scripts/test_startup_failure_patrol.sh`: five new test groups
+  (drop-pre-policy/keep-post-policy, all-pre-policy clean window,
+  disallowing-policy no-cutoff arm, 403 and recorded-default
+  fallbacks, malformed-override refusal); the stub helpers answer the
+  policies endpoint with the 403 shape so the window-filter tests
+  keep their semantics, and the existing lookback-pinning cases set
+  `POLICY_CUTOFF` to the epoch to stay pinned on the lookback.
+- `runbooks/scheduled-workflow-failure.md`: a dated record of the
+  cutoff's contract (the owner's named detector follow-up, now
+  implemented), after the 2026-12-10 second record.
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py`: five new
+  drift pins hold the record, the shared activation instant in both
+  the runbook and the script's `DEFAULT_POLICY_CUTOFF_ISO`, and the
+  SLO doc's companion entry.
+- `docs/slo.md`: the burst-class SLI now counts "at least one
+  post-policy `startup_failure` before filing".
+- The 2026-12-10 patrol slot filed #945 over 22 pre-recovery-tail runs
+(the newest the 14:54:44Z Dec-9 run the fifth-day record already
+named), all created before this repository's Actions policy 28097
+re-allowed `pull_request_target` at ~15:38 UTC on Dec 9: settled
+history counted as current failure. The owner closed the tracker as
+detector replay and named the follow-up - "ignore runs older than the
+policy's activation" - as tracked separately. The canonical
+implementation landed in kubestellar/console#25668, whose
+sibling-sync list names this repository; kubestellar-mcp#1553 and
+console-marketplace#1284 ported it to their shell copies. This is
+this repository's port: the same resolution order, the same loud
+fallbacks, and the same refusal contract, so the six patrol copies
+agree on what counts as a burst.
+- `README.md`'s Community bullet list had two adjacent rows for the
+  Google Groups mailing lists: `Mailing list` (kubestellar-dev, from
+  #841) and `Mailing lists` (kubestellar-dev + kubestellar-users, from
+  #929). They are now one row keeping #929's two-list coverage and
+  folding #841's "announcements and design proposals" wording in.
+- #929 added its bullet without removing the near-duplicate #841 had
+already landed, so the list advertised kubestellar-dev twice in
+consecutive lines. The one-line follow-up was offered to #929's author
+in their PR celebration; a week later it was still unclaimed, so it is
+folded into this docs pass per that offer.
+- `README.md`'s kubestellar-console Configuration table gained the two
+  `.env` variables the pinned `start.sh` reads but the table omitted:
+  `FEEDBACK_GITHUB_TOKEN` (including the `GITHUB_TOKEN` alias the script
+  accepts and the non-interactive note it prints when the token is unset)
+  and `FRONTEND_URL` (with the console binary's actual default,
+  `http://localhost:8080`, not a vague "computed").
+- The `.env` heredoc example in the same section gained a commented
+  `FEEDBACK_GITHUB_TOKEN` line, so the recipe the README hands a
+  `curl | bash` reader now covers issue submission without opening the
+  script's source.
+- The quick-start pins `v0.4.0` and tells the reader to create the `.env`
+file `start.sh` loads, but the table above that instruction listed only
+`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` while the same file's reader
+surface at that tag is four variables: the script reads
+`FEEDBACK_GITHUB_TOKEN` (persisting it, accepting `GITHUB_TOKEN` as an
+alias, prompting interactively, and printing an add-it-to-`.env` note on
+a non-tty run) and the console binary it launches reads `FRONTEND_URL`
+(`pkg/api/config.go:210`, default `http://localhost:8080` from
+`pkg/api/buildinfo.go`). A reader following the README's own `.env`
+recipe could not enable the Contribute / Bug Report dialog without
+going to the script's source, which is where the script itself points
+them. Fourth instance of the entry-point doc inventory class reported
+on the open gate proposal kubestellar-mcp#1448; this is the tap-side
+doc repair, independent of that proposal's gate ruling.
+- `runbooks/scheduled-workflow-failure.md`: a new sixth-firing
+  subsection (after the fifth-day record, the same `####` shape the
+  four prior firing records use) records the 2026-12-10 patrol slot:
+  run 48504581852 (08:26:11Z, `schedule`, `success`), `PATROL_SUMMARY
+  {"status":"burst","run_count":"22","lookback_hours":26,
+  "action":"issue"}`, 22 in-window in-class runs across 5 branches
+  (all pre-recovery tail - the newest is the 14:54:44Z Dec-9 run the
+  fifth-day record already names), the dedup step finding no open
+  tracker and the `Open new issue` step filing #945 at 08:26:22Z (the
+  fifth tracker in the #867 -> #890 -> #906 -> #945 line, the first
+  filed for a burst tail rather than a live burst); the post-policy
+  inversion through the patrol moment (52 `pull_request_target` runs
+  from 15:38:49Z Dec 9 through 08:26:30Z Dec 10: 27 `success`, 25
+  `skipped`, zero `startup_failure`, across 10 branches (the first
+  post-gate run itself is one of the 52, on `fix/issue-858`),
+  re-derivable from the same `created=` range query); the audit-step
+  checkout race (the run checked out head `4d108cb` at 08:26:12Z,
+  five minutes before #938's widened per-close-event audit merged at
+  08:31:43Z, so
+  its `Audit closed burst trackers` step printed the pre-widening
+  form `3 closed tracker(s), 3 contract violation(s)` while main's
+  audit prints `3 tracker(s), 6 close(s), 6 contract violation(s)`;
+  the 2026-12-11 08:13 UTC slot is the first patrol run that
+  executes the widened audit); and the responder guidance against the
+  live tracker (keep #945 open until the 2026-12-11 clean-window
+  all-clear, then close on that comment - never a keyword).
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py`: a new
+  sixth-firing test group (7 tests) pins the record - the heading,
+  the run id and tracker number, the `action":"issue"` summary form,
+  the 22-run / 5-branch counts and the newest-run boundary, the
+  inversion counts, the audit-race cause and both verdict forms (the
+  two forms as whitespace-flexible regexes, the reflow_safe rule),
+  and the responder guidance - so the sixth-day firing cannot
+  silently drop out of the record chain.
+- The fifth-day record's closing act predicted the 2026-12-10 patrol
+filing verbatim, and the prediction came true - but the runbook's
+record chain ended at the prediction, so the filing that actually
+happened (issue #945, its 22-run tail, the inversion that held
+through the patrol moment) had no receipt, and a responder reading
+the runbook after the fact found a prediction with no record of its
+fulfillment. Worse, the Dec-10 run's own audit step printed the
+pre-#938 verdict form because its checkout landed five minutes
+before #938 merged: the Dec-11 patrol run will print the widened
+form (6 closes, not 3), and without the race recorded in the runbook
+a log diff between the two days reads as a script regression instead
+of a checkout-time race. The scanner lane's sibling-corroboration
+comments on #945 carry the org-wide facts, but comments on an issue
+are not a runbook record - this repository's incident-record
+discipline (the Dec-6 through Dec-9 chain) puts each firing's facts
+in the runbook with drift pins, because this repository deliberately
+has no live-fetch liveness guard on the tracker contract and the
+pins are the only automated red.
+- `runbooks/scheduled-workflow-failure.md`: the Closing the Loop
+  section gains a dated record of the 2026-12-12 keyword closes - both
+  of that morning's auto-filed failure trackers were closed by closing
+  keywords in their fix PRs at merge time, with zero runs of either
+  workflow at the fix SHA. `Workflow failure: Alert Workflow Canary`
+  (#983) closed 2026-12-12T12:40:43Z, two seconds after PR #984
+  merged, by the `Closes #983` in its body; `Workflow failure:
+  Startup Failure Patrol` (#985) closed 2026-12-12T09:49:31Z, one
+  second after PR #986 merged, by the `Closes #985` in its body. The
+  record states the two structural facts a responder needs: the patrol
+  fix could have been verified the same minute through the
+  dispatch-and-verify rule's own command and was not, and the canary
+  DOES carry a `workflow_dispatch` trigger (beside its `schedule:`
+  entry since #709), so the dispatch rule is followable for a canary
+  fix the same minute too - it was simply never taught for the canary,
+  and the record now names the canary's dispatch command beside the
+  patrol's.
+  It also records that neither close has a mechanical observer (the
+  close audit judges only the burst-tracker title), and carries the
+  responder guidance: if the 2026-12-13 slots (canary 06:30 UTC,
+  patrol 08:13 UTC) redden, reopen the corresponding tracker rather
+  than letting the next firing fork a fresh issue (the #867 -> #890
+  -> #906 shape).
+- `scripts/test_patrol_fix_verification_doc_drift.py`: nine new pins
+  holding the record to its measured facts (the heading, the
+  zero-runs claim, both closes' timestamps and keywords, the skipped
+  dispatch, the canary's followable dispatch rule and its command,
+  the audit-scope gap, and the reopen guidance), plus one workflow
+  pin checking the canary's `workflow_dispatch` trigger exists in
+  `alert-canary.yml` itself (the mirror of the patrol's own pin),
+  red-first verified: with the runbook record reverted the new
+  record pins fail; with it present the suite is 29/29. These
+  are the keyword ban's fourth and fifth firings (after #843/#842,
+  #879/#867 and #893/#890 on 2026-12-07); without the pins the only
+  receipt either close has is the closed issue's own timeline.
+- Issue
+  [#993](https://github.com/kubestellar/homebrew-tap/issues/993):
+  the keyword ban widened to "ANY PR kind" on 2026-12-07 (#897) and
+  fired twice more five days later, both times by fix PRs whose own
+  bodies named the next scheduled run as the live verification. The
+  ban has no mechanical enforcement for non-burst tracker titles, so
+  the runbook record plus its pins are the only durable receipt of
+  the pattern; the audit-scope extension stays specced on the issue as the
+  follow-up half. The finding's original claim that the canary lacks
+  a dispatch trigger was corrected against the workflow file itself:
+  `alert-canary.yml` has carried `workflow_dispatch:` beside its
+  `schedule:` entry since it was created (#709), so no workflow edit
+  is needed - only the teaching the record now carries.
+- `runbooks/scheduled-workflow-failure.md` gained a "The burst's
+  second day, and the patrol's second firing (2026-12-07 record)"
+  subsection recording the patrol's second live detection: run
+  47779961955 (2026-12-07 08:24 UTC, success) found 92 in-window
+  runs across 17 branches and, finding no open tracker (the Dec-6
+  one, #867, was closed completed at 06:11:38Z), auto-filed #890 as
+  a fresh burst tracker.
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py` pins the
+  new record (heading, run id, issue, run count, branch count) so
+  the patrol's firing history cannot silently regress to a
+  single-day framing.
+- The 2026-12-06 recurrence record ends at the patrol's first firing
+(#867). The burst ran on, and the patrol fired again the next day on
+a window the record does not mention; a reader re-verifying the
+runbook against the Actions API finds 92 in-class runs (51 from Dec
+6, 41 from Dec 7 through 07:50:59Z, the four dependabot bumps among
+them) the record is silent about, and cannot tell whether the patrol
+detected the second day at all. The firing is also the patrol's
+first fresh-tracker filing (its first firing commented on the then-
+open #867), so the record now shows both halves of the dedup design
+working: comment when a tracker is open, file when none is. The
+classification is unchanged (external, sibling-correlated; zero
+`pull_request_target` successes in this repository since 2026-11-30,
+workflow files unchanged since `bf2132a`), so the response ladder's
+no-workflow-churn step still applies.
+- `runbooks/scheduled-workflow-failure.md` gained a "The burst's
+  third day, and the patrol's third firing (2026-12-08 record)"
+  subsection recording the patrol's third consecutive daily
+  detection: run 48018710200 (2026-12-08 08:21 UTC, success) found
+  66 in-window runs across 15 branches (42 on 2026-12-07 through
+  16:28:58Z, 24 on 2026-12-08 through 04:54:17Z; PR Verifier 20,
+  Copilot PR Automation 16, Greetings 15, AI Fix with Copilot 15)
+  and, finding no open tracker, auto-filed #906 as a fresh burst
+  tracker - and records *why* none was open: record PR #893's
+  `Closes #890` keyword had closed the Dec-7 tracker at
+  2026-12-07T11:23:15Z while the burst was verifiably live, the
+  second premature close the closing-keyword ban predicts, flagged
+  as a contract violation by
+  `scripts/check_burst_tracker_closes.py --audit`.
+- The Closing the Loop widening bullet now carries the receipt for
+  its predicted cost: #893's keyword close forced the patrol's next
+  firing to file #906 as a third fresh issue instead of continuing
+  #890's timeline with a dated comment, so the per-day count record
+  is split across three issues (#867, #890, #906).
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py` pins the
+  new record (heading, run id, issue, run count, branch count, the
+  premature-close causal chain, the zero-success streak's dated
+  anchor, and the Closing the Loop receipt) so the firing history
+  cannot silently regress to a two-day framing.
+- The 2026-12-07 record ends at the patrol's second firing (#890).
+The burst ran into a third day, the patrol fired again on a window
+the record does not mention, and the reason this firing *filed*
+rather than commented is itself an operational event worth
+recording: the prior tracker had been keyword-closed by the record
+PR that documented it, which is exactly the close kind the Closing
+the Loop section banned two days earlier. A reader re-verifying the
+runbook against the Actions API finds 66 in-class runs and a third
+open tracker the record is silent about, and cannot tell whether
+the patrol detected the third day or why the count record forked.
+The classification was re-derived per the ladder, not inherited
+(zero-jobs signature on the newest window run; sibling-correlated
+across all five siblings in the same window; at ~18:00Z the burst
+still 100% in-class org-wide with every `pull_request_target` run
+of the day in all six repositories concluding `startup_failure`),
+so the response ladder's no-workflow-churn step still applies.
+- `runbooks/scheduled-workflow-failure.md`: the two present-tense
+  count-record sentences in the Dec-8 and Dec-9 firing records ("#906
+  is the running count record" / "#906 remains the running count
+  record") flipped to the finalized form, and a new fifth-day
+  subsection records the burst's end by remedy: repository Actions
+  policy 28097 re-allowing `pull_request_target` (~15:38Z), the three
+  boundary runs (first healthy start 48338942930 at 15:38:49Z, first
+  `success` 48351494657 at 16:38:00Z, last in-class run 48329667662
+  at 14:54:44Z; 43 in-class runs on Dec 9), the owner's close of #906
+  at 15:40:12Z on that evidence, the ruling that the close audit's
+  VIOLATION line for #906 is expected (a deliberate non-standard
+  close: no clean window was ever observed while the tracker was
+  open, because the remedy ended the burst first), and the responder
+  guidance that the 2026-12-10 patrol's fifth tracker for the burst's
+  tail is expected - keep it open until the 2026-12-11 08:13 UTC
+  patrol posts the first clean-window all-clear, then close on that
+  comment.
+- `docs/slo.md`: the alert-coverage gap entry's patrol narration
+  gained the end-of-burst sentence (ended 2026-12-09 by remedy,
+  tracker #906 closed 15:40:12Z, record finalized not rotated, first
+  clean window 2026-12-11), so the SLO doc's coverage claim is dated
+  rather than open-ended.
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py`: a new
+  fifth-day test group (9 tests) pins the finalized state - the
+  heading, the boundary run ids, the policy id, the close timestamp,
+  the finalized clause, the audit ruling, the responder guidance, the
+  Dec-9 day count, and the slo.md end-of-burst sentence - and an
+  `assertNotIn` pair fails if either stale present-tense phrase
+  returns.
+- The burst ended on 2026-12-09 by root-cause remedy, and the owner
+closed the count-record tracker #906 at 15:40:12Z on that evidence.
+The runbook's recorded close contract (the clean-window all-clear
+comment) was never satisfied - no clean window was observed while the
+tracker was open, because the remedy ended the burst before any
+patrol window could come back clean - so the close audit correctly
+reports the close as a VIOLATION with no ruling recorded anywhere.
+Meanwhile the runbook still described #906 as the live count record
+in two places, and the 2026-12-10 08:13 UTC patrol (whose 26-hour
+lookback still contains the Dec-9 pre-14:54Z in-class runs) finds no
+open tracker and files a fifth one: a responder reading the runbook
+first would expect a continuation comment on #906 that can never
+arrive. This repository deliberately has no live-fetch liveness guard
+on the tracker contract, so the drift pins are the only automated
+defense; the suite pinned the pre-finalized state as green, which is
+the same silence the pins exist to break. The wording adopts the
+finalized form the console-marketplace runbook merged for the same
+owner action in the same hour (its PR #1259, tracker #1238), so the
+sibling repositories' records read the same class the same way.
+- `runbooks/scheduled-workflow-failure.md` gained a "The burst's
+  fourth day, and the patrol's first comment-continuation
+  (2026-12-09 record)" subsection recording the patrol's fourth
+  consecutive daily detection: run 48260730204 (2026-12-09 08:25:41
+  UTC, schedule, success, `action: comment`) found 64 in-window runs
+  across 12 branches (39 on 2026-12-08 through 18:43:34Z, 25 on
+  2026-12-09 through 07:42:26Z; PR Verifier 24, Copilot PR Automation
+  20, Greetings 10, AI Fix with Copilot 10) and - unlike the three
+  filings before it - commented the window on the open Dec-8 tracker
+  #906 instead of filing a fifth issue, because the 04:31:44Z bare
+  reopen of #909's 19:00:43Z keyword close held.
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py` pins the
+  new record (heading, run id, comment anchor, run count, branch
+  count, the `action: comment` summary, the #909 close / 04:31:44Z
+  reopen causal chain, and the zero-success streak's dated anchor) so
+  the firing history cannot silently regress to a three-day framing
+  and the reopen rule's positive control cannot be dropped.
+- The 2026-12-08 record ends at the patrol's third firing, which filed
+a fresh tracker because the Dec-7 one had been keyword-closed. The
+burst ran into a fourth day and the patrol fired again, but this time
+the dedup arm found the reopened #906 open and commented instead -
+the first time in this burst the count record continued on one
+timeline rather than forking. That difference is operational
+evidence, not routine dedup: it is the positive control for the
+reopen rule the prior records could only state (reopen a prematurely
+closed tracker bare, and the next patrol continues it), it proves the
+patrol's comment path works on a live tracker (the clean-window
+comment arm of the close condition has never fired on this burst),
+and a reader re-verifying the runbook against the Actions API on
+2026-12-09 finds 64 in-class runs and a fourth dated comment the
+record was silent about. The classification was re-derived per the
+ladder, not inherited (zero-jobs signature on the newest window run
+48254268894; sibling-correlated across all five siblings through
+06:16-09:05Z the same morning; zero `pull_request_target` successes
+org-wide since 2026-12-02T06:02:28Z), so the response ladder's
+no-workflow-churn step still applies.
+- `runbooks/scheduled-workflow-failure.md`: the sixth-day record's
+  responder guidance (keep #945 open until the 2026-12-11
+  clean-window all-clear) is now quoted inside a blockquote that
+  carries its superseded marker, and a new dated subsection after it
+  ("#### The owner closed the fifth tracker as detector replay
+  (2026-12-10 second record)") records the owner's close of #945 at
+  2026-12-10T14:35:01Z: the closing rationale (detector replay, not
+  a live incident - the per-repo `pull_request_target` Actions
+  policy 28097 already fixed the root cause on 2026-12-09, current
+  runs healthy, the patrol's 26-hour lookback still reaches
+  pre-policy runs), the org-wide sibling closes in the same minute
+  (console#25661, console-marketplace#1276, console-kb#4143,
+  docs#7882; kubestellar-mcp#1502 reopened and open), the ruling
+  that the close audit's VIOLATION line for this close is expected
+  (the #906 precedent for evidence-backed non-standard closes), the
+  fact that the promised 2026-12-11 clean-window artifact cannot
+  land (the patrol's resolution step comments only on an open
+  tracker, and every tracker in the line is closed), the triage rule
+  for a future patrol re-file (close as duplicate of the resolved
+  root cause per the ruling, not a new burst cycle), and the note
+  that the owner's named detector follow-up (ignore runs older than
+  the policy's activation; per-repo dedupe) had no open tracker in
+  any of the six kubestellar repositories as of 2026-12-10 ~15:00Z.
+- `scripts/test_patrol_first_run_recurrence_doc_drift.py`: a new
+  replay-close test group (9 tests) pins the record - the heading,
+  the close timestamp, the superseded marker, the policy remedy, the
+  sibling-closes line, the expected-audit ruling, the
+  unreachable-all-clear statement, the re-file triage rule, and the
+  untracked-followup note - so the owner's override of the
+  sixth-day guidance cannot silently drop out of the record chain.
+- The sixth-day record's responder guidance was committed at
+14:24:29Z (`ef8cf64`); the repository owner overruled it eleven
+minutes later by closing #945 directly (14:35:01Z, `not planned`,
+with a documented rationale), and the record reached `main` only
+with PR #950's merge at 14:36:41Z, roughly 100 seconds after the
+close. The runbook on main therefore taught a contract the
+owner had just overridden: it told a responder to keep a closed
+tracker open, warned that any early close was a contract violation
+without recording that the owner's own close was exactly that, and
+promised a 2026-12-11 clean-window all-clear comment that the
+patrol's workflow structurally cannot post on a closed tracker line
+(the resolution step is gated on an open dedup issue). A responder
+triaging the next patrol re-file (the 26-hour lookback still holds
+pre-policy tail runs) would have followed the runbook into waiting
+for an artifact that never arrives. This repository's
+incident-record discipline puts each state change of the tracker
+line in the runbook with drift pins; the owner's ruling is the
+latest state change and the pins are the only automated red.
+- `.github/workflows/validate-formulae.yml`'s "Enforce shell coverage
+  gate" step raises `SHELL_COVERAGE_MIN` 80 -> 95, the re-derivation
+  issue #1004's recommendation names now that the gate's denominator
+  is clean: with the `\.py` exclusion landed in the same PR, the
+  observed main floor is 97.69% (1013/1037 lines, identical on main
+  runs 49070714499, 49083646695 and 49088731100 across two different
+  head commits), so 95 keeps run-to-run variance headroom below the
+  floor while closing most of the ~14-point band the polluted
+  denominator left unmeasured (the 80 of issue #990 was calibrated
+  against the 82.36%-reading aggregate, which was really ~80% of real
+  shell lines). The step's comment records the calibration evidence.
+- `scripts/test_shell_coverage_ratchet_wiring.sh` (new): pins that the
+  workflow's ratchet value stays at or above the clean calibration,
+  red-first verified (it fails against a workflow still carrying
+  `SHELL_COVERAGE_MIN: "80"`), the same discipline
+  `scripts/test_validate_formulae_kcov_pin.sh` applies to the kcov
+  clone's SHA pin.
+- `scripts/shell_coverage_gate.sh`'s header comment (the `--help`
+  usage text) now states the 95 ratchet and its clean-denominator
+  calibration instead of the pre-#1004 80/82.36% numbers.
+- The 60 -> 80 ratchet (issue #990) was set while kcov's experimental
+Python instrumentation was folding 175 dead `.py` lines into the
+merged `percent_covered`: 83.58% reported meant only ~80% of the
+actual shell lines were covered. Leaving the gate at 80 after the
+denominator is cleaned would keep a ~14-point band in which a real
+shell regression lands green, which is the exact regression class the
+ratchet exists to catch. Re-deriving in the same PR (rather than a
+follow-up) also keeps the value and the denominator semantics in one
+reviewable unit: no green run ever exists with a clean denominator
+guarded by a polluted-calibration ratchet.
+- `.github/workflows/startup-failure-patrol.yml` gained the "Audit
+  closed burst trackers" step after the patrol-summary step
+  (`if: always() && steps.list.outcome == 'success'`): the live
+  `--audit` mode of the tested
+  `scripts/check_burst_tracker_closes.py` now runs on every successful
+  patrol run, so a collateral close of a burst-tracking issue (keyword,
+  Development-side connection, sweep close, or direct close) is
+  observed automatically within one patrol run instead of only by a
+  lane reading the tracker by hand. Historical violations are reported
+  and exit 0; only a failed query reds the job.
+- `runbooks/scheduled-workflow-failure.md`: the Closing the Loop
+  bullet's "specified to run from the patrol workflow after a
+  workflows-capable lane wires it" hand-off wording flips to the wired
+  step, keeping the by-hand command as the between-runs path.
+- `scripts/test_patrol_fix_verification_doc_drift.py`: three new pins
+  keep the wiring (the step name, the script invocation, the
+  list-success guard) and the runbook's wired wording from quietly
+  regressing.
+- The script half's own changelog (changed-burst-tracker-close-audit.md)
+left the workflow wiring as "specified in the runbook for a
+workflows-capable lane, the same hand-off shape the parity gate used".
+The three premature closes of 2026-12-07 and the Dec-8 close that
+killed the Dec-7 tracker (#893's `Closes #890` with the burst live,
+forcing the patrol to file #906 as a third tracker) all landed between
+patrol runs, invisible until a lane read the tracker by hand. The
+wiring closes that hand-off: the audit observes every patrol run, and
+the runbook records it as landed rather than owed. This change wires
+the observer only; it does not respond to the burst itself (external,
+sibling-correlated; response step 2 applies).
+- `scripts/check_workflow_paths.py --pr-filter-parity` (the mode #866
+  shipped fully tested but unwired) now runs as a step of the
+  `workflow-paths` job in `actionlint.yml`, as a sibling of the
+  path-filter, job-timeout, action-pin and push-concurrency gates. That
+  job's own `paths:` filter covers `.github/workflows/**`, so the next
+  one-sided edit of a `on.push.paths` list or a `dorny/paths-filter`
+  block (the #722/#731/#830 drift shape) fails on the PR that
+  introduces it, with a `workflow PR-filter parity gate: FAIL` banner -
+  previously the only live catch for a workflow-file-only PR was the
+  daily scheduled run or a local invocation.
+- `docs/slo.md`'s Workflow-lint health bullet and the failure runbook's
+  triage step 10 drop the "not yet invoked by any workflow" /
+  "not yet wired" pending clauses and restate the coverage as live,
+  the flip-path `scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`
+  was built to force; both docs keep linking #869, the folded spec
+  tracker, as its `test_docs_name_the_tracker` requires in either
+  wiring state.
+- The gate's only wired invocation (`test_repo_workflows_pass_parity_today`
+inside `validate-formulae.yml`'s unit-test arm) is gated by that
+workflow's dorny paths-filter, which does not match a workflow-file-only
+PR - the exact PR shape that produces the parity drift - so until this
+step landed, drift on that shape was invisible at review time. The
+wiring was spec'd verbatim in #869 and handed to the workflows-capable
+lane (folded into #880's tracker comment) because the quality lane's
+token cannot push `.github/workflows/**`.
+- Refs #869 (wiring half; the script half landed in #866).
+- `scorecard.yml` (the last `push`-triggered workflow without one) now
+  declares the same `cancel-in-progress: true` concurrency group its
+  siblings already carry, so a burst of pushes to `main` no longer runs
+  duplicate OpenSSF Scorecard analyses on heads a later commit
+  supersedes.
+- `scripts/check_workflow_concurrency.py` and its tests (the script half
+  that #870 carried) are on `main`, and the gate is wired into
+  `actionlint.yml`'s `workflow-paths` job as a sibling of the
+  path-filter, job-timeout and action-pin gates: the next
+  push-triggered workflow added without a concurrency group fails the
+  `path filters cover invoked files` check with a
+  `workflow push-concurrency gate: FAIL` banner.
+- The gate joined the 100% coverage ratchet (`.coveragerc` and
+  `scripts/coverage_gate.py`'s `--include` default, kept in sync), and
+  `docs/slo.md` records the gate, its job and its failure banner.
+- Every sibling workflow gained its concurrency group through a one-off
+issue (#403, #626), each scoped narrowly enough that `scorecard.yml`
+stayed bare - three separate fixes, one surviving gap. The gate makes
+the class stick the way the timeout and path gates already do here, so
+the gap cannot quietly reopen with the next workflow.
+- Refs #869 (workflow half; the script half landed in #870).
+
+### Fixed
+- `scripts/test_patrol_canary_wiring_doc_drift.py` and
+  `scripts/test_weekly_stale_wiring_doc_drift.py` anchored all four
+  pending-wording pins (two per suite) to their own entry's subject on
+  BOTH sides of the wiring flip, instead of the generic "not yet
+  invoked/wired by any workflow" wording that each suite's regex
+  scanned the whole document for.
+- The #884 class, one step earlier: the parity suite false-positived on
+the daily scheduled `Validate Formulae` run the day its wiring landed
+(fixed for parity only by #891), because its wired-branch
+`assertNotRegex` matched the CANARY_SUMMARY entry's correct pending
+clause five headings away. The patrol-canary and weekly-stale suites
+carried the identical un-anchored shape: the day `alert-canary.yml`
+gains the patrol-liveness or weekly-liveness step, their wired-branch
+assertions would scan the whole of `docs/slo.md` and the runbook and
+fail on whichever sibling entry's clause is still genuinely pending.
+Today each phrase is unique in its document, so nothing is red now;
+the failure fires on the first future entry that reuses the generic
+wording, exactly as it did for parity (#892).
+- `scripts/check_burst_tracker_closes.py`: the live `--audit` mode now
+  reads the closed-issue listing to its end. `audit_repository()`
+  previously issued one `repos/{repo}/issues?state=closed&per_page=100`
+  call with no page loop, so the audit saw only the newest 100 of the
+  listing's ~907 closed items (closed issues AND closed PRs, newest
+  first) - every merged PR pushes roughly 8-10 closed items past page
+  1, and once a closed tracker leaves the first page its premature
+  close produced no verdict while `--audit` still exited clean. The
+  read is now a paged walk (`&page=N` until a short page returns),
+  with a 50-page cap that raises instead of auditing a truncated
+  listing - the same truncation-polarity rule the patrol's list-runs
+  mode carries. Each tracker's comment read stays single-page, now
+  with a measured-bound note beside it (11/2/5 comments across the
+  three then-closed trackers on 2026-12-08).
+- `scripts/test_check_burst_tracker_closes.py`: new
+  `AuditPaginationTests` class - 4 tests pinning the walk: a tracker
+  on page 2 must produce a verdict (red-first against the unpaged
+  original: the pristine code returns none), a 202-item listing stops
+  after its 1-item page 3, an empty first page is a complete read,
+  and a listing still full at the page cap raises "truncated read".
+  The existing `AuditRepositoryTests` fixtures moved to the paged path
+  shape the walk now requests.
+- `runbooks/scheduled-workflow-failure.md`: the audit-script bullet in
+  Closing the Loop now records the paged walk, the loud page cap, and
+  the single-page comment bound, so the next reader knows the bounds
+  were measured, not overlooked.
+- This is the tap-side live instance of the accepted console#25472 gate
+proposal ("production scripts read GitHub REST list endpoints
+page-1-only"), which its instance-3 note named as this follow-up. The
+gate itself (`scripts/check-api-list-pagination.py`, console PR
+#25538) enforces the class for console's surfaces only. The failure
+mode here is silent by construction: a closed tracker beyond page 1 is
+simply omitted from the verdict list, `--audit` exits 0, and the
+runbook's per-day continuity record (#867 -> #890 -> #906) loses its
+close-event receipts as merges accumulate - the defining property of
+the accepted class.
+- The page-cap test's fixture map was shrunk from 50 pages to 3 (the
+  cap is patched down for the test's duration) so the suite's fixture
+  payload stays small.
+- The page walk was restructured from a `for page in range(...)` loop
+  to an explicit `while True` with `break`/`raise` exits. The for-form
+  carried a structurally unreachable range-exhaustion edge (at the
+  final page the walk always breaks or raises, so the for-statement
+  never falls through to its natural end), which left the 100% branch
+  ratchet red at 99% with the single dead arc `157->173`. The
+  while-form has no dead edge: every arc is either the loop-back or an
+  explicit exit, so the ratchet stays honest without any pragma.
+- `AuditPaginationTests` now subclasses `AuditRepositoryTests` instead
+  of copying its `_patch_gh` fixture-map block, which the jscpd
+  duplication ratchet flagged as a new 13-line clone (the suite's
+  baseline is 0).
+- `scripts/check_burst_tracker_closes.py`: both run reads in the
+  `--audit-all-titles` walk (the verifying-runs read and the
+  at-or-after count read) now pass `status=completed` beside their
+  existing filters, so a run that has not concluded yet - the
+  patrol's own in-flight execution carrying the audit, or a queued
+  run - is excluded rather than counted as failed verification
+  (issue #1015). The exclusion is one-sided: a window holding only
+  unfinished work still reads as no verifying run, so the close
+  stays a violation until a run actually concludes.
+- `runbooks/scheduled-workflow-failure.md`: the all-titles audit
+  paragraph gains the completion-filter sentence with the live
+  instance (the 2026-12-13 patrol run judged #985 from inside its
+  own execution, printed the VIOLATION two seconds before that run
+  concluded `success`) and the one-sided polarity rule.
+- `scripts/test_check_burst_tracker_closes.py`: two new regression
+  tests (122 -> 124 in this suite) holding the fixture URL shapes
+  (both reads carry the completion filter, so dropping it from
+  either read fails red) and the one-live-instance polarity (a
+  window holding only an in-flight run stays a violation and the
+  reason line counts no runs it cannot see concluded).
+- `scripts/test_patrol_fix_verification_doc_drift.py`: three new
+  pins (36 -> 39 in this suite) holding the runbook's completion
+  -filter sentence, its one-sided polarity rule, and the #985
+  worked instance to the doc, so the sentence cannot be dropped or
+  weakened.
+- `CONTRIBUTING.md`: local-gates Python count carried 876 -> 879
+  for the five new tests.
+- Issue
+  [#1015](https://github.com/kubestellar/homebrew-tap/issues/1015):
+  on the mode's first wired execution (2026-12-13 08:24:21Z, run
+  49086796294) the audit judged tracker #985 - whose named workflow
+  is the patrol itself - with "1 run(s) ... none concluded success",
+  where the 1 run was the enclosing patrol run, still in flight,
+  which concluded `success` two seconds later. The verdict flipped
+  to OK on the next day's read of the same window with no
+  close-event change: a date-dependent verdict on the exact
+  compliance path the runbook teaches (the next-cron slot that
+  retroactively discharges a keyword close). The fix makes the two
+  reads see only finished work, which cannot create a false pass
+  and only removes the false failure.
+- `alert-canary.yml`'s dedup reads of `check-existing-issue` flipped
+  from a `| sed` pipeline to the capture-then-strip shape the patrol
+  and the alert workflow already use (issue #974, the workflow half
+  the closed record half #975 left specced): all three read sites (the
+  alert-liveness step, the patrol-liveness step and the weekly-stale
+  step's dedup leg) now capture the mode's output into a variable
+  first, so the mode's exit 1 on a dead `gh issue list` query reaches
+  the step and reds the canary. Before, under the steps' default
+  `bash -e` (no pipefail), `sed`'s exit 0 swallowed the mode's fatal
+  exit and a dead dedup query read as *no open issue*, filing a
+  duplicate `Workflow failure:` tracker for an alarm an open issue
+  already tracked - exactly during the API-incident windows the
+  alerting family exists for.
+- `runbooks/scheduled-workflow-failure.md`'s dead-dedup-query
+  paragraph drops the canary carve-out (the canary is back in the
+  failed-query-is-fatal contract the alert workflow and the patrol
+  carry) and `docs/slo.md`'s Alert-canary health entry drops its
+  pending clause, the same-PR doc flip
+  `scripts/test_alert_canary_dedup_read_doc_drift.py` enforces in
+  both directions.
+- `.github/workflows/alert-canary.yml`: the canary's three detector
+  steps (`Check alert workflow ran in last 24h`,
+  `Check startup-failure patrol ran in last 24h`,
+  `Check weekly workflows are not stale`) now carry `if: always()`,
+  the guard the summary step already had. Every alarm branch in these
+  steps exits 1 by design after filing or commenting on its tracker,
+  and under GitHub Actions' default step behavior a failed step skips
+  every later unguarded step - so the day a detector fired, the
+  canary would have blinded itself to every later window in the same
+  run (the mcp sibling fired exactly this suppression live:
+  kubestellar-mcp#1590). With the guard, each step's own exit
+  contract is unchanged (a detected window still reds the job and
+  still files its tracker); only whether later steps run changes.
+- `docs/slo.md`: the canary-record paragraph now records that the
+  three detector steps carry the guard and the windows are measured
+  independently.
+- Issue
+  [#987](https://github.com/kubestellar/homebrew-tap/issues/987): the
+  suppression chain was armed but unfired in this repository (both
+  canary failures so far failed on the last step); the sibling
+  repository's identical wiring skipped a seven-workflow measurement
+  on the one day a detector fired. The guard keeps the property "a
+  detected window never suppresses another detector's measurement"
+  true as steps are added, the same property console's patrol and
+  docs' canary carry on their equivalent steps.
+- `scripts/workflow_failure_notify.sh`'s `canary-run-count` and
+  `patrol-canary-run-count` modes read the exact in-window run count
+  from the Actions API's server-computed `total_count` field
+  (`gh api repos/<repo>/actions/workflows/<file>/runs?created=<ISO>..*&per_page=1`)
+  instead of counting the runs `gh run list --limit 100` happens to
+  fetch. The failed-query-is-fatal contract, the single
+  `run_count=<N>` stdout line, and the stderr passthrough for gh
+  warnings are unchanged.
+- `scripts/test_workflow_failure_notify_run_count.sh` and
+  `scripts/test_workflow_failure_notify_patrol_canary.sh`: the argv
+  pins move to the `gh api` shape (workflow-scoped endpoint,
+  `created=<ISO>..*` range, `per_page=1`, `.total_count` projection),
+  and each gains the red-first Case 1c: a window holding 150 runs must
+  print `run_count=150`, which the page-counting mode cannot produce.
+  `scripts/test_workflow_failure_notify_canary_summary.sh`'s no-leak
+  stub follows the new invocation shape.
+- `docs/slo.md` (CANARY_SUMMARY entry) and
+  `runbooks/scheduled-workflow-failure.md` (canary section): the count
+  is stated as the API's exact window total, with both prior page-
+  ceiling states recorded (the pre-#899 any-age page and #899's
+  window-bounded page that still reported `min(runs_in_window, 100)`).
+- Bounding the fetched page to the window server-side (#899) made the
+page a window page, but counting a page can only ever produce a page
+count: `--limit 100` plus a jq `length` reports
+`min(runs_in_window, 100)`. Verified live on 2026-12-08, the mode
+printed exactly `run_count=100` while the same window's Actions-API
+`total_count` was 116+ (every completed run of a watched workflow
+spawns one alert-workflow run, and the burst class makes watched-workflow
+completions frequent). The runbook and the pending CANARY_SUMMARY
+record's spec both teach that number as the canary's measured window,
+so the count is read from the API's own total, which is exact with no
+pagination loop and no client-side window filter to keep in agreement
+with the server boundary. The alarm decision (`-gt 0`) was never wrong
+under either prior state; only the reported number was.
+- `scripts/workflow_failure_notify.sh`'s `canary-run-count` and
+  `patrol-canary-run-count` modes pass their lookback window
+  server-side (`gh run list --created >=<ISO>`, the Actions runs API's
+  `created=` parameter) in addition to the existing client-side jq
+  window filter, so the counted 100-run page is bounded to the window
+  by the API. Both filters state the same boundary timestamp.
+- `scripts/test_workflow_failure_notify_run_count.sh` and
+  `scripts/test_workflow_failure_notify_patrol_canary.sh` pin the new
+  argv shape: the `--created` flag, its UTC-ISO value shape, and the
+  equality of the `--created` boundary with the jq filter's boundary.
+- `docs/slo.md` (CANARY_SUMMARY entry) and
+  `runbooks/scheduled-workflow-failure.md` (canary section) state the
+  count as a window count and teach the page-ceiling reading for older
+  run logs.
+- The count's page (`--limit 100`) was spent on the newest runs of any
+age, with the window applied client-side afterwards — the exact
+#846 page-ceiling defect class the patrol's `list-runs` fixed first.
+On 2026-12-07 the watched alert workflow produced 182 runs in 24h
+(every completed run of a watched workflow spawns one alert-workflow
+run), and the canary's `Alert workflow runs since …` echo read `100`:
+a page ceiling, indistinguishable from a day with exactly 100 runs.
+The `-gt 0` alarm decision was never wrong (a ceiling still exceeds
+zero), but the same count is what the future `CANARY_SUMMARY` record
+will report and what the runbook teaches as the canary's measured
+window, so the class is closed at the query before the record
+inherits it.
+- `.github/workflows/alert-canary.yml`: the canary's `Check for stuck
+  queued runs` step now catches the `stuck-queued-count` mode's fatal
+  exit and writes `status=query_error` / `count=unknown` to
+  `$GITHUB_OUTPUT` before its own exit 1, instead of capturing the
+  mode's output in a plain `COUNT=$(...)` whose propagated exit kills
+  the step under the step's default `bash -e` before any output write.
+  Before, a dead stuck query left both record legs at their `unknown`
+  defaults while `docs/slo.md`'s Alert-canary entry and the failure
+  runbook's canary section teach `stuck_status: query_error` as the
+  dead-query signal a triager reads in the record - a documented
+  value the wiring could never produce. The job still reds on the
+  stuck step itself (the failed-query-is-fatal contract is
+  unchanged); only the record becomes truthful.
+- `scripts/test_canary_summary_legs_wiring_doc_drift.py`: a new pin
+  (red-first verified against the plain-capture shape) holds the
+  dead-query arm to its ordering - the `query_error` writes must
+  precede the arm's exit 1 - so a future re-edit that re-orders or
+  drops the arm fails the suite rather than silently restoring the
+  unreachable documented state.
+- The reviewer's line finding on PR
+  [#979](https://github.com/kubestellar/homebrew-tap/pull/979): the
+  mode's vocabulary, the summary step's exit-1 arm on
+  `STUCK_STATUS: query_error`, the runbook's triage paragraph and
+  `docs/slo.md`'s how-to-read paragraph all treat `query_error` as
+  observable in the record; the unguarded capture made it dead. The
+  wiring fix keeps the docs' claim true instead of rewording two doc
+  sites to document the gap, the same one-pass shape the weekly
+  step's dead-query arm (its `error >= 1` tally, written before its
+  exit) already carries in the same job.
+- `alert-canary.yml`'s `Check weekly workflows are not stale` step
+  exports `WEEKLY_FILE` before the `weekly-stale` verdict query, not
+  only inside the stale-verdict alarm branch (issue #983, run
+  48943069796): the step's shell `for` loop set the variable but
+  never exported it before invoking
+  `scripts/workflow_failure_notify.sh weekly-stale`, whose
+  `require WEEKLY_FILE` reads the environment - so on the first
+  scheduled run after #972/#977's wiring every one of the four
+  iterations refused with `missing required env var WEEKLY_FILE`, the
+  `|| { failed=1; continue; }` arm reddened the job without a single
+  verdict resolved, and the alert workflow filed
+  `Workflow failure: Alert Workflow Canary` (#983) for a canary whose
+  alert workflow, patrol and summary record were all green.
+- `alert-canary.yml`'s `Emit canary CI-observability summary` step
+  binds `GH_TOKEN` in its env block (issue #982): the job's checkout
+  sets `persist-credentials: false`, so the step's
+  `canary-run-count` re-query was the one credential-less `gh api`
+  call in the job - on the same first scheduled run it refused with
+  `gh: To use GitHub CLI in a GitHub Actions workflow, set the
+  GH_TOKEN environment variable`, and the `|| echo run_count=unknown`
+  fallback recorded `run_count=unknown` on a healthy window, where
+  every sibling query in the job is authenticated. The binding is the
+  one line the three surrounding `gh`-querying steps already carry.
+- New suite `scripts/test_alert_canary_summary_weekly_step_wiring.py`
+  pins both landed shapes to the workflow tree (6 facts): the summary
+  step's `GH_TOKEN` binding and its tested-mode re-query, and the
+  weekly step's export-before-query ordering plus its two tested-mode
+  delegations, so a future edit that re-breaks either step fails CI
+  instead of reddening the daily canary to find out.
+- The suite's step slicer moved to the shared
+  `scripts/lib_alert_canary_step.py` (the `lib_wiring_doc_drift`
+  convention) after CI's jscpd ratchet (baseline 0) caught its inline
+  copy of the patrol suite's helper as a fresh clone; the new module
+  is enrolled in the 100% coverage ratchet in both places the parity
+  suite pins (`.coveragerc` and `coverage_gate.py`), and the
+  `test_alert_canary_patrol_step_wiring.py` suite now imports the same
+  helper instead of carrying its own copy.
+- `CONTRIBUTING.md`: the "unit tests + drift check" comment in the
+  Scripts and workflow gates section said the Python suite runs 577
+  tests; it runs 676 on main (five test files landed since the count
+  was written on 2026-12-08). The count is updated and now states
+  its as-of date plus the way to get the live number (the
+  `UNITTEST_SUMMARY:` line `scripts/unittest_summary.sh` prints), so
+  the next drift is visible to whoever edits it.
+- The count was written as part of the local-gates documentation
+(#910) and was accurate then, but nothing binds it to the suite, so
+every landed test file silently widens the gap - 99 tests of drift
+in two days. The neighboring shell-test count ("36 tests") is still
+correct, which makes the stale Python count more misleading: a
+reader trusting the pair assumes both are current. A contributor
+sizing the suite before a change (the exact reader this section
+serves) is misinformed about scope.
+- `scripts/workflow_failure_notify.sh`'s `check-existing-issue` mode
+  makes a failed `gh issue list` query fatal: exit 1 with a diagnostic
+  on stderr (`gh issue list failed for repo=… workflow=…`), never an
+  `exists=false` line. gh's stderr is captured to a scratch file and
+  passed through on success (a successful query that warns on stderr
+  can no longer pollute the `issue_number` line), and `GH` is honoured
+  so tests can stub the binary — the same `GH` override the
+  canary-run-count/patrol-canary-run-count/weekly-stale modes already
+  accept.
+- `scripts/test_workflow_failure_notify_check_existing.sh`: two new
+  cases. Case 6 (dead query) pins exit 1, the diagnostic, and the
+  absence of any `exists=`/`issue_number` line on stdout; case 7
+  (warned-but-successful query) pins the stream separation — stdout
+  stays exactly the two-line `$GITHUB_OUTPUT` contract while the
+  warning stays visible on stderr. Red-first verified: case 6's three
+  assertions fail against the pristine mode (it printed `exists=false`
+  and exited 0).
+- `runbooks/scheduled-workflow-failure.md`: a triage paragraph for the
+  new failure mode — a red alert/patrol/canary run whose
+  `Check for existing open issue` step log says `gh issue list failed`
+  is the dead dedup query, nothing was filed by that run, and the
+  response is to re-run once the `gh` failure clears and check the
+  open tracker before re-filing.
+- The dedup mode is shared by three workflows
+(`scheduled-workflow-failure-issue.yml`, `startup-failure-patrol.yml`,
+`alert-canary.yml`), and it was the one query mode in the script
+without a failed-query-is-fatal policy: `canary-run-count`,
+`patrol-canary-run-count`, `weekly-stale` and the patrol's `list-runs`
+all exit 1 on a dead query, but `check-existing-issue` handed gh's
+failure to the empty-`$existing` branch — `exists=false`, exit 0. Every
+calling workflow reads that as "no open issue", so a transient `gh`
+failure (rate limit, API outage, expired token) makes the alert
+workflow and the patrol each file a duplicate tracker for a burst an
+open tracker is already tracking, and the canary open a second
+workflow-failure issue for an alarm it already filed. Duplicate
+trackers have a real cost here: the patrol comments on the issue its
+dedup finds, so a duplicate filing splits one burst's timeline across
+two issues, and the 2026-12-07 close audit (#897) already had to chase
+which tracker carried which evidence. A dead query that reads as "no
+open issue" also inverts the runbook's dedup guarantee at exactly the
+moment (an API outage) when several watched workflows are likely to
+fail together.
+- `scripts/check_burst_tracker_closes.py` (`--audit-all-titles`): a
+  deliberate close's verification window now opens at the tracker's
+  own **filing instant** instead of the close instant. The close
+  instant as that bound inverted the contract: a close that follows
+  its verifying run - the only compliant ordering - could never see
+  that run, because the run happened before the close. Live today,
+  tracker #995 (`Workflow failure: Validate Formulae`, filed
+  04:14Z, repaired by the #994 merge 05:13Z, verified green on
+  `main` at 05:15Z, closed 05:45Z with the run cited in its closing
+  comment) read as a ZERO-runs VIOLATION on the mode's first live
+  day. With the filing bound the same live read reports it OK and
+  the genuine #985 keyword close stays a violation (the record moves
+  from 2 violations to 1, the measured delta on the 20-tracker
+  walk). Keyword-shaped closes with a readable commit keep the exact
+  close-instant window (the same second the keyword applies the
+  merge - the #983/#985 catch is unchanged), and
+  `classify_tracker_close` gained a `window_started_at_filing` flag
+  so each verdict's reason line names the window that judged it
+  (`at or after the tracker's filing` vs `at or after the fix
+  merge <sha>`); without the flag the wording is byte-identical to
+  before.
+- `runbooks/scheduled-workflow-failure.md` (Closing the Loop): the
+  all-titles audit's fallback sentence now states the filing-instant
+  bound, why the close-instant bound inverted the contract, and the
+  bound's limit (the filing instant is a proxy for the fix instant,
+  so the read stays open-ended from filing - conservative in the
+  compliant direction).
+- `scripts/test_check_burst_tracker_closes.py`: six new checks
+  (116 -> 122) - a `DeliberateCloseWindowTests` class on the pure
+  classifier (the #995 verified-then-closed shape is compliant with
+  the filing window named; a zero-runs deliberate close names the
+  filing window, not the fix-merge line; the
+  runs-exist-none-succeeded arm names the filing bound; and a
+  backwards-compat pin that the default window keeps the keyword
+  reason lines) plus two walk-level fixtures
+  (`test_deliberate_close_reads_runs_from_the_filing_instant` pins
+  the exact `created=<filing>..*` URLs the walk requests - the fake
+  refuses any other path, so the test fails red on the old bound -
+  and `test_keyword_close_keeps_reading_runs_from_the_close_instant`
+  pins the keyword path's close-instant URL). Red-first verified:
+  with the script change stashed, the four filing-window tests fail
+  (the two backwards-compat pins pass on both, by design).
+- `scripts/test_patrol_fix_verification_doc_drift.py`: one new pin
+  (35 -> 36) holding the runbook's filing-instant sentence
+  (`FILING_INSTANT_BOUND_RE`), red-first verified against the
+  pristine runbook.
+- Issue
+  [#998](https://github.com/kubestellar/homebrew-tap/issues/998):
+  the all-titles audit (issue #993's enforcement half, landed with
+  #994) judged every close without a readable commit from the close
+  instant, so the compliant ordering - repair, verify on `main`,
+  then close - was structurally invisible to it: the verifying run
+  always sits before the close. The mode's first live day produced
+  the false line against #995 beside the genuine #985 violation with
+  the identical shape and prefix, teaching readers to ignore the
+  signal, and every future deliberate verified close would have
+  added another standing false line to the record's violation
+  count. The filing-instant bound is the earliest bound the API
+  carries for the fix (a run before the filing cannot be the
+  verifying run of the fix that answered the filing), so the window
+  [filing, ...) is where a correct verification must have happened;
+  measured on the live repository before landing, the single bound
+  change moves exactly one verdict (the false #995 flips to OK) and
+  leaves the genuine #985 and every other tracker's verdict
+  unchanged.
+- `scripts/test_scheduled_workflow_failure_signal_drift.py`: the
+  drift gate's `::warning::` annotation now self-describes the mode
+  it fires in. The enforcement flip (#932, merged as #946) left the
+  annotation text reading "warning-only per
+  kubestellar/console-marketplace#1200" even under `WARNING_ONLY =
+  False`, so a triager reading a failed run's log was told the gate
+  was warning-only at the exact moment it failed them (the
+  reviewer's nit on the flip PR). The mode word is now derived from
+  the switch with a pinned canonical ternary ("enforcing" under
+  `False`, "warning-only" under `True`), so a future flip in either
+  direction carries the annotation's wording with it.
+- `scripts/test_scheduled_workflow_failure_signal_drift.py`: a new
+  suite case (`test_annotation_mode_word_matches_the_switch`) pins
+  the derivation: it slices the `_warn_or_fail` function's own
+  source out of the file (so the test's needles cannot match
+  themselves) and fails if the mode word is hard-coded or the
+  canonical ternary is gone.
+- Fixes the annotation-only nit from the #946 review; the enforcement
+flip itself landed unchanged in #946.
+- `docs/slo.md`, `runbooks/scheduled-workflow-failure.md` and the
+  drift suite's own docstring: the failure-signal drift gate's record
+  no longer promises its verdict fires "in its own PR" unconditionally.
+  Both record surfaces gain a PR-surface caveat naming the #939
+  finding: the suite runs only in `validate-formulae.yml`'s
+  `unit tests + drift check` job, which the dorny `detect-changes`
+  filter gates on PRs, and that filter carries no
+  `.github/workflows/**` entry - so a workflow-file-only PR (the
+  instance-five shape the gate exists to catch) skips the job and
+  merges without seeing the verdict; such a change reaches the gate
+  only on the daily scheduled run or the post-merge push.
+- `scripts/test_scheduled_workflow_failure_signal_drift.py`: a new
+  both-directions pin (`test_pr_surface_caveat_matches_dorny_state`)
+  derives the dorny filter's workflow coverage from
+  `validate-formulae.yml` itself (the wiring-state family's
+  convention: detection on what the filter lists, not on step names)
+  and holds both docs to the matching wording - the caveat present
+  while the filter omits `.github/workflows/**`, removed once a
+  widening edit (or the #939 wiring) covers workflow-only diffs.
+- The gate's PR-time promise was unverifiable where it mattered: an
+operator reading `docs/slo.md` or the runbook's "Keeping the coverage
+lists honest" note would conclude an unwatched scheduled workflow
+warns on its own PR, when a workflow-only diff skips the only job that
+runs the suite (verified live on 2026-12-10: the dorny `any` list
+matches zero entries for such a diff, and README/docs-only PRs skip
+the `unit tests + drift check` job while scripts-touching PRs run
+it). A present-tense coverage claim a workflow cannot honour is the
+same drift the wiring-state doc-drift suites exist to catch for
+canary steps. The #939 wiring half (running the two stdlib-only
+scheduled-workflow suites in `actionlint.yml`'s `workflow-paths` job,
+which does run on workflow-file PRs) is specced in the issue and
+needs a workflows-capable lane; this record half makes the docs tell
+the truth about the gap until then, and the new pin makes the
+wiring PR remove the caveat in the same change instead of leaving a
+stale one behind.
+- On this tree nothing user-visible changes: the gate still runs in
+`validate-formulae.yml`, now enforcing (the rebase rides #946's
+flip and #947's annotation-mode pin; the caveat wording says
+"verdict", which is true in either mode). The full suite is green
+(677 tests). If the #939 wiring lands without its doc edit, the
+new pin fails both docs (the caveat must come out); if the docs are
+reworded away from the caveat while the filter still omits
+`.github/workflows/**`, the pin fails them the other way. Red-first
+verified in both directions: on pristine `main` the new test fails
+(neither doc carries the caveat), and against a simulated widened
+dorny filter it demands the caveat's removal.
+- `scripts/shell_coverage_gate.sh` adds `\.py` to the
+  `--exclude-pattern` it passes to kcov in both argv shapes it
+  produces (the direct per-test invocation and the exported
+  `SHELL_COVERAGE_BASH` child wrapper). `scripts/test_shell_coverage_gate.sh`
+  gains case 24, which asserts both argv records carry the `.py`
+  exclusion (red-first verified against pristine main: both assertions
+  fail there).
+- kcov v43 instruments Python experimentally, so with
+`--include-path=scripts` it registers every `scripts/*.py` file it
+recognizes at 0% in every per-test and child report even though the
+shell suite never executes them. `kcov --merge` then folds those dead
+lines into the top-level `percent_covered` the gate parses: on run
+49088731100's merged report the two registered modules
+(`check_workflow_concurrency.py`: 117 lines,
+`formula_test_fixtures.py`: 58 lines) dragged the aggregate to
+1013/1212 = 83.58% while the shell-only aggregate was
+1013/1037 = 97.69%. Both modules already sit on the Python 100%
+ratchet (`.coveragerc` via `scripts/coverage_gate.py`), so the shell
+gate's denominator carried 175 lines the shell suite can never
+execute - and the 80 `SHELL_COVERAGE_MIN` ratchet (issue #990) was
+calibrated against that polluted denominator. With the exclusion in
+place the number the gate guards means "shell coverage" again, and
+the ratchet is re-derived from the clean denominator in the same PR
+(see `changed-shell-coverage-ratchet-95-1004.md`: 95 against the
+observed 97.69% shell-only floor).
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure.md`: the two
+  PR-filter-parity entries and the push-concurrency entry that cite
+  #869 as the wiring's folded spec tracker now state that #869 closed
+  as complete, and name #870 (script half) and #883 (the wiring
+  itself) as where each half landed. The read of the old wording -
+  "wired per the spec folded into #869" - is that #869 is an open
+  tracker holding a pending spec, which has been false since
+  2026-12-07T02:27:15Z, when the merge of #870 closed it while the
+  parity wiring spec folded into it was still two PRs from landing.
+- `scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`:
+  the `test_docs_name_the_tracker` pin's comment and failure message
+  now describe #869 as the closed record of the wiring rather than
+  "the spec for the pending step", matching the docs it asserts
+  against.
+- Issue #869 closed on 2026-12-07 at the merge of PR #870 (its
+scorecard-concurrency subject) while still carrying three folded
+`docs/slo.md`-component findings, one of which (the PR-filter-parity
+wiring) landed only at 06:22:14Z the same day in PR #883. The wiring
+doc-drift suite keeps both documents honest about the wiring state in
+both directions, but its tracker pin only required the string
+`issues/869` to appear, not that the issue be open, so the docs could
+cite a closed issue as the holder of a pending spec without any gate
+noticing. The suite stays green and the docs stayed misleading in the
+same breath: the exact drift-shape this repository's drift suites
+exist to catch, in the document incident responders read mid-burst.
+The rewording makes the citation self-describing (closed record,
+landed-in pointers), so a reader no longer needs the issue list to
+know whether to expect pending work behind the link.
+- `scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`
+  anchored the wired-branch pins to the parity entry's own subject
+  (`actionlint.yml`'s `workflow-paths` job) on both sides of the
+  wiring flip, instead of the generic "The mode is not yet invoked by
+  any workflow" wording. The unwired branch already had this anchor;
+  the wired branch did not.
+- The day the parity wiring landed (#883), the daily scheduled
+`Validate Formulae` run failed: the wired-branch `assertNotRegex`
+matched the CANARY_SUMMARY entry's pending clause in `docs/slo.md`
+(line 368), wording that is correct while the `canary-summary` step
+of `alert-canary.yml` is still genuinely unwired (#837). The parity
+bullet itself had flipped correctly; the suite false-positived on a
+sibling entry five headings away. The runbook pin had the same latent
+shape against the patrol-canary section's "not yet wired" phrase, so
+both pins are now subject-anchored in both directions (#884).
+- `.github/workflows/startup-failure-patrol.yml`: the `Audit closed
+  burst trackers` step's command moves `--summary` ahead of `--audit`
+  (`check_burst_tracker_closes.py --summary --audit "$REPOSITORY"`);
+  the parser takes `--audit REPOSITORY` (a flag that consumes a
+  value), so the landed `--audit --summary "$REPOSITORY"` order made
+  argparse read `--summary` as `--audit`'s argument and reject the
+  trailing repository with exit 2 - the first scheduled patrol run
+  after wiring PR #972 merged (run 48951952430, 2026-12-12 08:23 UTC)
+  failed on exactly that, before any audit verdict was computed.
+- `scripts/test_audit_summary_wiring_doc_drift.py` gains the
+  argv-order act: a seventh case fails any wiring line whose argv
+  argparse would reject (`--summary` between `--audit` and its
+  repository value), the fact the wiring-act regex alone cannot see
+  because it only checks that the flag appears on the command line.
+  Red-first verified: the pre-#985 workflow line passes every other
+  case and fails exactly this one.
+- `scripts/test_patrol_fix_verification_doc_drift.py`'s close-audit
+  pin and the two docs that cite the step's command verbatim
+  (`docs/slo.md`, `runbooks/scheduled-workflow-failure.md`) follow
+  the fixed order; the runbook's close-audit paragraph now records
+  why the order is not cosmetic and that the drift suite holds it.
+- The wiring PR's CI never executes the scheduled path it lands, so
+only the scheduled run itself proved the argv shape - the third
+first-fire failure of #972's class (#982 the canary's missing
+`GH_TOKEN`, #983 the un-exported `WEEKLY_FILE`, #985 this order),
+each passing every existing suite while reddening (or silently
+mis-recording) the first live run. The operations lane reproduced the
+failure locally on main (`--audit --summary <repo>` exits 2 with
+`argument --audit: expected one argument`; `--summary --audit <repo>`
+runs the audit to completion and emits
+`AUDIT_SUMMARY: {"status":"pass",...}`), and the fix is the one-word
+move that reproduction names. The new drift case holds the class on
+this step: a future wiring edit that breaks the argv again fails CI
+in the PR, not at the next scheduled fire.
+- `scripts/startup_failure_patrol.sh` `list-runs` can no longer
+  report a page cap as a window: the 10-page pagination walk now
+  reads the Actions API's server-computed `total_count` for the same
+  lookback window (the same field `workflow_failure_notify.sh
+  canary-run-count` reads) and exits 1 — with a diagnostic naming the
+  API's window total, the fetched total and the remedy — when the
+  window holds more raw `startup_failure` runs than the cap fetched.
+  A capped walk whose API response carried no `total_count` fails the
+  same way (unverified, never assumed complete). Before this, a
+  window of 1000+ raw runs stopped at the cap with exit 0 and no
+  marker anywhere, so the workflow's `run_count`, the burst body's
+  counts and the `PATROL_SUMMARY` record all carried the cap as if it
+  were the window, dropping the oldest runs that establish burst
+  duration.
+- The `--jq` projection emits a `# window_total <n>` marker line
+  (stripped from stdout like the existing `# page_runs` marker), so
+  the cross-check needs no extra API call.
+- `scripts/test_startup_failure_patrol.sh` gains five new case
+  groups (capped-and-truncated fails with both totals, capped-and-
+  complete stays exit 0, capped-without-total_count fails as
+  unverified, the markers never reach stdout, and the capped pages'
+  argv keeps the `created=`/`status=`/`per_page=` query shape the
+  total describes). Red-first verified: 9 assertions fail against
+  the pristine script.
+- `runbooks/scheduled-workflow-failure.md` documents the new red-run
+  mode (`page cap truncated the window`) beside the canary's
+  dead-query paragraph, and `docs/slo.md`'s Burst-patrol health entry
+  records that a capped window now surfaces as `query_error`/run_count
+  `unknown` in the `PATROL_SUMMARY` record rather than as a burst
+  with a silently short count.
+- The patrol is the only detector for the `pull_request_target`
+`startup_failure` burst class, and its window count is the number the
+burst-tracking issue, the runbook's incident records and the SLO
+records all teach. #846 fixed the one-page ceiling (107-run burst);
+#899 and #903 closed the same class for the canary's count; the
+10-page cap was the remaining tier, silent by construction: the stop
+condition (`page_runs < per_page`) is exactly what does not hold when
+the cap ends the walk, and nothing compared the fetched total with
+the window the API itself counted. The org-wide burst class scales
+with PR traffic (141 raw runs in 48h at the time of the fix), so a
+1000+ run window is the big-day case the cap exists for, and it is
+the day the patrol's counts matter most.
+- `scripts/test_scheduled_workflow_failure_signal_drift.py`: the
+  #939 PR-surface caveat's derivation gained its second surface.
+  `_dorny_covers_workflows` (the dorny `detect-changes` filter read
+  #940 landed) decided the caveat alone, but the #939 recommendation
+  is to run this suite from `actionlint.yml`'s `workflow-paths` job -
+  a wiring shape that filter read cannot see. A landed actionlint
+  step would therefore have left both docs' caveat in place forever:
+  the pin the #940 record promised "flips honestly" could not flip.
+  The covered verdict now reads both surfaces
+  (`_pr_verdict_reaches_workflow_only_prs`), the new
+  `_actionlint_runs_this_suite` detector keys on an executed workflow
+  line invoking this suite (either the `-p` discovery pattern or a
+  direct `python3 scripts/test_...py`, comments excluded - the same
+  comment-does-not-wire rule `lib_wiring_doc_drift.invocation_lines`
+  applies), and four new tests pin the flip in both directions.
+- `docs/slo.md`, `runbooks/scheduled-workflow-failure.md`: each
+  caveat paragraph now names the actionlint `workflow-paths` job as
+  the #939 fix and states that the suite derives the caveat from both
+  surfaces, so the wiring PR must drop the caveat in the same change.
+- The #940 record landed the caveat pin with a one-surface detector
+while the issue's recommended fix lives on the other surface. That
+asymmetry mattered the moment a workflows-capable lane picked up the
+wiring: the step would have made the caveat false (a workflow-only
+PR would then see the verdict) while the pin still demanded it in
+both docs - the exact "landed fix described as a gap" mirrored drift
+the caveat test's own failure message names. The detector needed to
+know the wiring shape it was waiting for, or its promise to flip was
+unreachable. This is the pushable half of #939: the workflow step
+itself still lives under `.github/workflows/**`, which this lane's
+token cannot push, and stays specced in the issue for a
+workflows-capable lane or a maintainer.
+- On this tree nothing user-visible changes: the caveat stays (both
+surfaces unwired, `test_real_actionlint_today_carries_no_wiring_step`
+pins that read) and both docs carry it. The suite grows 10 -> 14
+tests. Red-first verified: a detector stubbed to always-False fails
+the two flip tests; a never-matching regex fails the same two; a
+detector that drops the comment filter fails the comment-only test;
+and on a tree with the recommended step planted in `actionlint.yml`
+the caveat test fails both docs with the drop-the-caveat message,
+which is what the wiring PR will see and act on.
+- `docs/slo.md`: three passages still described landed wiring as
+  pending after PR #972 flipped the drift-pinned clauses. The
+  Alert-canary health entry opened "will have the matching
+  structured-summary record ... once the workflow step that invokes it
+  lands" and carried two more "will carry" / "once the record is
+  wired" hedges; the weekly-liveness entry said the canary watches the
+  alert workflow "and, once the #837 wiring lands, the patrol"; and the
+  canary entry's watchdog sentence was a garbled fragment ("no
+  structured record once the patrol's lands") that reads as a
+  broken edit of an already-pending sentence. All five sites now state
+  the landed state (the step exists in `alert-canary.yml` and the
+  patrol-liveness step landed with #837's merge `ad002f0`), and the
+  garbled sentence is repaired into a readable past-tense claim.
+- The wiring-doc drift suites pin only two exact clauses per entry - the
+"not yet invoked by any workflow" sentence and the grep-only-the-test-
+suite diagnostic - so a wiring PR that flips those two while leaving
+the surrounding future-tense scaffolding (entry-opening "will have ...
+once ... lands", "will carry", "once the record is wired", "once the
+#837 wiring lands") passes every gate while the entry still teaches
+that the record does not exist yet. A reader of `docs/slo.md` today
+learns that the canary's own outcome record and the patrol's liveness
+coverage are still to come, when both landed on 2026-12-11 (#972
+merged 20:13Z, #837's wiring #968 merged 15:15Z). The drift suites
+stay green both before and after this change (the flipped clauses they
+pin are untouched); this is prose accuracy, not a wiring change.
+- `scripts/test_lib.sh`'s `assert_grep`, `assert_contains`, and
+  `assert_not_contains` helpers no longer pipe `printf` into
+  `grep -q`. Under `set -o pipefail`, `grep -q` exits as soon as it
+  matches while the writer is still writing, so the writer can take
+  SIGPIPE (exit 141) and the whole pipeline reports failure even with
+  the needle present: a false negative at roughly 0.5-1.5% per call on
+  the ~30-38KB haystacks the usage-header assertions feed in. The
+  helpers now pipe to plain `grep`/`grep -F` with stdout redirected to
+  /dev/null, which reads all stdin, cannot race the writer, and keeps
+  exit-status semantics identical.
+- `scripts/test_test_lib.sh` gained a SIGPIPE-race regression test
+  that hammers each helper 2000 times with the repository's largest
+  shell script as the haystack. Red-first verified: the `grep -q`
+  shape returns 78 wrong verdicts in 6000 iterations; the fixed shape
+  returns zero.
+

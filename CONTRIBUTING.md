@@ -51,8 +51,8 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (886 tests at the
-# 2026-12-13 count; scripts/unittest_summary.sh prints the live tests_run
+# "unit tests + drift check": all scripts/test_*.py (924 tests at the
+# 2026-12-14 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
 # from the suite) + coverage ratchet
@@ -80,6 +80,33 @@ delegate to, so they print the same `UNITTEST_SUMMARY:` /
 ratchet applies to `scripts/` as a whole — a new helper imported by a
 discovered test is included in the denominator, which is why the
 `requirements-dev.txt` install comes first.
+
+## Changelog fragments
+
+Every PR that changes anything a reader of this tap's history would care
+about (scripts, workflows, docs, formula structure - not the
+GoReleaser-managed version/URL/checksum bumps) ships **one fragment**
+under `changelog.d/` named `<category>-<slug>.md`, where `<category>` is
+one of `added`, `changed`, `fixed`, `improved`, `removed`, `security`
+(`improved` folds under Fixed, `removed` under Changed; there is no
+"Improved"/"Removed" subsection). The fragment body is bullets or prose
+only - **no `##` section headers inside the file** (the filename prefix
+already encodes the category; a fragment carrying its own headers fails
+the fold).
+
+The fragment is **folded into `CHANGELOG.md`'s `[Unreleased]` section**
+in the same PR that lands it:
+
+```bash
+python3 scripts/assemble_changelog.py          # fold + consume
+python3 scripts/assemble_changelog.py --check  # CI's drift gate (fails on unconsumed fragments)
+```
+
+`Validate Formulae`'s `unit tests + drift check` job runs the `--check`
+mode on every PR and daily, so a PR that lands a fragment without
+folding it reddens CI (the rule and its consumer landed together as
+#1003's option A; the tap's 63 pre-consumer fragments were folded once
+with `--strip-headers` in the same change).
 
 ## Release sync
 
