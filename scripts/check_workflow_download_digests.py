@@ -43,7 +43,7 @@ import re
 import sys
 from pathlib import Path
 
-WORKFLOW_DIR = ".github/workflows"
+from lib_workflow_steps import iter_workflow_steps
 
 # A run-time release-asset fetch: a github.com releases/download URL.
 RELEASE_ASSET_RE = re.compile(r"releases/download/")
@@ -58,9 +58,6 @@ VERIFY_RE = re.compile(
     r"(?:sha(?:256|512|1)?sum|md5sum|b2sum)[ \t]+-[a-zA-Z]*c|--require-hashes"
     r"|[A-Z_]*SHA(?:256|512)?[A-Z_]*\s*\}?\s*\S*\s*\|?\s*(?:sha(?:256|512)?sum|md5sum)"
 )
-
-# A step header: six-space `- name: ...` bullet (the mode-env gate's shape).
-STEP_SPLIT_RE = re.compile(r"\n(      - name: )")
 
 
 def step_downloads(step_text: str) -> list[str]:
@@ -87,24 +84,16 @@ def step_verifies(step_text: str) -> bool:
 def check_all(root: Path) -> list[str]:
     """Human-readable violations for every workflow under root (empty = clean)."""
     violations: list[str] = []
-    wf_dir = root / WORKFLOW_DIR
-    for path in sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml")):
-        text = path.read_text(encoding="utf-8")
-        chunks = STEP_SPLIT_RE.split(text)
-        # chunks: [before-first-step, header, body, header, body, ...]
-        for i in range(1, len(chunks), 2):
-            header, body = chunks[i], chunks[i + 1]
-            first_body_line = body.splitlines()[0].strip() if body.splitlines() else ""
-            step_name = f"{header.strip()} {first_body_line}".strip()
-            for kind in step_downloads(body):
-                if not step_verifies(body):
-                    violations.append(
-                        f"{os.path.relpath(path, root)}: step '{step_name}' "
-                        f"performs a run-time {kind} fetch with no digest "
-                        "verification in the same step - pin the artifact's "
-                        "digest and check it (sha256sum -c) before executing "
-                        "what the fetch returns"
-                    )
+    for path, step_name, body in iter_workflow_steps(root):
+        for kind in step_downloads(body):
+            if not step_verifies(body):
+                violations.append(
+                    f"{os.path.relpath(path, root)}: step '{step_name}' "
+                    f"performs a run-time {kind} fetch with no digest "
+                    "verification in the same step - pin the artifact's "
+                    "digest and check it (sha256sum -c) before executing "
+                    "what the fetch returns"
+                )
     return violations
 
 
