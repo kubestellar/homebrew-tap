@@ -14,10 +14,13 @@ fetch with no verification); the pinned step (fetch the tarball
 directly, verify ``${ACTIONLINT_SHA256}`` through ``sha256sum -c``)
 reads clean. The synthetic cases pin the parser's contracts the
 sibling gates' suites pin for theirs: comment lines contribute
-nothing, a release-asset fetch and an installer fetch both count, each
-of the accepted verification shapes clears its violation, a fetch in
-one step verified in another still reports (the check is same-step),
-and a workflow with no run-time fetches passes clean.
+nothing on either half (a fetch in a comment counts for nothing; so
+does a checker named in one - the comment-evasion shape review
+reproduced on the gate's first cut), a release-asset fetch and an
+installer fetch both count, each of the accepted verification shapes
+clears its violation, a fetch in one step verified in another still
+reports (the check is same-step), and a workflow with no run-time
+fetches passes clean.
 """
 from __future__ import annotations
 
@@ -152,6 +155,44 @@ class ParseTests(unittest.TestCase):
     def test_require_hashes_counts_as_verification(self):
         self.assertTrue(gate.step_verifies("          pip install --require-hashes -r requirements-dev.txt\n"))
 
+    def test_comment_text_does_not_count_as_verification(self):
+        # The gate's promise is a digest comparison the step *performs*:
+        # a checker name in a comment executes nothing, so an
+        # unverified fetch alongside one still reports. This is the
+        # comment-evasion shape review found on this gate's first cut
+        # (VERIFY_RE ran over the whole step body including # lines
+        # while step_downloads skipped them, letting a comment clear a
+        # fetch the step never verified).
+        unverified_fetch_plus_comment = (
+            "      - name: s\n"
+            "        run: |\n"
+            "          curl -o tool.tar.gz https://github.com/o/r/releases/download/v1/tool.tar.gz\n"
+            "          # remember to sha256sum -c sums.txt before extracting\n"
+            "          tar xzf tool.tar.gz\n"
+        )
+        self.assertEqual(gate.step_downloads(unverified_fetch_plus_comment), ["release-asset"])
+        self.assertFalse(gate.step_verifies(unverified_fetch_plus_comment))
+
+    def test_commented_verification_shape_alone_does_not_verify(self):
+        # The same comment text with no executed checker line: the
+        # comment filter, not the regex's reach, is what keeps the gate
+        # honest, so the comment-only shape must read unverified even
+        # though the identical text appears in the pinned step.
+        commented_only = (
+            "      - name: s\n"
+            "        run: |\n"
+            "          # echo \"${TOOL_SHA256}  tool.tar.gz\" | sha256sum -c -\n"
+            "          echo hi\n"
+        )
+        self.assertFalse(gate.step_verifies(commented_only))
+
+    def test_verification_may_share_a_line_with_a_trailing_comment(self):
+        # A trailing comment after the checker command still leaves the
+        # executed line matched: the filter drops whole-line comments
+        # only, never a command's own tail.
+        trailing = "          echo \"abc  f\" | sha256sum -c - # checked\n"
+        self.assertTrue(gate.step_verifies(trailing))
+
 
 class CheckAllTests(unittest.TestCase):
     """The gate's violations, on synthetic trees and the real one."""
@@ -208,6 +249,31 @@ class CheckAllTests(unittest.TestCase):
         # different step than the fetch.
         self.assertEqual(len(violations), 1)
         self.assertIn("b.yml", violations[0])
+
+    def test_unverified_fetch_with_commented_verification_reports(self):
+        # The comment-evasion shape review reproduced on the first cut:
+        # a release-asset fetch plus a comment naming sha256sum -c
+        # passed clean, because the verification regex read the whole
+        # step body while the fetch regex skipped comment lines. Both
+        # halves now read executed lines only, so the fetch reports.
+        import tempfile
+
+        evasive = (
+            "      - name: Fetch tool\n"
+            "        run: |\n"
+            "          curl -fsSL -o tool.tar.gz \\\n"
+            "            \"https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz\"\n"
+            "          # verify the tarball: sha256sum -c sums.txt\n"
+            "          tar xzf tool.tar.gz\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / ".github/workflows/lint.yml").write_text(_workflow(evasive))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("release-asset", violations[0])
+        self.assertIn("no digest verification", violations[0])
 
     def test_empty_workflow_dir_is_clean(self):
         import tempfile

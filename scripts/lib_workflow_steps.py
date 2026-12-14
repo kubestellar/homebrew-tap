@@ -6,8 +6,9 @@ download-digest gate (``check_workflow_download_digests.py``) both walk
 ``.github/workflows/*.yml`` the same way: split each file on its
 ``- name:`` step headers (the six-space bullet), then pair each header
 with its body and build the display name from the header plus the
-body's first line. The jscpd ratchet (baseline 0) rejected the second
-inline copy, so the walk lives here once - the same ``lib_*`` pattern
+body's first line. The walk lives here once - the mode-env gate's
+inline ``STEP_SPLIT_RE`` copy was migrated onto this module (the
+download-digest gate was born on it), the same ``lib_*`` pattern
 ``lib_gate_doc_drift.py`` set (a sibling module under ``scripts/``
 imported directly, because ``unittest_summary.sh`` discovers suites
 with ``-s scripts``, which puts ``scripts/`` on ``sys.path``; the

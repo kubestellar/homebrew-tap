@@ -17,14 +17,18 @@ release-asset or installer-script fetch (``releases/download/`` URLs,
 or ``raw.githubusercontent.com/.../scripts/download-`` installer
 fetches) and fails when the step performs no digest verification of the
 artifact it downloads. A step counts as verified when the same step
-body contains a digest comparison against the fetched artifact - a
-``sha256sum -c``, a ``<algo>sum -c``, ``--digest``, or a pinned-digest
-variable echoed into a checker (the fix shape #1009's site pin took:
+body's executed (non-comment) lines contain a digest comparison against
+the fetched artifact - a ``sha256sum -c``, a ``<algo>sum -c``,
+``--digest``, or a pinned-digest variable echoed into a checker (the
+fix shape #1009's site pin took:
 ``echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -``).
-Fetching only the installer script is not verification: the installer
-itself fetches the tarball, which is exactly the gap this gate closes
-(#527 filed it; #528 pinned the script URL and deferred the digest
-half; #1009's ruling accepted the standing check).
+Both halves read executed lines only, the same filter: a digest check
+(or a fetch) living in a comment line counts for nothing, so comment
+text cannot satisfy the gate. Fetching only the installer script is
+not verification: the installer itself fetches the tarball, which is
+exactly the gap this gate closes (#527 filed it; #528 pinned the
+script URL and deferred the digest half; #1009's ruling accepted the
+standing check).
 
 Deliberately in scope: release-asset and installer-script fetches only.
 A plain ``actions/checkout``, an image pull, or a package-manager
@@ -60,13 +64,26 @@ VERIFY_RE = re.compile(
 )
 
 
+def _executed_lines(step_text: str) -> list[str]:
+    """The step body's executed lines: whole-line ``#`` comments dropped.
+
+    The same filter on both halves of the check - what the step
+    downloads and what it verifies - is what makes the gate a control:
+    ``step_downloads`` reads executed lines only, so a verification
+    read off a comment line (``# sha256sum -c sums.txt``) would let a
+    step with an unverified fetch pass clean. Nothing executes a
+    comment.
+    """
+    return [
+        line for line in step_text.splitlines() if not line.strip().startswith("#")
+    ]
+
+
 def step_downloads(step_text: str) -> list[str]:
     """The run-time fetch kinds this step performs (release-asset,
     installer-script), from executed (non-comment) lines only."""
     kinds: list[str] = []
-    for line in step_text.splitlines():
-        if line.strip().startswith("#"):
-            continue
+    for line in _executed_lines(step_text):
         if RELEASE_ASSET_RE.search(line):
             if "release-asset" not in kinds:
                 kinds.append("release-asset")
@@ -77,8 +94,13 @@ def step_downloads(step_text: str) -> list[str]:
 
 
 def step_verifies(step_text: str) -> bool:
-    """Whether the step body carries a digest comparison of its fetch."""
-    return VERIFY_RE.search(step_text) is not None
+    """Whether the step body carries a digest comparison of its fetch.
+
+    Executed (non-comment) lines only, the filter ``step_downloads``
+    applies to its fetch kinds: a digest check that lives in a comment
+    verifies nothing, so it does not clear the step's fetch.
+    """
+    return any(VERIFY_RE.search(line) for line in _executed_lines(step_text))
 
 
 def check_all(root: Path) -> list[str]:

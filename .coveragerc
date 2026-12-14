@@ -127,11 +127,11 @@ branch = True
 #   * lib_workflow_steps.py - the shared workflow-step walker (the
 #     ``iter_workflow_steps`` generator yielding each step's path,
 #     display name and body) the mode-env and download-digest gates'
-#     ``check_all`` loops share, extracted when the second inline copy
-#     tripped the jscpd ratchet (baseline 0). Same discovery-imported
-#     duty shape as lib_gate_doc_drift above. A silent regression here
-#     could mis-slice a step for both gates at once while every suite
-#     keeps passing.
+#     ``check_all`` loops share: the download-digest gate was born on it
+#     and the mode-env gate's inline ``STEP_SPLIT_RE`` copy was migrated
+#     onto it. Same discovery-imported duty shape as lib_gate_doc_drift
+#     above. A silent regression here could mis-slice a step for both
+#     gates at once while every suite keeps passing.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
