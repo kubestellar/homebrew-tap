@@ -50,14 +50,13 @@ import unittest
 from lib_alert_canary_step import step_body
 from lib_wiring_doc_drift import ALERT_CANARY, RUNBOOK, SLO_DOC
 
-# The recorded wiring state (#25697 convention): False while no executed
-# line of alert-canary.yml binds CANARY_ACTION - every run reads
-# action "unknown" in the record (the honest not-bound reading). The
-# lane that lands the workflow half flips this to True in the same
-# change that adds the binding (and the alert-liveness step's action=
-# writes); a constant that disagrees with the tree fails in both
-# directions.
-CANARY_ACTION_WIRED = False
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed - the alert-liveness step writes action= to
+# $GITHUB_OUTPUT on every non-error exit path and the summary step
+# binds CANARY_ACTION from it. If either half is ever lost or the
+# writes renamed, this constant disagrees with the tree and the suite
+# fails here in both directions.
+CANARY_ACTION_WIRED = True
 
 _ALERT_LIVENESS_STEP_NAME = "- name: Check alert workflow ran in last 24h"
 
