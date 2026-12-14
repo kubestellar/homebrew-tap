@@ -48,6 +48,40 @@ jobs:
 
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
+# The pre-pin Download actionlint step, verbatim from main before the
+# #1009 site pin (installer-script fetch, bash installer, no digest
+# verification anywhere in the step). The real-repo red-first tests
+# read origin/main when the checkout carries the ref and fall back to
+# this fixture on CI's single-ref checkout, so the pre-pin direction
+# runs everywhere without a network fetch.
+PRE_PIN_ACTIONLINT_STEP = """\
+name: actionlint
+on:
+  push:
+jobs:
+  actionlint:
+    name: lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download actionlint
+        id: get_actionlint
+        env:
+          ACTIONLINT_REF: '03d0035246f3e81f36aed592ffb4bebf33a03106'
+          ACTIONLINT_VERSION: '1.7.7'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o download-actionlint.bash \
+            "https://raw.githubusercontent.com/rhysd/actionlint/${ACTIONLINT_REF}/scripts/download-actionlint.bash"
+          bash download-actionlint.bash "${ACTIONLINT_VERSION}"
+          rm -f download-actionlint.bash
+
+      - name: Run actionlint
+        run: ${{ steps.get_actionlint.outputs.executable }} -color
+"""
+
 INSTALLER_STEP = """\
       - name: Download tool
         run: |
@@ -194,22 +228,44 @@ class RealRepoTests(unittest.TestCase):
         # lands.
         self.assertEqual(gate.check_all(REPO_ROOT), [])
 
+    def _pristine_main_workflow(self) -> str:
+        """The workflow as it sat on main before the pin, when the
+        ref is reachable.
+
+        CI checks out the PR head (often a shallow, single-ref
+        checkout) with no ``origin/main`` ref, so the pre-pin
+        direction falls back to a committed copy of the pre-pin step:
+        the fixed string the gate reported red-first against. The
+        fallback is not a git fetch (a network dependency in a unit
+        test); it pins the same pre-pin shape the red-first run
+        verified live.
+        """
+        import subprocess
+
+        run = subprocess.run(
+            ["git", "show", "origin/main:.github/workflows/actionlint.yml"],
+            capture_output=True,
+            text=True,
+            cwd=REPO_ROOT,
+        )
+        if run.returncode == 0 and "bash download-actionlint.bash" in run.stdout:
+            return run.stdout
+        return PRE_PIN_ACTIONLINT_STEP
+
     def test_pristine_main_tree_reports_the_actionlint_step(self):
         # The other direction of the statement: the workflow as it sat
         # on main before the pin (installer-script fetch, bash
         # installer, no verification anywhere in the step) reports
         # exactly one violation naming the Download actionlint step,
         # so the zero above is the pin doing its job rather than the
-        # gate being blind to the tree's only fetch step.
-        import subprocess
+        # gate being blind to the tree's only fetch step. On CI's
+        # single-ref checkout the pre-pin tree comes from the
+        # committed PRE_PIN_ACTIONLINT_STEP fixture instead of the
+        # unreachable origin/main ref (same shape, same red-first
+        # evidence).
         import tempfile
 
-        orig = subprocess.run(
-            ["git", "show", "origin/main:.github/workflows/actionlint.yml"],
-            capture_output=True,
-            text=True,
-            cwd=REPO_ROOT,
-        ).stdout
+        orig = self._pristine_main_workflow()
         self.assertIn("bash download-actionlint.bash", orig, "pristine step shape must match")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -225,15 +281,9 @@ class RealRepoTests(unittest.TestCase):
         self.assertIn("workflow download-digest gate: OK", out.getvalue())
 
     def test_main_fail_path_prints_the_violation(self):
-        import subprocess
         import tempfile
 
-        orig = subprocess.run(
-            ["git", "show", "origin/main:.github/workflows/actionlint.yml"],
-            capture_output=True,
-            text=True,
-            cwd=REPO_ROOT,
-        ).stdout
+        orig = self._pristine_main_workflow()
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / ".github/workflows").mkdir(parents=True)
