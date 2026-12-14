@@ -2505,4 +2505,27 @@ pin are untouched); this is prose accuracy, not a wiring change.
   `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
   flipped to `True` in the same change, and the slo.md entry plus the
   failure runbook's canary section dropped their pending wording.
+- `scripts/startup_failure_patrol.sh patrol-summary`: the PATROL_SUMMARY
+  record's trailing `action` leg is now guarded. The `PATROL_ACTION` env
+  was read but never validated, so a typo'd binding emitted verbatim at
+  exit 0 as a plausible-looking value, and the crossed status/action
+  pairs the workflow's own step gating can never produce (a `burst`
+  window reading `"action":"none"` - the invisible-filing shape, a run
+  that opened a tracker looking like an idle run in the one grep-able
+  line - or a `pass` window with a filing word) emitted the same way.
+  The mode now carries the same two guards the canary record's action
+  legs gained in #1020 and #1028: a fail-fast vocabulary guard on the
+  six-member `PATROL_ACTION_VOCABULARY` the env contract documents
+  (`none`/`issue`/`comment`/`clean_window`/`skipped`/`unknown`) and
+  status/action pair coherence keyed on the burst arm's step gating
+  (`pass` pairs `none`/`clean_window`/`unknown`, `burst` pairs
+  `issue`/`comment`/`unknown` - never `none` - and `query_error` pairs
+  `unknown`/`skipped`), so an out-of-vocabulary or crossed binding
+  exits 1 before any record is emitted. The absent binding stays the
+  literal `unknown` on every status (by-hand runs are never refused),
+  and every pair the workflow's `PATROL_ACTION` expression can produce
+  still emits unchanged. Regression coverage: cases 18a-18c in
+  `scripts/test_startup_failure_patrol.sh` plus the doc-drift suite
+  `scripts/test_patrol_action_guard_doc_drift.py` holding the two
+  record-reading doc paragraphs to the landed state (issue #1031).
 

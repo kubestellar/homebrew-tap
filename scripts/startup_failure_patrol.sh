@@ -149,7 +149,14 @@
 #                       resolution comment was posted on a still-open
 #                       tracking issue for a clean window, "skipped"
 #                       when a later step was skipped after a query
-#                       error); defaults to "unknown"
+#                       error); defaults to "unknown". Guarded (issue
+#                       #1031): an out-of-vocabulary value exits 1
+#                       before any record is emitted, and a measured
+#                       PATROL_STATUS pins the allowed pairs (pass
+#                       pairs none/clean_window/unknown, burst pairs
+#                       issue/comment/unknown, query_error pairs
+#                       unknown/skipped - the same status/action
+#                       coherence the canary record's legs carry)
 #   GH                - override the gh binary (used by tests)
 #   NOW               - override the timestamp line (used by tests)
 #   PATROL_RUN_URL    - link to the patrol run itself, appended to the
@@ -236,6 +243,25 @@ PATROL_EVENT="pull_request_target"
 # cannot: the endpoint needs an admin-scoped read, which is why the
 # fallback is loud, not silent).
 DEFAULT_POLICY_CUTOFF_ISO="2026-12-09T15:27:20Z"
+
+# The patrol record's run-wide action vocabulary (patrol-summary's
+# PATROL_ACTION leg, the console #25766 record-contract class the
+# sibling repositories each closed - console #25766, docs #7932,
+# console-kb #4197/#4238, kubestellar-mcp #1595, console-marketplace
+# #1335 - and this repository's own canary record closed for its two
+# action legs, #1020 and #1028): the workflow's four measured actions
+# plus the two not-measured states. "none" is a MEASURED clean window
+# the workflow filed nothing about; "clean_window" is the measured
+# clean window that posted its all-clear comment on a still-open
+# tracker (the resolution half no sibling leg carries); "issue" and
+# "comment" are the burst arm's two filings; "skipped" is the
+# alarm-steps-skipped-after-a-dead-query state the workflow's
+# expression writes when the list step failed; "unknown" is the
+# absent binding. One shared constant so the mode's case spelling and
+# the tests cannot drift apart (the same rule STUCK_ACTION_VOCABULARY
+# and CANARY_ACTION_VOCABULARY follow in workflow_failure_notify.sh,
+# and the same value set the PATROL_ACTION env doc above names).
+PATROL_ACTION_VOCABULARY='none|issue|comment|clean_window|skipped|unknown'
 
 # policy_cutoff_epoch_ms <gh_bin> <repo_slug>
 # Resolves the burst cutoff, in epoch seconds, that list-runs filters
@@ -574,6 +600,65 @@ EOF2
     require REPOSITORY
     require PATROL_STATUS
     require RUN_COUNT
+    # The run-wide action leg's vocabulary guard (issue #1031, the
+    # same fail-fast contract the canary's STUCK_ACTION and
+    # CANARY_ACTION guards carry): a typo'd or renamed binding exits 1
+    # without emitting a record that reads as a run that happened. The
+    # case spelling mirrors PATROL_ACTION_VOCABULARY's members
+    # exactly, so the constant and the spelling cannot drift apart
+    # (a re-worded member changes both here and in the tests).
+    patrol_action="${PATROL_ACTION:-unknown}"
+    case "$patrol_action" in
+      none|issue|comment|clean_window|skipped|unknown) ;;
+      *)
+        echo "startup_failure_patrol.sh: patrol-summary: PATROL_ACTION must be one of ${PATROL_ACTION_VOCABULARY} (got '${patrol_action}')" >&2
+        exit 1
+        ;;
+    esac
+    # The run-wide status/action pair coherence (issue #1031, the same
+    # broken-hand-off class the canary's status/action checks reject):
+    # a measured PATROL_STATUS pins what the run-wide action leg may
+    # say, because the workflow writes PATROL_ACTION on the exit path
+    # the burst window selected - the burst steps are gated on
+    # run_count != '0', the clean-window resolution step on
+    # run_count == '0', and both sit behind the list step's success.
+    # A pass window only reaches the arms that cannot have filed
+    # (none, or clean_window when an open tracker got its all-clear);
+    # a burst window always reaches a filing arm, so burst/none is
+    # the invisible-filing shape (a run that opened a tracker reading
+    # as an idle run in the one grep-able line) and burst/clean_window
+    # is a crossed binding; a query_error status never reached any
+    # burst step at all, so only the absent-binding unknown describes
+    # it - plus the documented word `skipped`, which the workflow's
+    # expression writes on the dead-query arm (the tap sibling's #855
+    # wiring shape kb's #4238 vocabulary also accepts, so a future
+    # tap-shaped wiring is never refused). An unknown action keeps
+    # every status - the one-sided rule the canary's coherence guards
+    # carry (a caller that binds no PATROL_ACTION is unmeasured, not
+    # wrong), and the polarity that keeps by-hand runs and pre-guard
+    # sibling ports working.
+    if [ "$PATROL_STATUS" = "pass" ]; then
+      case "$patrol_action" in
+        unknown|none|clean_window) ;;
+        *)
+          echo "startup_failure_patrol.sh: patrol-summary: a pass PATROL_STATUS requires PATROL_ACTION none or clean_window (got '${patrol_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$PATROL_STATUS" = "burst" ]; then
+      case "$patrol_action" in
+        unknown|issue|comment) ;;
+        *)
+          echo "startup_failure_patrol.sh: patrol-summary: a burst PATROL_STATUS requires a filing PATROL_ACTION, not none (got '${patrol_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$PATROL_STATUS" = "query_error" ] && [ "$patrol_action" != "unknown" ] && [ "$patrol_action" != "skipped" ]; then
+      echo "startup_failure_patrol.sh: patrol-summary: a query_error PATROL_STATUS requires PATROL_ACTION unknown or skipped (got '${patrol_action}')" >&2
+      exit 1
+    fi
     # shellcheck source=scripts/lib_emit_summary.sh
     . "$emit_summary_lib"
     # run_count keeps its caller-given form: 0 for a clean window, N for
@@ -587,7 +672,7 @@ EOF2
       status:str="${PATROL_STATUS}" \
       run_count:str="${RUN_COUNT}" \
       lookback_hours="$lookback_hours" \
-      action:str="${PATROL_ACTION:-unknown}"
+      action:str="${patrol_action}"
     # A query_error (or an unexpected status value) must not read as a
     # passing patrol: the record is emitted first (so the failure is
     # still grep-able), then the exit status carries it to the job

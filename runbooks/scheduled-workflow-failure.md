@@ -171,6 +171,35 @@ keeps the leg at its honest `action:"unknown"` default — never a false
 flipped in the same change that landed the wiring, so the drift suite
 and this paragraph cannot disagree about the state.
 
+**The patrol record's own `action` leg carries the same guards** (issue
+[#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the
+kb sibling's #4238 vocabulary as the reference): the patrol's
+`PATROL_SUMMARY` line ends in the same trailing `action` leg, and until
+this fix its `PATROL_ACTION` env was read but never validated — a
+typo'd binding emitted verbatim at exit 0, and the crossed pairs the
+workflow's own step gating can never produce emitted the same way (a
+`burst` window reading `"action":"none"` is the invisible-filing
+shape: a run that opened a tracker looking like an idle run in the one
+grep-able line a responder reads during a recurrence). The
+`patrol-summary` mode of `scripts/startup_failure_patrol.sh` now
+carries a fail-fast vocabulary guard
+(`PATROL_ACTION_VOCABULARY`: `none`/`issue`/`comment`/
+`clean_window`/`skipped`/`unknown`, the value set the env contract
+has documented since the record landed) plus status/action coherence
+keyed on the burst arm's step gating — the burst steps run only on
+`run_count != '0'` and the clean-window resolution step only on
+`run_count == '0'`, both behind the list step's success, so a `pass`
+window pairs `none`/`clean_window`/`unknown`, a `burst` window pairs
+`issue`/`comment`/`unknown` (never `none`), and a `query_error` pairs
+`unknown`/`skipped`. An out-of-vocabulary or crossed binding exits 1
+before any record is emitted, so the diagnostic lands in the step log
+instead of a plausible-looking record line. Reading a patrol run's
+log: `"action":"unknown"` on a green run means the binding was absent
+(a by-hand run or a dropped env line), never a measured did-nothing —
+`none` is the measured clean-window word. Every pair the workflow's
+`PATROL_ACTION` expression can actually produce still emits unchanged,
+so the guards close only the caller-bug class, not any measured state.
+
 The count that step echoes is a **window count, not a page count**: the mode
 reads the Actions API's server-computed `total_count` for its 24h lookback
 (`gh api` on the workflow's runs endpoint, the window passed server-side as
