@@ -340,6 +340,25 @@ reported stale with `age_hours=unknown` — never fresh.
    the correction review made on this gate's first cut when it
    flagged the canary's two liveness steps for exactly those vars.
 
+14. For a `workflow download-digest gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_workflow_download_digests.py`): a workflow step
+   fetches a release asset or installer script at run time and
+   executes it with no digest verification in the same step — the
+   class #527 filed and #528 half-fixed by pinning the installer URL
+   (the deferred digest half is what this gate now catches), accepted
+   as a standing check by #1009's ruling. The banner names the step
+   and the fetch kind. Pin the artifact's digest from the release's
+   own checksums file and verify it in the same step before use —
+   `echo "${TOOL_SHA256}  tool.tar.gz" | sha256sum -c -` — the same
+   immutable-digest discipline this repository applies to actions,
+   pip wheels and kcov. A version bump must re-derive the digest from
+   the new release's checksums file (the digest is version-specific).
+   Do not delete the fetch to quiet the gate; do not verify in a later
+   step (the artifact is already on disk, and in the `curl | tar`
+   shape already executed, before a later check runs).
+
 ## Known Recurring Failure Signatures
 
 These `Homebrew CI` failures have a confirmed root cause and a known outcome —

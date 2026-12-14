@@ -122,7 +122,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             "scripts/lib_gate_doc_drift.py,"
             "scripts/lib_alert_canary_step.py,"
             "scripts/check_workflow_mode_env.py,"
-            "scripts/assemble_changelog.py"
+            "scripts/assemble_changelog.py,"
+            "scripts/check_workflow_download_digests.py,"
+            "scripts/lib_workflow_steps.py"
         ),
         help=(
             "Comma-separated glob(s) to include in the coverage report "
@@ -139,7 +141,9 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             "scripts/lib_gate_doc_drift.py,"
             "scripts/lib_alert_canary_step.py,"
             "scripts/check_workflow_mode_env.py,"
-            "scripts/assemble_changelog.py)."
+            "scripts/assemble_changelog.py,"
+            "scripts/check_workflow_download_digests.py,"
+            "scripts/lib_workflow_steps.py)."
         ),
     )
     return p.parse_args(argv)

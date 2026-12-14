@@ -115,6 +115,23 @@ branch = True
 #     regression here could let fragments accumulate unconsumed again -
 #     the 63-fragment dead-weight state the issue found - or corrupt the
 #     curated CHANGELOG.md record the fold writes.
+#   * check_workflow_download_digests.py - the run-time download-digest
+#     gate added for #1009's option-A ruling (a workflow step that
+#     fetches a release asset or installer script at run time must
+#     verify the artifact's digest in the same step; #527 filed the
+#     class, #528 pinned the installer URL and deferred the digest
+#     half, and the deferral is what this gate now catches). A silent
+#     regression here could let the next unverified run-time fetch
+#     execute in CI with the job's ambient token instead of failing
+#     this PR check.
+#   * lib_workflow_steps.py - the shared workflow-step walker (the
+#     ``iter_workflow_steps`` generator yielding each step's path,
+#     display name and body) the mode-env and download-digest gates'
+#     ``check_all`` loops share: the download-digest gate was born on it
+#     and the mode-env gate's inline ``STEP_SPLIT_RE`` copy was migrated
+#     onto it. Same discovery-imported duty shape as lib_gate_doc_drift
+#     above. A silent regression here could mis-slice a step for both
+#     gates at once while every suite keeps passing.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -132,6 +149,8 @@ include =
     scripts/lib_alert_canary_step.py
     scripts/check_workflow_mode_env.py
     scripts/assemble_changelog.py
+    scripts/check_workflow_download_digests.py
+    scripts/lib_workflow_steps.py
 
 [report]
 show_missing = True

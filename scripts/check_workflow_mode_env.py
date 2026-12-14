@@ -50,7 +50,7 @@ import re
 import sys
 from pathlib import Path
 
-WORKFLOW_DIR = ".github/workflows"
+from lib_workflow_steps import iter_workflow_steps
 
 # The two mode-dispatched scripts whose modes declare env contracts through
 # `require <VAR>`. Any future mode-dispatched script joins this list and its
@@ -85,8 +85,10 @@ ARM_CLOSE_RE = re.compile(r"^\s+;;")
 # `require_file` helper out.
 REQUIRE_RE = re.compile(r"^\s*require ([A-Z_][A-Z0-9_]*)\b")
 
-# A step header: six-space `- name: ...` bullet.
-STEP_SPLIT_RE = re.compile(r"\n(      - name: )")
+# The workflow-step walk (header split, display name) is
+# ``lib_workflow_steps.iter_workflow_steps`` - the shared gate-family
+# extractor this gate and the download-digest gate both import - not a
+# local regex.
 
 # An env binding inside a step: ten-space key under the step's `env:` block
 # (steps sit at 6, their keys at 8, env-block entries at 10).
@@ -255,20 +257,12 @@ def check_all(root: Path) -> list[str]:
     """Human-readable violations for every workflow under root (empty = clean)."""
     requires_by_script = script_requires(root)
     violations: list[str] = []
-    wf_dir = root / WORKFLOW_DIR
-    for path in sorted(wf_dir.glob("*.yml")) + sorted(wf_dir.glob("*.yaml")):
-        text = path.read_text(encoding="utf-8")
-        chunks = STEP_SPLIT_RE.split(text)
-        # chunks: [before-first-step, header, body, header, body, ...]
-        for i in range(1, len(chunks), 2):
-            header, body = chunks[i], chunks[i + 1]
-            first_body_line = body.splitlines()[0].strip() if body.splitlines() else ""
-            step_name = f"{header.strip()} {first_body_line}".strip()
-            for mode, var in missing_env_for_step(step_name, body, requires_by_script):
-                violations.append(
-                    f"{os.path.relpath(path, root)}: step '{step_name}' invokes "
-                    f"'{mode}' but supplies no '{var}'"
-                )
+    for path, step_name, body in iter_workflow_steps(root):
+        for mode, var in missing_env_for_step(step_name, body, requires_by_script):
+            violations.append(
+                f"{os.path.relpath(path, root)}: step '{step_name}' invokes "
+                f"'{mode}' but supplies no '{var}'"
+            )
     return violations
 
 
