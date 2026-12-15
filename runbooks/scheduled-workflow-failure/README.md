@@ -1,0 +1,345 @@
+# Scheduled Workflow Failure Runbook
+
+**Repository:** `kubestellar/homebrew-tap`
+**Applies to:** `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`, `Stale Issues`, `actionlint`, `Startup Failure Patrol`, `Alert Workflow Canary`, and the [`pull_request_target` `startup_failure` burst class](./incident_class_correlated.md)
+
+This runbook was split from a single 1515-line file (issue #1047: 18
+PRs touched it in one week, 9 concurrent pairs) into one page per
+section. Every heading anchor the old single file carried is reachable
+from this index:
+
+- [When to Use This Runbook](#when-to-use-this-runbook) (below) — the
+  auto-filed-issue contract and the alert-canary backstop
+- [Immediate Triage](./immediate_triage.md) — the first ten minutes:
+  classify, re-run or escalate
+- [Known Recurring Failure Signatures](#known-recurring-failure-signatures)
+  (below) — confirmed-root-cause table, check before investigating
+- [Incident class: correlated `startup_failure` bursts on
+  `pull_request_target` workflows](./incident_class_correlated.md) —
+  the burst class, its detector and its response steps
+- [Closing the Loop](./closing_the_loop.md) — the close conditions and
+  the fix-verification rules
+- [Notes](#notes) (below) — the drift gates that keep the lists honest
+
+## When to Use This Runbook
+
+Use this runbook when you are assigned, or notice, an auto-filed issue
+titled `Workflow failure: <workflow name>` and labeled `workflow-failure`.
+These issues are created by
+[`.github/workflows/scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
+(applied in #441; extended to `actionlint` in
+[#551](https://github.com/kubestellar/homebrew-tap/pull/551)) whenever:
+
+- A scheduled (`cron`) or manually (`workflow_dispatch`) triggered run of
+  `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Stale Issues`,
+  `actionlint`, `Startup Failure Patrol`, or `Alert Workflow Canary`
+  fails, or
+- `Homebrew CI` or `Validate Formulae` fails on `main`.
+
+This closes the alert gap described in [`docs/slo.md`](../../docs/slo.md#slos-service-level-objectives):
+previously these scheduled/`main` runs could fail silently, with detection
+depending on someone noticing a red check.
+
+The alert workflow itself is monitored by
+[`alert-canary.yml`](../../.github/workflows/alert-canary.yml) (daily): if
+`scheduled-workflow-failure-issue.yml` has no run in the last 24h, it files
+`Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
+workflow was disabled (60 days of inactivity) or its trigger list was broken.
+
+A red run of the alert workflow, the patrol, or the canary whose
+`Check for existing open issue` step log says `gh issue list failed` is
+the **dead dedup query** mode: the dedup step's query itself failed
+(rate limit, API outage, expired token), and the step fails the job
+instead of reporting `exists=false`. A dedup query that fails and reads
+as "no open issue" would have the workflow file a
+*duplicate* tracker/issue for something an open issue was already
+tracking, so the failed-query-is-fatal policy is deliberate — the same
+rule the canary's run-count query follows. Nothing was filed by that
+run; re-run the workflow (or wait for its next trigger) once the `gh`
+failure clears, and check whether the burst/failure it was about to
+dedup onto is still open before assuming it needs re-filing.
+`scripts/test_alert_canary_dedup_read_doc_drift.py` pins this contract
+to the canary's actual read shape (a plain capture of the mode's
+output, then the `issue_number=` strip), in both directions.
+
+The canary covers the patrol's own liveness too (its
+`Check startup-failure patrol ran in last 24h` step, tracked in
+[#837](https://github.com/kubestellar/homebrew-tap/issues/837)): a
+patrol run that merely fails is already visible to the alert workflow's
+`workflow_run` arm, but a patrol that **never runs at all** (disabled, broken
+schedule trigger) is invisible to every arm, and the patrol is the only
+detector for the burst class this section teaches. The step's tested
+half resolves the alarm: `scripts/workflow_failure_notify.sh
+patrol-canary-run-count` resolves the run count and `patrol-canary-body`
+renders the alarm (both regression-tested in
+`scripts/test_workflow_failure_notify_patrol_canary.sh`), filing the same
+deduplicated `Workflow failure: Startup Failure Patrol` issue shape the
+alert workflow's patrol arm uses for a failing run, so a dead patrol and
+a failing patrol share one tracker.
+
+The canary can also fail its own job: it resolves the run count through
+`scripts/workflow_failure_notify.sh canary-run-count`, which exits 1 when its
+`gh run list` query fails (expired token, API outage) rather than reporting a
+count it could not compute. A **red `Alert Workflow Canary` run** is that
+dead-query mode — the diagnostic is in the
+run's `Check alert workflow ran in last 24h` step log, and the alert workflow
+itself may be perfectly healthy; retry the run once the `gh` failure (auth,
+rate limit, API) clears. Since the canary joined the alert workflow's watch
+list ([#926](https://github.com/kubestellar/homebrew-tap/issues/926)), a red
+`Alert Workflow Canary` run now files `Workflow failure: Alert Workflow
+Canary` through the same deduplicated pipeline every other watched workflow
+uses — the canary cannot safely watch itself (the #708 self-listing loop),
+so the alert workflow is the reverse-direction observer, loop-free by
+construction: the canary observes the alert workflow through an Actions-API
+run-count query, not a `workflow_run` trigger, so a canary completion cannot
+re-trigger the canary, and the alert workflow does not list itself. A
+checkout failure or a rename of `workflow_failure_notify.sh` produces the
+same shape: a red run, now an issue. Distinguish it from the **no-runs
+alarm** above, which surfaces as a filed issue (and a red run that filed it)
+and means the alert workflow really has not run in 24h — a red canary run
+that fires that alarm files *two* issues (its own no-runs alarm plus the
+watch's `Workflow failure: Alert Workflow Canary`), which is correct: they
+record two distinct facts, each deduplicated to one open issue by the same
+pipeline.
+
+Every canary run leaves a `CANARY_SUMMARY:` record in the
+`Emit canary CI-observability summary` step's log, and the record
+carries all four detector windows the run measured (issue
+[#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
+`status`/`run_count` (the alert-liveness window),
+`patrol_liveness`, the weekly tallies
+(`weekly_fresh`/`weekly_stale`/`weekly_error`) and the stuck legs
+(`stuck_status`/`stuck_run_count`), each leg `unknown` when its
+measurement is not bound — never a clean-looking value, so an absent
+leg reads as unmeasured, not as measured-clean. Reading the record
+when triaging a red canary run: `weekly_error` non-zero or
+`stuck_status: query_error` is a dead query on that leg (the record's
+step re-surfaces it so an `if: always()` summary cannot wash a
+sibling step's red out); `weekly_stale` non-zero or
+`stuck_status: stuck` on a green job is the canary working — the
+tracker the detected step filed is the alarm. **The summary step binds
+all six legs** (the workflow half of #978: the weekly step writes its
+`$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
+before its alarm branch, and the summary step's `env:` binds
+`WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a leg
+reading `unknown` means its step genuinely did not run in that
+invocation — visible, not silent.
+
+**The stuck arm's action leg** (`stuck_action`, the console #25766
+record-contract class, this repository's 6th sibling instance): the
+record now also says what the stuck arm **did** about its window, not
+only what it measured — `none` for a measured clean window it filed
+nothing about, `comment` or `issue` when it commented on or filed the
+stuck tracker. The run-wide `action` leg cannot carry this: no
+workflow expression derives it from the stuck step's filing branches,
+so before this leg landed, a stuck run that commented on its tracker
+recorded `action:"unknown"` one second after doing it. The leg
+defaults to the literal `unknown` — never `none` — so an absent
+binding reads as unmeasured, not as a measured did-nothing; a
+`stuck_status: stuck` window with `stuck_action: unknown` is a
+missing binding, not a filed-nothing. **Both halves have landed: the
+stuck step writes `stuck_action=` to `$GITHUB_OUTPUT` on every
+non-error exit path — `stuck_action=none` on the measured-clean exit
+(before `exit 0`), `stuck_action=comment` before the alarm branch's
+comment on the existing tracker, `stuck_action=issue` before its
+new-issue branch — and the summary step's `env:` binds
+`STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}`,
+so every wired canary run carries the arm's measured action in the one
+grep-able record line.** The dead-query arm writes no action (only
+`unknown` describes a query that died before any branch ran), which
+keeps the leg at its honest `stuck_action:"unknown"` default — never
+a false `none`. `STUCK_ACTION_WIRED` sits at `True` in
+`scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`,
+flipped in the same change that landed the wiring, so the drift
+suite and this paragraph cannot disagree about the state.
+
+**The run-wide `action` leg** (issue
+[#1028](https://github.com/kubestellar/homebrew-tap/issues/1028), the
+#1019 remainder — the same record-contract class, on the one leg
+#1019's optional final paragraph deferred to its own finding): the
+record's trailing `action` leg says what the canary did about the
+alert-liveness window itself — `none` for a measured pass it filed
+nothing about, `comment` or `issue` when it commented on or filed the
+workflow-failure alarm, `skipped` when a dead query skipped the alarm
+branches. The mode has documented the `CANARY_ACTION` env since the
+record landed (#839) and since
+[#1020](https://github.com/kubestellar/homebrew-tap/pull/1020)'s
+guards it carries a fail-fast vocabulary check
+(`CANARY_ACTION_VOCABULARY`, one member wider than the stuck leg's:
+`skipped` is the alarm-steps-skipped-after-query-error state) and
+status/action coherence guards (a `pass` status requires `none` or
+`skipped`; a `stale` status requires a filing action, never `none`; a
+`query_error` status requires `none`, `skipped` or `unknown`). **Both
+halves have landed: the alert-liveness step writes `action=` to
+`$GITHUB_OUTPUT` on every non-error exit path — `action=none` on the
+measured-pass exit (before `exit 0`), `action=comment` before the
+alarm branch's comment on the existing tracker, `action=issue` before
+its new-issue branch — and the summary step's `env:` binds
+`CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}`,
+so every wired canary run carries the arm's measured action in the one
+grep-able record line.** The dead-query arm writes no action (only
+`unknown` describes a query that died before any branch ran), which
+keeps the leg at its honest `action:"unknown"` default — never a false
+`none`. `CANARY_ACTION_WIRED` sits at `True` in
+`scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`,
+flipped in the same change that landed the wiring, so the drift suite
+and this paragraph cannot disagree about the state.
+
+**The patrol record's own `action` leg carries the same guards** (issue
+[#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the
+kb sibling's #4238 vocabulary as the reference): the patrol's
+`PATROL_SUMMARY` line ends in the same trailing `action` leg, and until
+this fix its `PATROL_ACTION` env was read but never validated — a
+typo'd binding emitted verbatim at exit 0, and the crossed pairs the
+workflow's own step gating can never produce emitted the same way (a
+`burst` window reading `"action":"none"` is the invisible-filing
+shape: a run that opened a tracker looking like an idle run in the one
+grep-able line a responder reads during a recurrence). The
+`patrol-summary` mode of `scripts/startup_failure_patrol.sh` now
+carries a fail-fast vocabulary guard
+(`PATROL_ACTION_VOCABULARY`: `none`/`issue`/`comment`/
+`clean_window`/`skipped`/`unknown`, the value set the env contract
+has documented since the record landed) plus status/action coherence
+keyed on the burst arm's step gating — the burst steps run only on
+`run_count != '0'` and the clean-window resolution step only on
+`run_count == '0'`, both behind the list step's success, so a `pass`
+window pairs `none`/`clean_window`/`unknown`, a `burst` window pairs
+`issue`/`comment`/`unknown` (never `none`), and a `query_error` pairs
+`unknown`/`skipped`. An out-of-vocabulary or crossed binding exits 1
+before any record is emitted, so the diagnostic lands in the step log
+instead of a plausible-looking record line. Reading a patrol run's
+log: `"action":"unknown"` on a green run means the binding was absent
+(a by-hand run or a dropped env line), never a measured did-nothing —
+`none` is the measured clean-window word. Every pair the workflow's
+`PATROL_ACTION` expression can actually produce still emits unchanged,
+so the guards close only the caller-bug class, not any measured state.
+
+The count that step echoes is a **window count, not a page count**: the mode
+reads the Actions API's server-computed `total_count` for its 24h lookback
+(`gh api` on the workflow's runs endpoint, the window passed server-side as
+the `created=` range parameter — the same mechanism the patrol's `list-runs`
+uses), so the `Alert workflow runs since …: <N>` line counts every run
+inside the window no matter how many there are. Getting here took two
+steps, and both matter when reading older run logs: an active PR day
+(2026-12-07: 182 alert-workflow runs in 24h, every completed run of a
+watched workflow spawning one) first made the echo read `100` — gh's
+`--limit 100` page ceiling, indistinguishable from a day with exactly 100
+runs — and the window-bounded-page fix alone still reported `min(
+runs_in_window, 100)`, verified live on 2026-12-08 when the echo read
+exactly `100` against a 116+-run window. The alarm decision (`> 0`) was
+never wrong in either state, but the echoed count was; treat any count of
+exactly 100 on a busy day in a run log predating the `total_count` fix as a
+page ceiling, not a window count.
+
+The patrol's own list walk carries the same rule one tier up, because its
+page cap could truncate without any signal: `startup_failure_patrol.sh
+list-runs` walks up to 10 pages of 100 raw `startup_failure` runs
+(`MAX_PAGES`), and before the guard landed, a window holding more than
+1000 raw runs stopped at the cap with exit 0 and no marker anywhere — the
+workflow's `run_count`, the burst body's counts and the `PATROL_SUMMARY`
+record would all have carried 1000 (the cap, not the window), dropping
+exactly the oldest runs that establish burst duration. The walk now reads
+the API's server-computed `total_count` for the same window (the field
+`canary-run-count` reads, same mechanism) and **fails the patrol run**
+when the window holds more than the cap fetched: a red `Startup Failure
+Patrol` run whose `List startup_failure runs in the lookback window` step
+log says `page cap truncated the window` is that mode — the diagnostic
+names both numbers (the API's window total and the fetched total) and the
+remedy (raise `MAX_PAGES` in `scripts/startup_failure_patrol.sh`); the
+burst is real and likely larger than the last filed issue says, so verify
+the window by hand against the Actions API while the cap is raised. A
+capped walk whose response carried no `total_count` at all fails the same
+way (`carried no total_count to verify the window against`) rather than
+assuming the window was complete. Distinguish both from the patrol's
+ordinary red runs: a failed query says `gh api failed`, and a failing
+patrol *step* (not the query) is the alert workflow's own
+`workflow_run` arm firing on `Workflow failure: Startup Failure Patrol`.
+
+The weekly workflows are covered by the canary's weekly-liveness half (the
+modes landed; the canary's `Check weekly workflows are not stale` step
+invokes them): this runbook's
+alert fires only on `workflow_run` `completed` events, so a weekly-cron
+workflow that stops triggering entirely (`codeql.yml`, `scorecard.yml`,
+`fuzz.yml`, `actionlint.yml` — disabled in the Actions UI, `schedule:`
+dropped in a refactor, or GitHub's 60-day scheduled-workflow inactivity
+auto-disable) produces zero events and zero signal. The canary step
+resolves each file's `verdict=fresh|stale` line on every daily run and
+files or comments on a deduplicated per-file `Workflow failure: Weekly
+liveness: <file>` tracker when the verdict is stale; between canary runs
+the manual backstop is to check each workflow's Actions page for a run
+in the last eight days (one week plus the 60h grace the landed mode
+allows). The
+`weekly-stale` / `weekly-stale-body` modes of
+`scripts/workflow_failure_notify.sh` (regression-tested in
+`scripts/test_workflow_failure_notify_weekly_stale.sh`) are the tested
+half the canary step calls: one `verdict=fresh|stale` line per
+weekly workflow, a failed query fatal, a workflow with no runs at all
+reported stale with `age_hours=unknown` — never fresh.
+
+
+## Known Recurring Failure Signatures
+
+These `Homebrew CI` failures have a confirmed root cause and a known outcome —
+check here before re-investigating from scratch.
+
+| Signature | Root cause | Expected outcome |
+|-----------|------------|-------------------|
+| `brew audit --strict` fails on exactly one formula with `` Stable: `version X.Y.Z` is redundant with version scanned from URL `` (no other finding) | `goreleaserbot`'s formula-bump commits always emit an explicit `version "X.Y.Z"` line. Homebrew's `redundant_version` strict-audit rule flags this whenever the tag is a plain semver (a stable release, e.g. `v0.9.15`) because the version is then also inferable from the download URL. It does **not** fire for nightly tags (e.g. `v0.9.15-nightly.20260920`), whose suffix isn't trivially URL-inferable — so this is specific to stable-version bump commits, confirmed recurring at [#426](https://github.com/kubestellar/homebrew-tap/issues/426) (`kc-agent` v0.3.41, 2026-09-13) and [#511](https://github.com/kubestellar/homebrew-tap/issues/511) (`kubestellar-deploy`, v0.9.15, 2026-09-20). | `brew audit --strict` is a lint, not an install check — `brew install`/`brew upgrade` are unaffected. In every observed case, main went green again within minutes once the next commit (usually a same-day nightly bump) superseded the flagged stable-version commit. **Confirm `main`'s current `Homebrew CI` run is green before closing** the auto-filed issue as resolved-by-supersession; do not treat it as a live incident once confirmed. The permanent fix (accepting a *sole* `redundant_version` finding as non-fatal in `scripts/brew_audit_all.sh`) landed in [#515](https://github.com/kubestellar/homebrew-tap/pull/515) (merged 2026-09-20) — the script now logs it as an `::warning::` and continues. If this signature re-appears on `main` after that date, look for a *regression* in the tolerance (e.g. an extra problem line alongside the redundant-version one, which is designed to still fail), not for an unfiled fix. |
+| `Validate Formulae` → `unit tests + drift check` fails only `test_formula_test_block_readonly_invariants...test_test_block_chains_at_least_two_readonly_system_calls` for `kubestellar-deploy` and/or `kubestellar-ops` with `test do body has 1 read-only ... invocations, want at least 2` | Historically, `goreleaserbot`'s nightly formula-bump commits regenerated the whole `.rb` from a `brews[].test` template in [kubestellar-mcp `.goreleaser.yaml`](https://github.com/kubestellar/kubestellar-mcp/blob/main/.goreleaser.yaml) that only emitted `system bin/"<tool>", "version"`, wiping every in-tap re-add of the second `--help` call ([#532](https://github.com/kubestellar/homebrew-tap/pull/532), [#556](https://github.com/kubestellar/homebrew-tap/pull/556), [#564](https://github.com/kubestellar/homebrew-tap/pull/564), [#572](https://github.com/kubestellar/homebrew-tap/issues/572)). The upstream template was fixed in [kubestellar-mcp#1003](https://github.com/kubestellar/kubestellar-mcp/pull/1003) (merged 2026-09-26): the `brews[].test` block for both `kubestellar-ops` and `kubestellar-deploy` now chains `system bin/"<tool>", "version"` **and** `system bin/"<tool>", "--help"`. | Since the upstream fix, a fresh recurrence of this exact signature on `main` means the `brews[].test` block in `.goreleaser.yaml` regressed (either call dropped, or `goreleaserbot` is pushing from a pre-1003 branch) — verify [`.goreleaser.yaml`'s `brews:` section](https://github.com/kubestellar/kubestellar-mcp/blob/main/.goreleaser.yaml) still chains both calls before re-adding `--help` in the tap as a temporary patch, and do **not** weaken the invariant in `scripts/test_formula_test_block_readonly_invariants.py`. |
+
+## Notes
+
+- **Keeping the coverage lists honest: the failure-signal drift gate.**
+  The three lists this runbook's When-to-Use section, the alert
+  workflow's `on.workflow_run.workflows:` watch list and
+  `docs/slo.md`'s alert-watch paragraph describe are hand-maintained,
+  and four landed changes (#441, #551, #620, #926) each shipped a gap
+  between them found only by hand. `scripts/
+  test_scheduled_workflow_failure_signal_drift.py` (issue #932, the
+  tap instance of the class ruled on in
+  kubestellar/console-marketplace#1200) derives the scheduled-workflow
+  set from the workflow tree and checks all three lists against it in
+  both directions, so the next unwatched scheduled workflow fails (or,
+  during the grace period, warns) in its own PR instead of shipping
+  silently. It runs in the `validate-formulae.yml` unit-test step via
+  the standard `test_*.py` glob — with one caveat
+  ([#939](https://github.com/kubestellar/homebrew-tap/issues/939)):
+  that job is gated on PRs by the dorny `detect-changes` filter, which
+  carries no `.github/workflows/**` entry, so a workflow-file-only
+  PR (the instance-five shape) skips it and merges without seeing the
+  verdict; such a change reaches the gate only on the daily scheduled
+  run or the post-merge push. The #939 fix is to also run this suite
+  from `actionlint.yml`'s `workflow-paths` job (the job that always
+  runs on workflow-file PRs; both suites are stdlib-only, so no
+  dependency install is needed), and the suite derives its caveat
+  from both surfaces, so the wiring PR that lands the step must drop
+  this caveat in the same change. **It is enforcing** (it ran
+  warning-only for its grace period per the owner ruling on that
+  proposal, then flipped on 2026-12-10 after surviving a green
+  release window - the scheduled 07:48 UTC run and the 08:31 UTC
+  main-push run both green): a
+  `scheduled-workflow failure-signal drift gate` failure in
+  that step's log means a list and the tree disagree -
+  add the missing display name to the watch list and the lockstep
+  edits the invariants suite and `docs/slo.md` paragraph pin (the
+  #926 landing is the worked example). The `WARNING_ONLY = False`
+  constant in the suite records the completed enforcement step.
+- The alert workflow only fires for `schedule`/`workflow_dispatch` events (for
+  `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Stale Issues`,
+  `actionlint`) or `main`-branch runs (for `Homebrew CI`, `Validate Formulae`)
+  — pull-request failures are already visible via the PR's own status checks
+  and do not need a duplicate issue. The one exception is the
+  [`pull_request_target` `startup_failure` burst
+  class](./incident_class_correlated.md)
+  above: those runs produce no check run at all, so neither the PR's status
+  rollup nor the alert workflow shows them. On 2026-12-04 that blindness was
+  total for a full day (22/22 runs here, 100% of sibling runs too), detected
+  only by an operator querying the Actions API — which is exactly what the
+  [`startup-failure-patrol.yml`](../../.github/workflows/startup-failure-patrol.yml)
+  patrol that response step 4 proposed now automates: since it landed, a
+  daily scheduled run queries the Actions API for `startup_failure` runs
+  over a 26-hour lookback and files a deduplicated `workflow-failure`
+  issue, so the burst class is no longer blind.
+- No runtime backend or metrics exporter is added by this mechanism; it is a
+  GitHub Actions `workflow_run` → `gh issue create`/`comment` job only, per the
+  no-backend-configured scope of this repository (see `docs/slo.md`).

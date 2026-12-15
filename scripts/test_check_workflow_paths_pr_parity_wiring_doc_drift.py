@@ -58,9 +58,13 @@ _MODE_FLAG_RE = re.compile(r"--pr-filter-parity\b")
 # comment-only mention would satisfy the naive regex; the filter
 # below keeps only lines that are not YAML/bash comments.
 
+# The split runbook (issue #1047): one page per section, read as one
+# document so every needle keeps matching wherever a section lives now.
+from lib_runbook_pages import runbook_pages
+
+RUNBOOK = runbook_pages()
 _HERE = Path(__file__).resolve().parent
 SLO_DOC = _HERE.parent / "docs" / "slo.md"
-RUNBOOK = _HERE.parent / "runbooks" / "scheduled-workflow-failure.md"
 ACTIONLINT = _HERE.parent / ".github" / "workflows" / "actionlint.yml"
 
 

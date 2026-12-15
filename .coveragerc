@@ -160,6 +160,13 @@ branch = True
 #     onto it. Same discovery-imported duty shape as lib_gate_doc_drift
 #     above. A silent regression here could mis-slice a step for both
 #     gates at once while every suite keeps passing.
+#   * lib_runbook_pages.py - the split-runbook reader (issue #1047:
+#     runbooks/scheduled-workflow-failure.md became a directory, one
+#     page per section) that gives every doc-drift suite's RUNBOOK
+#     constant its Path-like view of the concatenated pages. Same
+#     discovery-imported duty shape as lib_wiring_doc_drift above. A
+#     silent regression here could let every doc-drift suite read a
+#     redirect stub instead of the runbook's real text.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -183,6 +190,7 @@ include =
     scripts/check_workflow_step_outputs.py
     scripts/lib_workflow_steps.py
     scripts/check_mode_arm_lockstep.py
+    scripts/lib_runbook_pages.py
 
 [report]
 show_missing = True

@@ -2,7 +2,7 @@
 # startup_failure_patrol.sh - the scheduled Actions-API patrol the
 # Scheduled Workflow Failure Runbook's response step 4 proposes for the
 # correlated `pull_request_target` `startup_failure` burst class
-# (runbooks/scheduled-workflow-failure.md, incident-class section).
+# (runbooks/scheduled-workflow-failure/incident_class_correlated.md).
 #
 # Why this exists: a `workflow_run`-triggered arm can never observe a
 # source run that concluded `startup_failure` - GitHub does not start
@@ -565,7 +565,7 @@ EOF2
     branch_count="$(printf '%s' "$branch_summary" | grep -c .)"
     printf '\n**%s run(s) across %s branch(es).**\n\n' \
       "$run_count" "$branch_count"
-    printf 'Follow the [incident-class section of the Scheduled Workflow Failure runbook](https://github.com/%s/blob/main/runbooks/scheduled-workflow-failure.md#incident-class-correlated-startup_failure-bursts-on-pull_request_target-workflows): verify the burst signature, corroborate against sibling repositories before assuming a repo-local cause, and do not change any `.github/workflows/` file in response to a sibling-correlated burst.\n\n' "$REPOSITORY"
+    printf 'Follow the [incident-class section of the Scheduled Workflow Failure runbook](https://github.com/%s/blob/main/runbooks/scheduled-workflow-failure/incident_class_correlated.md): verify the burst signature, corroborate against sibling repositories before assuming a repo-local cause, and do not change any `.github/workflows/` file in response to a sibling-correlated burst.\n\n' "$REPOSITORY"
     printf -- '---\n'
     printf '*This issue was automatically created by the startup-failure patrol workflow.*\n'
     ;;

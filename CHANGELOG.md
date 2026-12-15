@@ -1786,6 +1786,7 @@ CONTRIBUTING.md's suite count carries to 1024. December's cadence of
 follow-up fixes to this file (4 of its 12 December commits) each had
 to navigate all three concerns at once; the split gives a ruling
 change, a walk change and a CLI change separate files to land in.
+- Split `runbooks/scheduled-workflow-failure.md` (1515 lines, 18 touching PRs in one week) into a directory: an index page plus one page per section (`immediate_triage.md`, `incident_class_correlated.md`, `closing_the_loop.md`), every heading anchor reachable from the index, the old file left as a redirect stub. The doc-drift suites read the split pages through the new `scripts/lib_runbook_pages.py` so their needles keep matching wherever a section lives (#1047).
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and

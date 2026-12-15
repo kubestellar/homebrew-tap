@@ -48,9 +48,13 @@ import unittest
 from pathlib import Path
 
 
+# The split runbook (issue #1047): one page per section, read as one
+# document so every needle keeps matching wherever a section lives now.
+from lib_runbook_pages import runbook_pages
+
+RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
-RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 README = REPO_ROOT / "README.md"
 ALERT_WORKFLOW = WORKFLOWS_DIR / "scheduled-workflow-failure-issue.yml"
@@ -62,9 +66,15 @@ SECTION_HEADING = (
     "## Incident class: correlated `startup_failure` bursts on "
     "`pull_request_target` workflows"
 )
-SECTION_ANCHOR = (
-    "scheduled-workflow-failure.md#incident-class-correlated-"
-    "startup_failure-bursts-on-pull_request_target-workflows"
+# The split runbook (issue #1047) moved the section to its own page,
+# so external links point at the page itself; the anchor form below is
+# the historical single-file shape the runbook's own cross-references
+# still pin (they must move to the page link in the same PR that
+# renames or re-splits the section).
+SECTION_ANCHOR = "scheduled-workflow-failure/incident_class_correlated.md"
+SECTION_HEADING_ANCHOR = (
+    "#incident-class-correlated-startup_failure-bursts-on-"
+    "pull_request_target-workflows"
 )
 
 # The four workflows the section names. pr-verifier.yml is self-contained
@@ -332,10 +342,12 @@ class PrTargetStartupFailureDocDriftTests(unittest.TestCase):
 
     def test_runbook_header_and_notes_link_the_section(self):
         # The runbook's own "Applies to" line and Notes section both
-        # point at the section; both use the same anchor form.
-        self.assertEqual(
-            self.runbook_text.count(f"(#{SECTION_ANCHOR.split('#')[1]})"),
-            2,
+        # point at the section. Since the #1047 split, both use the
+        # page link (./incident_class_correlated.md from the index
+        # page; the split section's own file is the target).
+        self.assertGreaterEqual(
+            self.runbook_text.count("](./incident_class_correlated.md)"),
+            3,
             "the runbook's header/Notes cross-references to the "
             "incident-class section changed — they are the discovery path "
             "from the auto-filed-issue workflow to the burst guidance",
