@@ -2577,4 +2577,24 @@ pin are untouched); this is prose accuracy, not a wiring change.
   `scripts/test_startup_failure_patrol.sh` plus the doc-drift suite
   `scripts/test_patrol_action_guard_doc_drift.py` holding the two
   record-reading doc paragraphs to the landed state (issue #1031).
+- `.github/workflows/alert-canary.yml`: the CANARY_SUMMARY record's
+  stuck-arm `stuck_action` leg is wired at last (issue #1038, the
+  #1019 remainder whose script half landed as #1020): the stuck step
+  writes `stuck_action=` to `$GITHUB_OUTPUT` on every non-error exit
+  path - `none` on the measured-clean exit (before `exit 0`),
+  `comment` before the alarm branch's comment on the existing
+  tracker, `issue` before its new-issue branch, each write ahead of
+  the exit or gh call it precedes so it survives into
+  `steps.stuck.outputs` - and the summary step's `env:` binds
+  `STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}`
+  beside the existing `STUCK_*` bindings, so a triager grepping the
+  record after a stuck-window alarm can finally distinguish "the
+  stuck arm filed its tracker" from "the binding is missing". A dead
+  query still writes no action, keeping the leg at its honest
+  `unknown` default (the mode's coherence guard requires exactly
+  that literal on a `query_error` status). The `STUCK_ACTION_WIRED`
+  constant in `scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`
+  flipped to `True` in the same change, and the slo.md Alert-canary
+  health entry plus the failure runbook's stuck-arm paragraph
+  dropped their pending wording to the landed tense.
 
