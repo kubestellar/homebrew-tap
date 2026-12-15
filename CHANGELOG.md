@@ -934,6 +934,22 @@ arm; the run-wide leg was the one remainder.
   summary-step pins flipped with the re-query's removal (a dead
   `GH_TOKEN` binding with no gh call in the step is the #972/#978
   dead-env class).
+- The mode-arm lockstep gate
+(`scripts/check_mode_arm_lockstep.py`, issue #1042's script half) is
+now wired into `actionlint.yml`'s `workflow-paths` job as the step
+"Check dispatch mode arms match the error strings", beside the
+mode-env and step-output gates. Until this PR the gate's only live
+surface was its real-repo test in the daily `validate-formulae`
+unittest discovery, because the script half's lane could not push
+workflow files. The same PR flips both operations documents
+(`docs/slo.md`'s "Workflow-lint health" bullet and the failure
+runbook's "Immediate Triage" step 16) from the pending-wiring
+wording to the wired wording, holds both sides through
+`scripts/test_check_mode_arm_lockstep_doc_drift.py` (whose
+`WiredBranchTests` now exercise both wiring-state branches on
+synthetic document texts so the unwired branch cannot rot while the
+real tree sits on the wired side), and carries CONTRIBUTING.md's
+suite count to 1048.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
