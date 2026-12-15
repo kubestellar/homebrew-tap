@@ -1,0 +1,452 @@
+"""Tests for scripts/check_workflow_step_outputs.py (workflow step-output gate).
+
+The gate exists because the class is live in this repository right now:
+``alert-canary.yml``'s summary step has bound
+``RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' &&
+steps.alert-liveness.outputs.run_count || 'unknown' }}`` since the #971
+wiring landed (586d3ce, 2026-12-11), the alert-liveness step has never
+written a ``run_count`` output, and the binding's ``|| 'unknown'``
+fallback converted the dead read into the literal ``unknown`` in the
+step env on every canary run since - verified on the Dec-14 06:59 UTC
+run's log (``RUN_COUNT: unknown`` in the step's env group, while the
+record's ``run_count`` reads 72 only because the step's run block
+re-queries the Actions API, a second authenticated query per run that
+exists to paper over the dead hand-off). The gate also pins the two
+shapes the tree carries beyond the plain single-line write: the
+multi-line ``{ ... } >> "$GITHUB_OUTPUT"`` block (the weekly tally) and
+the passthrough (a captured mode stdout appended through its variable,
+the ``check-existing-issue`` contract).
+
+Red-first against the real tree: the gate reports exactly one violation
+on today's main - the ``run_count`` dead read - and nothing else, so
+every other hand-off in every workflow (the 12 ``steps.*.outputs.*``
+reads the tree carries) resolves. The suite's broken-tree cases hold
+the other directions: a missing write, a missing ``id:``, a missing
+step, a comment-line write (writes nothing), and a passthrough of a
+mode that emits no literal key line.
+"""
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from shutil import copy as shutil_copy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_workflow_step_outputs as gate
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+WORKFLOW = """\
+name: demo
+on:
+  push:
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+{steps}
+"""
+
+# The mode script's relevant arm, extracted from the real contract: a
+# synthetic tree needs it only when a passthrough case is exercised, so
+# it is written by the helper that builds those trees.
+MODE_SCRIPT = """\
+#!/usr/bin/env bash
+case "$1" in
+  check-existing-issue)
+    require REPOSITORY
+    printf 'exists=true\\n'
+    printf 'issue_number=%s\\n' "$existing"
+    ;;
+  silent-mode)
+    require REPOSITORY
+    echo "nothing with an equals key here"
+    ;;
+  *)
+    echo "unknown mode" >&2
+    exit 1
+    ;;
+esac
+"""
+
+
+def _steps(*step_blocks: str) -> str:
+    return "\n\n".join(step_blocks)
+
+
+WRITER_STEP = """\
+      - name: Write outputs
+        id: writer
+        run: |
+          echo "count=3" >> "$GITHUB_OUTPUT"
+          echo "status=clean" >> "$GITHUB_OUTPUT\""""
+
+READER_STEP = """\
+      - name: Read outputs
+        env:
+          COUNT: ${{ steps.writer.outputs.count || 'unknown' }}
+          STATUS: ${{ steps.writer.outputs.status || 'unknown' }}
+        run: |
+          echo "$COUNT $STATUS\""""
+
+BLOCK_WRITER_STEP = """\
+      - name: Write tallies
+        id: weekly
+        run: |
+          {
+            echo "fresh=4"
+            echo "stale=0"
+            echo "error=0"
+          } >> "$GITHUB_OUTPUT\""""
+
+PASSTHROUGH_WRITER_STEP = """\
+      - name: Check for existing open issue
+        id: check
+        run: |
+          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
+          printf '%s\\n' "$OUTPUT" >> "$GITHUB_OUTPUT\""""
+
+PASSTHROUGH_READER_STEP = """\
+      - name: Comment on existing issue
+        if: steps.check.outputs.exists == 'true'
+        env:
+          NUMBER: ${{ steps.check.outputs.issue_number || '' }}
+        run: |
+          echo "$NUMBER\""""
+
+
+class ParseTests(unittest.TestCase):
+    """The extraction contracts on synthetic step bodies."""
+
+    def test_single_line_writes_are_collected(self):
+        self.assertEqual(
+            gate.step_output_writes(WRITER_STEP), {"count", "status"}
+        )
+
+    def test_block_writes_are_collected(self):
+        self.assertEqual(
+            gate.step_output_writes(BLOCK_WRITER_STEP), {"fresh", "stale", "error"}
+        )
+
+    def test_comment_lines_contribute_nothing(self):
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          # echo \"count=3\" >> \"$GITHUB_OUTPUT\"\n"
+            "          echo \"real=1\" >> \"$GITHUB_OUTPUT\"\n"
+        )
+        self.assertEqual(gate.step_output_writes(step), {"real"})
+
+    def test_id_is_extracted(self):
+        self.assertEqual(gate.STEP_ID_RE.findall(WRITER_STEP), ["writer"])
+
+    def test_reads_are_extracted(self):
+        reads = gate.step_output_reads(READER_STEP)
+        self.assertIn(("writer", "count"), reads)
+        self.assertIn(("writer", "status"), reads)
+        self.assertEqual(len(reads), 2)
+
+    def test_mode_arm_keys_extracts_emitted_keys(self):
+        keys = gate._mode_arm_keys(MODE_SCRIPT)
+        self.assertEqual(keys["check-existing-issue"], {"exists", "issue_number"})
+        self.assertEqual(keys["silent-mode"], set())
+
+    def test_passthrough_write_credits_the_modes_keys(self):
+        mode_keys = {"scripts/workflow_failure_notify.sh": gate._mode_arm_keys(MODE_SCRIPT)}
+        self.assertEqual(
+            gate.step_output_writes(PASSTHROUGH_WRITER_STEP, mode_keys),
+            {"exists", "issue_number"},
+        )
+
+    def test_passthrough_of_a_keyless_mode_credits_nothing(self):
+        step = PASSTHROUGH_WRITER_STEP.replace(
+            "check-existing-issue", "silent-mode"
+        )
+        mode_keys = {"scripts/workflow_failure_notify.sh": gate._mode_arm_keys(MODE_SCRIPT)}
+        self.assertEqual(gate.step_output_writes(step, mode_keys), set())
+
+    def test_env_binding_is_not_a_step_output_read(self):
+        step = (
+            "      - name: s\n"
+            "        env:\n"
+            "          PATH_HINT: ${{ env.HOME }}\n"
+            "        run: |\n"
+            "          echo hi\n"
+        )
+        self.assertEqual(gate.step_output_reads(step), set())
+
+
+class _Tree:
+    """A synthetic repository tree with one workflow and the mode script."""
+
+    def __init__(self, root: Path, steps: str, with_mode_script: bool = True):
+        (root / ".github" / "workflows").mkdir(parents=True)
+        (root / "scripts").mkdir(parents=True)
+        (root / ".github" / "workflows" / "demo.yml").write_text(
+            WORKFLOW.format(steps=steps), encoding="utf-8"
+        )
+        if with_mode_script:
+            (root / "scripts" / "workflow_failure_notify.sh").write_text(
+                MODE_SCRIPT, encoding="utf-8"
+            )
+
+
+class CheckAllTests(unittest.TestCase):
+    """The gate's violations, on synthetic trees."""
+
+    def test_wired_handoff_passes_clean(self):
+        steps = _steps(WRITER_STEP, READER_STEP)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, steps)
+            self.assertEqual(gate.check_all(root), [])
+
+    def test_block_write_handoff_passes_clean(self):
+        reader = """\
+      - name: Read tallies
+        env:
+          FRESH: ${{ steps.weekly.outputs.fresh || 'unknown' }}
+        run: |
+          echo "$FRESH\""""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(BLOCK_WRITER_STEP, reader))
+            self.assertEqual(gate.check_all(root), [])
+
+    def test_passthrough_handoff_passes_clean(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(PASSTHROUGH_WRITER_STEP, PASSTHROUGH_READER_STEP))
+            self.assertEqual(gate.check_all(root), [])
+
+    def test_missing_write_reports(self):
+        # The #971 shape: the reader names a key the id's step never
+        # writes; the `|| 'unknown'` fallback is what makes it silent
+        # at run time.
+        reader = """\
+      - name: Read outputs
+        env:
+          RUN_COUNT: ${{ steps.writer.outputs.run_count || 'unknown' }}
+        run: |
+          echo "$RUN_COUNT\""""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(WRITER_STEP, reader))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("steps.writer.outputs.run_count", violations[0])
+        self.assertIn("never writes 'run_count'", violations[0])
+
+    def test_missing_id_reports(self):
+        # The write exists but carries no `id:`: the reader cannot
+        # reach it, so the read is dead.
+        unmarked = WRITER_STEP.replace("        id: writer\n", "")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(unmarked, READER_STEP))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 2, violations)
+        for v in violations:
+            self.assertIn("no step of that workflow declares id 'writer'", v)
+
+    def test_missing_step_reports(self):
+        # A renamed or deleted step leaves its readers reading the
+        # empty string; the message must name the id.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(READER_STEP))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 2, violations)
+        for v in violations:
+            self.assertIn("no step of that workflow declares id 'writer'", v)
+
+    def test_commented_write_does_not_clear_the_read(self):
+        writer = WRITER_STEP.replace(
+            'echo "count=3" >> "$GITHUB_OUTPUT"',
+            '# echo "count=3" >> "$GITHUB_OUTPUT"',
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(writer, READER_STEP))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("never writes 'count'", violations[0])
+
+    def test_passthrough_of_keyless_mode_reports(self):
+        writer = PASSTHROUGH_WRITER_STEP.replace(
+            "check-existing-issue", "silent-mode"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, _steps(writer, PASSTHROUGH_READER_STEP))
+            violations = gate.check_all(root)
+        self.assertEqual(len(violations), 2, violations)
+        for v in violations:
+            self.assertIn("steps.check.outputs.", v)
+        self.assertIn("steps.check.outputs.exists", violations[0])
+
+    def test_empty_workflow_dir_is_clean(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            self.assertEqual(gate.check_all(root), [])
+
+
+class RepoTests(unittest.TestCase):
+    """The real tree: the gate's coverage statement, both directions."""
+
+    def test_real_tree_reports_exactly_the_run_count_dead_read(self):
+        # Red-first against the real tree: today's main carries exactly
+        # one dead hand-off - the #971 wiring's run_count binding, whose
+        # `|| 'unknown'` fallback the Dec-14 06:59 UTC run's env group
+        # shows firing (RUN_COUNT: unknown) while the step's re-query
+        # papers over it in the record. The fix (write run_count to the
+        # alert-liveness step's $GITHUB_OUTPUT) re-greens this test.
+        violations = gate.check_all(REPO_ROOT)
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("alert-canary.yml", violations[0])
+        self.assertIn("steps.alert-liveness.outputs.run_count", violations[0])
+        self.assertIn("Emit canary CI-observability summary", violations[0])
+
+    def test_real_tree_with_the_write_added_is_clean(self):
+        # The other direction: the fix shape - the alert-liveness step
+        # writes run_count ahead of the exit it precedes - clears the
+        # violation, so the one above is the missing write doing its
+        # job rather than the gate being blind to the workflow.
+        text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
+        write_ahead = '            echo "action=none" >> "$GITHUB_OUTPUT"\n'
+        self.assertIn(write_ahead, text, "the action=none write must match the real workflow")
+        fixed = text.replace(
+            write_ahead,
+            write_ahead + '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n',
+            1,
+        )
+        self.assertNotEqual(fixed, text, "the write insertion must change the file")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "scripts").mkdir(parents=True)
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(fixed, encoding="utf-8")
+            for s in gate.MODE_SCRIPTS:
+                shutil_copy(REPO_ROOT / s, root / s)
+            violations = gate.check_all(root)
+        self.assertEqual(violations, [], violations)
+
+    def test_main_ok_path_when_tree_is_clean(self):
+        text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
+        write_ahead = '            echo "action=none" >> "$GITHUB_OUTPUT"\n'
+        fixed = text.replace(
+            write_ahead,
+            write_ahead + '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n',
+            1,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "scripts").mkdir(parents=True)
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(fixed, encoding="utf-8")
+            for s in gate.MODE_SCRIPTS:
+                shutil_copy(REPO_ROOT / s, root / s)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(gate.main(["--root", str(root)]), 0)
+        self.assertIn("workflow step-output gate: OK", out.getvalue())
+
+    def test_main_fail_path_prints_the_violation(self):
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 1)
+        self.assertIn("workflow step-output gate: FAIL", err.getvalue())
+        self.assertIn("steps.alert-liveness.outputs.run_count", err.getvalue())
+
+
+
+class BranchCoverageTests(unittest.TestCase):
+    """The gate's remaining branches, one test each."""
+
+    def test_passthrough_helper_returns_none_without_redirect(self):
+        # A write-shaped line with no $GITHUB_OUTPUT redirection resolves
+        # no passthrough variable.
+        self.assertIsNone(
+            gate._passthrough_var_written('printf \'%s\n\' "$OUTPUT"')
+        )
+
+    def test_passthrough_helper_returns_none_without_quoted_var(self):
+        # A redirection line whose left side is neither a printf of a
+        # quoted variable nor an echo of one (a cat into the output file)
+        # resolves no passthrough variable.
+        self.assertIsNone(
+            gate._passthrough_var_written('cat body.txt >> "$GITHUB_OUTPUT"')
+        )
+
+    def test_block_inner_non_echo_line_is_ignored(self):
+        # A multi-line block may carry non-echo lines (a comment-free
+        # arithmetic or assignment line); they write no key.
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          total=0\n"
+            "          {\n"
+            "          total=$((total + 1))\n"
+            "          echo \"fresh=4\"\n"
+            "          } >> \"$GITHUB_OUTPUT\"\n"
+        )
+        self.assertEqual(gate.step_output_writes(step), {"fresh"})
+
+    def test_redirect_line_with_no_key_and_no_var_writes_nothing(self):
+        # The `cat file >> "$GITHUB_OUTPUT"` shape: a redirection with
+        # neither a literal key nor a resolvable passthrough variable.
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          cat body.txt >> \"$GITHUB_OUTPUT\"\n"
+        )
+        self.assertEqual(gate.step_output_writes(step), set())
+
+    def test_unclosed_block_still_collects_its_echo_lines(self):
+        # A block whose closing line never arrives (malformed, or EOF)
+        # still credits the echo lines inside it: the walker does not
+        # drop writes because the close is missing.
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          {\n"
+            "          echo \"fresh=4\"\n"
+        )
+        self.assertEqual(gate.step_output_writes(step), {"fresh"})
+
+    def test_capture_of_unknown_mode_contributes_nothing(self):
+        # A capture naming a mode the script does not declare (a typo)
+        # holds no keys, so a passthrough of it writes nothing.
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          OUTPUT=$(scripts/workflow_failure_notify.sh no-such-mode)\n"
+            "          printf '%s\\n' \"$OUTPUT\" >> \"$GITHUB_OUTPUT\"\n"
+        )
+        mode_keys = {"scripts/workflow_failure_notify.sh": gate._mode_arm_keys(MODE_SCRIPT)}
+        self.assertEqual(gate.step_output_writes(step, mode_keys), set())
+
+    def test_passthrough_of_uncaptured_variable_writes_nothing(self):
+        # A passthrough of a variable the step never captured (an env
+        # var or a typo) writes nothing the gate can vouch for.
+        step = (
+            "      - name: s\n"
+            "        id: writer\n"
+            "        run: |\n"
+            "          printf '%s\\n' \"$OUTPUT\" >> \"$GITHUB_OUTPUT\"\n"
+        )
+        mode_keys = {"scripts/workflow_failure_notify.sh": gate._mode_arm_keys(MODE_SCRIPT)}
+        self.assertEqual(gate.step_output_writes(step, mode_keys), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

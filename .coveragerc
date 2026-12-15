@@ -124,6 +124,13 @@ branch = True
 #     regression here could let the next unverified run-time fetch
 #     execute in CI with the job's ambient token instead of failing
 #     this PR check.
+#   * check_workflow_step_outputs.py - the workflow step-output gate
+#     added for issue #1034 (a steps.<id>.outputs.<key> read whose key
+#     no step writes renders empty at run time; the live instance is
+#     alert-canary.yml's RUN_COUNT binding from the #971 wiring). A
+#     silent regression here could let the next dead hand-off land
+#     green - the read renders empty with no GitHub Actions error and
+#     every YAML-level test keeps passing.
 #   * lib_workflow_steps.py - the shared workflow-step walker (the
 #     ``iter_workflow_steps`` generator yielding each step's path,
 #     display name and body) the mode-env and download-digest gates'
@@ -150,6 +157,7 @@ include =
     scripts/check_workflow_mode_env.py
     scripts/assemble_changelog.py
     scripts/check_workflow_download_digests.py
+    scripts/check_workflow_step_outputs.py
     scripts/lib_workflow_steps.py
 
 [report]
