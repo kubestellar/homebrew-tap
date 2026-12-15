@@ -131,6 +131,15 @@ branch = True
 #     silent regression here could let the next dead hand-off land
 #     green - the read renders empty with no GitHub Actions error and
 #     every YAML-level test keeps passing.
+#   * check_mode_arm_lockstep.py - the mode-arm lockstep gate added for
+#     issue #1042 (a dispatch script's unknown-mode error string and its
+#     `case "$mode"` arm set must agree in both directions; the suites
+#     spot-check the string by name and nothing derived the lockstep
+#     before this gate). Not yet invoked by any workflow (the script
+#     half lands first, the family's two-half shape); its real-repo
+#     test runs through unittest discovery, so it is listed here ahead
+#     of the wiring so the workflows lane's one-line landing cannot
+#     drop it below the 100% ratchet it already meets.
 #   * lib_workflow_steps.py - the shared workflow-step walker (the
 #     ``iter_workflow_steps`` generator yielding each step's path,
 #     display name and body) the mode-env and download-digest gates'
@@ -159,6 +168,7 @@ include =
     scripts/check_workflow_download_digests.py
     scripts/check_workflow_step_outputs.py
     scripts/lib_workflow_steps.py
+    scripts/check_mode_arm_lockstep.py
 
 [report]
 show_missing = True

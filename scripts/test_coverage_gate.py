@@ -85,7 +85,8 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/assemble_changelog.py,"
             "scripts/check_workflow_download_digests.py,"
             "scripts/check_workflow_step_outputs.py,"
-            "scripts/lib_workflow_steps.py",
+            "scripts/lib_workflow_steps.py,"
+            "scripts/check_mode_arm_lockstep.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -179,7 +180,8 @@ class MainGuardTests(unittest.TestCase):
             "scripts/assemble_changelog.py,"
             "scripts/check_workflow_download_digests.py,"
             "scripts/check_workflow_step_outputs.py,"
-            "scripts/lib_workflow_steps.py",
+            "scripts/lib_workflow_steps.py,"
+            "scripts/check_mode_arm_lockstep.py",
             True,
         )
 

@@ -445,6 +445,25 @@ reported stale with `age_hours=unknown` — never fresh.
    discovery, and a local run —
    `python3 scripts/check_workflow_step_outputs.py` — reproduces the
    same banner.
+16. For a `mode-arm lockstep: FAIL` banner from
+   `scripts/check_mode_arm_lockstep.py` (the mode-arm lockstep gate,
+   [issue #1042](https://github.com/kubestellar/homebrew-tap/issues/1042)):
+   a dispatch script's unknown-mode error string and its
+   `case "$mode"` arm set differ — either a mode arm whose name is
+   missing from the `*)` arm's expected list (a caller passing it
+   gets `unknown mode` for a mode that exists), or a name the error
+   string carries for an arm the dispatch no longer has (stale). The
+   banner names the script and the mode. Add the new arm's name to
+   the `*)` arm's expected list (or remove the stale name), as the
+   banner's guidance says — do not delete the arm to quiet the gate.
+   This gate runs in `actionlint.yml`'s `workflow-paths` job (the
+   step named "Check dispatch mode arms match the error strings",
+   beside the mode-env and step-output gates), so the banner
+   reddens that job on the PR that breaks the lockstep; its
+   real-repo test also runs in the daily `validate-formulae`
+   unittest discovery, and a local run —
+   `python3 scripts/check_mode_arm_lockstep.py` — reproduces the
+   same banner.
 
 ## Known Recurring Failure Signatures
 
