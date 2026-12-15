@@ -427,31 +427,26 @@ reported stale with `age_hours=unknown` — never fresh.
    id no step declares). GitHub Actions renders such a read as the
    empty string with no error, so an `|| 'default'` fallback silently
    converts the dead hand-off into a plausible-looking value — the
-   live instance is `alert-canary.yml`'s `RUN_COUNT` binding, whose
-   `steps.alert-liveness.outputs.run_count` read has rendered empty
-   on every canary run since the #971 wiring (the binding's
+   live instance was `alert-canary.yml`'s `RUN_COUNT` binding, whose
+   `steps.alert-liveness.outputs.run_count` read rendered empty
+   on every canary run since the #971 wiring until #1034's fix wrote
+   the count ahead of the measured-pass exit (the binding's
    `|| 'unknown'` fired in the step env while the record's count came
-   only from the step's own re-query). The banner names the reading
+   only from the step's own re-query, which the fix also dropped). The
+   banner names the reading
    step, the id and the missing key. Add the write to the producing
    step's run block — `echo "key=..." >> "$GITHUB_OUTPUT"` — ahead of
    the exit or `gh` call it must survive, and give the step an `id:`
    key if it lacks one; do not delete the read to quiet the gate (the
    read is the hand-off the record depends on; the write is the half
-   that is missing). The gate is not yet wired into `actionlint.yml`
-   (this lane's token cannot push workflow files); until that step
-   lands, the banner reaches a maintainer only through the daily
-   `validate-formulae` unittest discovery (the gate's real-repo test)
-   or a local run — `python3 scripts/check_workflow_step_outputs.py`
-   — so the red arrives as a test failure naming the same banner, not
-   as a red `path filters cover invoked files` check. The wiring line
-   (one `run: python3 scripts/check_workflow_step_outputs.py` step in
-   the `workflow-paths` job, after the mode-env step) and the
-   `run_count` fix (`echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"`
-   ahead of the alert-liveness step's `action=none` write, plus
-   dropping the summary step's re-query so the record reads the step
-   output like every sibling leg) are specced on
-   [#1034](https://github.com/kubestellar/homebrew-tap/issues/1034)
-   for a workflows-capable lane.
+   that is missing). The gate runs in `actionlint.yml`'s
+   `workflow-paths` job (the "Check step-output reads resolve to real
+   writes" step, after the mode-env step), so the red arrives as a
+   `path filters cover invoked files` check failure; its real-repo
+   test also runs through the daily `validate-formulae` unittest
+   discovery, and a local run —
+   `python3 scripts/check_workflow_step_outputs.py` — reproduces the
+   same banner.
 
 ## Known Recurring Failure Signatures
 
