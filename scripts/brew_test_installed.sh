@@ -52,6 +52,14 @@ formula_count=0
 tested_count=0
 skipped_count=0
 
+# The brew test call is stdin-redirected away from the loop's input for
+# the same reason brew_install_smoke.sh redirects its own brew calls:
+# the while-read's stdin is the process-substitution pipe carrying the
+# formula names, and the real Ruby `brew test` child reads stdin on
+# some platforms, draining the pipe so the loop stops after the FIRST
+# formula, green, leaving 2 of 3 formulae never tested (the live
+# 2026-10-08 shape: BREW_TEST_INSTALLED_SUMMARY formula_count:1 on both
+# matrix legs). `</dev/null` gives the child an empty stdin instead.
 while IFS= read -r name; do
   formula_count=$((formula_count + 1))
   if ! printf '%s\n' "$installed_list" | grep -qx "$name"; then
@@ -60,7 +68,7 @@ while IFS= read -r name; do
     continue
   fi
   echo "::group::brew test $TAP_NAME/$name"
-  if brew test "$TAP_NAME/$name"; then
+  if brew test "$TAP_NAME/$name" </dev/null; then
     tested_count=$((tested_count + 1))
   else
     rc=$?

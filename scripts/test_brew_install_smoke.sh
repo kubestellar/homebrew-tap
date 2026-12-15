@@ -102,6 +102,36 @@ code=$?
 assert_exit_code "install-fails propagates exit code" 5 "$code"
 assert_contains "install-fails summary status" "$output" "BREW_INSTALL_SMOKE_SUMMARY: {\"status\":\"failed\",\"formula_count\":1,\"installed_count\":0,\"skipped_count\":0}"
 
+# --- Case 6: a brew child that reads stdin must not truncate the loop ---
+# The live 2026-10-08 regression (PR #681's while-read over a process
+# substitution): real `brew fetch`/`brew install` (a Ruby child) drains
+# the loop's stdin on some platforms, so after the FIRST formula the
+# read returns EOF and the loop exits green having installed 1 of 3
+# formulae. Every CI run since 2026-10-08 shows formula_count:1 on both
+# matrix legs with the two unconsumed names visible in the log. The
+# stubs above never read stdin, which is why the suite stayed green
+# through the regression. This stub drains stdin the way the real child
+# does, so the regression shape is reachable from the suite.
+make_stdin_draining_stub_brew() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cat > "$dir/brew" <<STUB
+#!/usr/bin/env bash
+# Reads stdin like the real Ruby brew child does on affected platforms.
+cat > /dev/null 2>/dev/null || true
+exit 0
+STUB
+  chmod +x "$dir/brew"
+}
+stub6="$work_dir/stub6"
+make_stdin_draining_stub_brew "$stub6"
+output=$(env -i PATH="$stub6:/usr/bin:/bin" FORMULA_DIR="$formula_dir" EVENT_NAME="push" \
+  "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "stdin-draining brew exit" 0 "$code"
+assert_contains "stdin-draining brew installs every formula" "$output" "brew fetch kubestellar/tap/gamma"
+assert_contains "stdin-draining brew summary counts" "$output" "BREW_INSTALL_SMOKE_SUMMARY: {\"status\":\"success\",\"formula_count\":3,\"installed_count\":3,\"skipped_count\":0}"
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1

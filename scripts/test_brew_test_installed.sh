@@ -123,6 +123,37 @@ group_count=$(printf '%s\n' "$output" | grep -c '^::group::brew test')
 assert_exit_code "unset-installed-list group count" 3 "$group_count"
 assert_contains "unset-installed-list summary counts" "$output" "BREW_TEST_INSTALLED_SUMMARY: {\"status\":\"success\",\"formula_count\":3,\"tested_count\":3,\"skipped_count\":0}"
 
+# --- Case 6: a brew test child that reads stdin must not truncate the loop ---
+# The live 2026-10-08 regression (PR #681's while-read over a process
+# substitution): the real Ruby `brew test` child drains the loop's stdin
+# on some platforms, so after the FIRST installed formula the read
+# returns EOF and the loop exits green having tested 1 of 3. Every CI
+# run since 2026-10-08 shows formula_count:1 on both matrix legs. The
+# stubs above never read stdin, which is why the suite stayed green
+# through the regression. This stub drains stdin the way the real child
+# does, so the regression shape is reachable from the suite.
+make_stdin_draining_stub_brew() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cat > "$dir/brew" <<STUB
+#!/usr/bin/env bash
+# Reads stdin like the real Ruby brew child does on affected platforms.
+cat > /dev/null 2>/dev/null || true
+exit 0
+STUB
+  chmod +x "$dir/brew"
+}
+stub_drain="$work_dir/stub_drain"
+make_stdin_draining_stub_brew "$stub_drain"
+output=$(env -i PATH="$stub_drain:/usr/bin:/bin" FORMULA_DIR="$formula_dir" \
+  INSTALLED_FORMULAE="$(printf 'alpha\nbeta\ngamma')" \
+  "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "stdin-draining brew test exit" 0 "$code"
+group_count=$(printf '%s\n' "$output" | grep -c '^::group::brew test')
+assert_exit_code "stdin-draining brew test group count" 3 "$group_count"
+assert_contains "stdin-draining brew test summary counts" "$output" "BREW_TEST_INSTALLED_SUMMARY: {\"status\":\"success\",\"formula_count\":3,\"tested_count\":3,\"skipped_count\":0}"
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1
