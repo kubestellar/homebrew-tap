@@ -1754,6 +1754,22 @@ stayed bare - three separate fixes, one surviving gap. The gate makes
 the class stick the way the timeout and path gates already do here, so
 the gap cannot quietly reopen with the next workflow.
 - Refs #869 (workflow half; the script half landed in #870).
+- `scripts/check_burst_tracker_closes.py` (1528 lines) is split by
+concern per issue #1043: the close-classification rules (the pure,
+fixture-testable functions and their contract constants) moved to
+`scripts/lib_burst_close_rules.py`, the GitHub API walking, pagination
+guards and both repository audits moved to
+`scripts/lib_burst_api_walk.py`, and the entry script stays the thin
+CLI the patrol workflow invokes (re-exporting both modules' names so
+every existing reference keeps resolving). The 2857-line single-file
+suite split with it (`scripts/test_burst_close_rules.py`,
+`scripts/test_burst_api_walk.py`, `scripts/test_check_burst_tracker_closes.py`,
+the last now also pinning the re-export surface with two new tests),
+the two new lib modules joined the 100% coverage ratchet, and
+CONTRIBUTING.md's suite count carries to 1024. December's cadence of
+follow-up fixes to this file (4 of its 12 December commits) each had
+to navigate all three concerns at once; the split gives a ruling
+change, a walk change and a CLI change separate files to land in.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and

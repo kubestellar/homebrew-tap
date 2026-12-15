@@ -414,7 +414,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
 - **Burst-patrol health** also has the matching structured-summary record
   for the patrol's close-audit step ([#957](https://github.com/kubestellar/homebrew-tap/issues/957)):
   `scripts/check_burst_tracker_closes.py` (tested in
-  `scripts/test_check_burst_tracker_closes.py`) gained a `--summary` flag
+  `scripts/test_check_burst_tracker_closes.py`, with the classification
+  and walk suites split out as `scripts/test_burst_close_rules.py` and
+  `scripts/test_burst_api_walk.py` by issue
+  [#1043](https://github.com/kubestellar/homebrew-tap/issues/1043))
+  gained a `--summary` flag
   that emits a bounded `AUDIT_SUMMARY:` line
   (status/tracker_count/close_count/violation_count — no exporter, no
   external data flow) via `scripts/lib_emit_summary.py`, the Python owner

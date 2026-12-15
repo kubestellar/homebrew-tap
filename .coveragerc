@@ -131,6 +131,19 @@ branch = True
 #     silent regression here could let the next dead hand-off land
 #     green - the read renders empty with no GitHub Actions error and
 #     every YAML-level test keeps passing.
+#   * lib_burst_close_rules.py - the close-classification rules half of
+#     the burst-tracker close audit (issue #1043's concern split out of
+#     check_burst_tracker_closes.py): the pure classification functions
+#     and the contract constants they key on, with no network or gh
+#     subprocess of their own. Same discovery-imported duty shape as
+#     lib_wiring_doc_drift above (imported by the entry script and its
+#     test suites); a silent regression here could misclassify every
+#     tracker close the audit judges.
+#   * lib_burst_api_walk.py - the GitHub API walking half of the same
+#     split (issue #1043): the gh-subprocess reader, the pagination and
+#     truncation-polarity guards, and the two repository audits. Same
+#     discovery-imported duty shape; a silent regression here could
+#     blind the audit to closes it no longer walks to.
 #   * lib_workflow_steps.py - the shared workflow-step walker (the
 #     ``iter_workflow_steps`` generator yielding each step's path,
 #     display name and body) the mode-env and download-digest gates'
@@ -151,6 +164,8 @@ include =
     scripts/check_workflow_concurrency.py
     scripts/check_contributing_count_drift.py
     scripts/check_burst_tracker_closes.py
+    scripts/lib_burst_close_rules.py
+    scripts/lib_burst_api_walk.py
     scripts/lib_wiring_doc_drift.py
     scripts/lib_gate_doc_drift.py
     scripts/lib_alert_canary_step.py
