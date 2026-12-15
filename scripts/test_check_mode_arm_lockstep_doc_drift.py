@@ -169,37 +169,59 @@ if __name__ == "__main__":
 
 
 class WiredBranchTests(unittest.TestCase):
-    """The wired branches, covered on a synthetic actionlint text.
+    """Both wiring-state branches, covered on synthetic texts.
 
-    The real tree carries the unwired state (the gate's script half
-    lands first), so the both-directions pins' wired branches are
-    dead code until a workflows-capable lane lands the run line -
-    exactly the branches a wiring PR will flip onto. These tests
-    exercise them against a synthetic workflow text so the flip
-    cannot land broken.
+    The real tree is wired (the workflow line landed in the gate's
+    own issue #1042), so the both-directions pins' unwired branches
+    are dead code on the real tree - exactly the branches a future
+    workflow refactor that drops the step would flip onto. These
+    tests exercise BOTH branches against synthetic document texts
+    (a doc pair that still carries the pending wording, read once
+    against a wired workflow text and once against an unwired one),
+    so neither direction can rot while the real tree sits on one
+    side. The synthetic pending texts are the doc entries as the
+    script-half PR wrote them (the architect branch's wording), kept
+    here so the pins keep guarding the phrases they were built for.
     """
 
-    def _wired_case(self):
-        # A real instance of the pin class whose class-level state is
-        # overridden to the wired reading: the docs stay the real docs
-        # (they carry the pending wording today, which is exactly what
-        # the wired branch must reject), and the workflow text is the
-        # synthetic one-run-line shape a wiring PR lands.
+    _SYNTHETIC_SLO_PENDING = (
+        "The gate has not yet been wired into `actionlint.yml`; its "
+        "present surface is the real-repo test of "
+        "`scripts/test_check_mode_arm_lockstep.py`.\n"
+    )
+    _SYNTHETIC_RUNBOOK_PENDING = (
+        "This gate has not yet been wired into `actionlint.yml` (this "
+        "lane's token cannot push workflow files); until that step "
+        "lands, the banner reaches a maintainer only through the "
+        "daily `validate-formulae` unittest discovery's run of the "
+        "gate's real-repo test.\n"
+    )
+
+    def _case_with(self, slo_text: str, runbook_text: str, wired: bool):
+        # A real instance of the pin class whose cached class-level
+        # state is overridden per test: the instance under test reads
+        # the synthetic doc texts and wiring flag this test pins, so
+        # the assertions run exactly the branch the flag selects.
         ModeArmLockstepGateWiringDocDriftTests.setUpClass()
-        case = ModeArmLockstepGateWiringDocDriftTests("test_slo_doc_matches_wiring_state")
-        case.__dict__["actionlint_text"] = (
-            "      run: python3 scripts/check_mode_arm_lockstep.py\n"
+        case = ModeArmLockstepGateWiringDocDriftTests(
+            "test_slo_doc_matches_wiring_state"
         )
-        case.__dict__["wired"] = True
+        case.__dict__["slo_text"] = slo_text
+        case.__dict__["runbook_text"] = runbook_text
+        case.__dict__["wired"] = wired
         return case
 
     def _restore(self):
-        # setUpClass cached the unwired class state; re-read it so the
+        # setUpClass cached the real tree's state; re-read it so the
         # shared class state is not polluted for later runs.
         ModeArmLockstepGateWiringDocDriftTests.setUpClass()
 
     def test_wired_branch_rejects_pending_wording_in_slo(self):
-        case = self._wired_case()
+        # The wired branch must reject a doc that still carries the
+        # pending wording: synthetic pending slo text + wired=True.
+        case = self._case_with(
+            self._SYNTHETIC_SLO_PENDING, self._SYNTHETIC_RUNBOOK_PENDING, True
+        )
         try:
             with self.assertRaises(AssertionError):
                 case.test_slo_doc_matches_wiring_state()
@@ -207,19 +229,59 @@ class WiredBranchTests(unittest.TestCase):
             self._restore()
 
     def test_wired_branch_rejects_pending_wording_in_runbook(self):
-        case = self._wired_case()
+        # The wired branch, runbook side.
+        case = self._case_with(
+            self._SYNTHETIC_SLO_PENDING, self._SYNTHETIC_RUNBOOK_PENDING, True
+        )
         try:
             with self.assertRaises(AssertionError):
                 case.test_runbook_matches_wiring_state()
         finally:
             self._restore()
 
-    def test_wired_branch_requires_invocation_lines_present(self):
-        case = self._wired_case()
+    def test_unwired_branch_requires_pending_wording_in_slo(self):
+        # The unwired branch (dead on the real tree now the gate is
+        # wired): an unwired workflow text with a doc that carries no
+        # pending wording must fail the pin - the doc would read as
+        # live CI coverage for a gate no job runs.
+        case = self._case_with("no pending clause here\n", "no pending clause\n", False)
         try:
-            # wired=True with the synthetic text: the invocation list
-            # is non-empty, so the assertNotEqual passes (the branch
-            # a wiring PR lands on must not crash).
+            with self.assertRaises(AssertionError):
+                case.test_slo_doc_matches_wiring_state()
+        finally:
+            self._restore()
+
+    def test_unwired_branch_requires_pending_wording_in_runbook(self):
+        # The unwired branch, runbook side.
+        case = self._case_with("no pending clause here\n", "no pending clause\n", False)
+        try:
+            with self.assertRaises(AssertionError):
+                case.test_runbook_matches_wiring_state()
+        finally:
+            self._restore()
+
+    def test_unwired_branch_accepts_pending_wording(self):
+        # The unwired branch's passing direction: synthetic pending
+        # docs read against wired=False must satisfy both pins (the
+        # state the script-half PR's tree carried).
+        case = self._case_with(
+            self._SYNTHETIC_SLO_PENDING, self._SYNTHETIC_RUNBOOK_PENDING, False
+        )
+        try:
+            case.test_slo_doc_matches_wiring_state()
+            case.test_runbook_matches_wiring_state()
+        finally:
+            self._restore()
+
+    def test_wired_branch_requires_invocation_lines_present(self):
+        # wired=True with the real workflow text: the invocation list
+        # is non-empty, so the assertNotEqual passes (the branch the
+        # real tree sits on must not crash).
+        ModeArmLockstepGateWiringDocDriftTests.setUpClass()
+        case = ModeArmLockstepGateWiringDocDriftTests(
+            "test_no_comment_only_reference_hides_unwired_state"
+        )
+        try:
             case.test_no_comment_only_reference_hides_unwired_state()
         finally:
             self._restore()

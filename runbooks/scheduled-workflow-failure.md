@@ -456,11 +456,12 @@ reported stale with `age_hours=unknown` — never fresh.
    banner names the script and the mode. Add the new arm's name to
    the `*)` arm's expected list (or remove the stale name), as the
    banner's guidance says — do not delete the arm to quiet the gate.
-   This gate has not yet been wired into `actionlint.yml` (this
-   lane's token cannot push workflow files); until that step lands,
-   the banner reaches a maintainer only through the daily
-   `validate-formulae` unittest discovery's run of the gate's
-   real-repo test, and a local run —
+   This gate runs in `actionlint.yml`'s `workflow-paths` job (the
+   step named "Check dispatch mode arms match the error strings",
+   beside the mode-env and step-output gates), so the banner
+   reddens that job on the PR that breaks the lockstep; its
+   real-repo test also runs in the daily `validate-formulae`
+   unittest discovery, and a local run —
    `python3 scripts/check_mode_arm_lockstep.py` — reproduces the
    same banner.
 

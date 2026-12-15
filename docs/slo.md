@@ -869,15 +869,16 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   [console-marketplace#1379](https://github.com/kubestellar/console-marketplace/issues/1379)
   proposal names for the patrol family. The gate's arm parser is the
   nested-case-aware walk `check_workflow_mode_env.py` established,
-  reduced to arm names. The gate has
-  not yet been wired into `actionlint.yml`; its present surface is
-  the real-repo test of
-  `scripts/test_check_mode_arm_lockstep.py` (the daily
-  `validate-formulae` unittest discovery), because this lane's token
-  cannot push workflow files; a workflows-capable lane lands the
-  one run line in the `workflow-paths` job beside the mode-env and
-  step-output gates. The runbook's "Immediate Triage" step 16 names
-  the banner and the remedy, and both documents' entries are held
+  reduced to arm names. The gate runs in
+  `actionlint.yml`'s `workflow-paths` job, in the step named
+  "Check dispatch mode arms match the error strings" beside the
+  mode-env and step-output gates (wired in the gate's own issue
+  [#1042](https://github.com/kubestellar/homebrew-tap/issues/1042)),
+  and its real-repo test
+  `scripts/test_check_mode_arm_lockstep.py` runs in the daily
+  `validate-formulae` unittest discovery beside it. The runbook's
+  "Immediate Triage" step 16 names the banner and the remedy, and
+  both documents' entries are held
   to the wiring by
   `scripts/test_check_mode_arm_lockstep_doc_drift.py` (the same
   gate-family pin), so a re-homed or renamed gate, a doc that
