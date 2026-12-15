@@ -5,7 +5,7 @@
 #
 # actionlint.yml's two jobs ("lint workflows" and "lint shell scripts")
 # are the only scheduled, alert-covered workflow in this repo (see
-# docs/slo.md and runbooks/scheduled-workflow-failure.md — both jobs'
+# docs/slo.md and runbooks/scheduled-workflow-failure/ — both jobs.
 # conclusions roll up into the "actionlint" workflow_run watched by
 # scheduled-workflow-failure-issue.yml) with no structured per-run
 # outcome record: a reader has to open the raw actionlint/shellcheck

@@ -11,7 +11,7 @@ schedule), `scorecard.yml` (weekly schedule)
 > `main`-branch run of `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`,
 > `Homebrew CI`, `Validate Formulae`, `Stale Issues`, and `actionlint` — see
 > [`docs/slo.md`](../docs/slo.md) and the
-> [Scheduled Workflow Failure Runbook](./scheduled-workflow-failure.md), which
+> [Scheduled Workflow Failure Runbook](./scheduled-workflow-failure/README.md), which
 > is now the primary runbook for these failures. **Use that runbook, not the
 > manual steps below**, which are kept only as historical background on why
 > this gap originally existed (#316, #318, #337).
@@ -93,7 +93,7 @@ The automated alert described above landed and now:
   `actionlint`.
 - Files (or comments on) a single open `kind/bug` + `workflow-failure`
   tracking issue per workflow to avoid duplicate noise on repeat failures.
-- Links back to the [Scheduled Workflow Failure Runbook](./scheduled-workflow-failure.md).
+- Links back to the [Scheduled Workflow Failure Runbook](./scheduled-workflow-failure/README.md).
 
 Follow that runbook for any new scheduled/`main` failure. This file is kept
 only for historical context on why the gap originally existed.

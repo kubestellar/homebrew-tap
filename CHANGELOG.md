@@ -1786,6 +1786,7 @@ CONTRIBUTING.md's suite count carries to 1024. December's cadence of
 follow-up fixes to this file (4 of its 12 December commits) each had
 to navigate all three concerns at once; the split gives a ruling
 change, a walk change and a CLI change separate files to land in.
+- Split `runbooks/scheduled-workflow-failure.md` (1515 lines, 18 touching PRs in one week) into a directory: an index page plus one page per section (`immediate_triage.md`, `incident_class_correlated.md`, `closing_the_loop.md`), every heading anchor reachable from the index, the old file left as a redirect stub. The doc-drift suites read the split pages through the new `scripts/lib_runbook_pages.py` so their needles keep matching wherever a section lives (#1047).
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
@@ -2629,6 +2630,16 @@ pin are untouched); this is prose accuracy, not a wiring change.
   flipped to `True` in the same change, and the slo.md Alert-canary
   health entry plus the failure runbook's stuck-arm paragraph
   dropped their pending wording to the landed tense.
+- `runbooks/scheduled-workflow-failure/closing_the_loop.md`: the
+  all-titles close audit's Closing-the-Loop bullet still quoted its
+  2026-12-12 landing snapshot ("reads 19 trackers and reports the two
+  2026-12-12 keyword closes as the only violations") as if it were
+  the current read. The live audit now counts 21 tracker(s), 21
+  close(s), 0 contract violation(s) - both keyword closes self-healed
+  exactly as the runbook's own retroactive-compliance rule predicted
+  (the 2026-12-13 canary and patrol slots ran green). The bullet now
+  records the landing-day count as history, the 2026-12-15 read, and
+  the snapshot-not-property rule for reading the count.
 - `scripts/brew_install_smoke.sh` and `scripts/brew_test_installed.sh`:
   every `brew` call inside the formula loops is now stdin-redirected
   (`</dev/null`). Since PR #681 (2026-10-08) replaced the per-caller

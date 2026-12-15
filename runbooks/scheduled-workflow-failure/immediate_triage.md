@@ -1,0 +1,205 @@
+## Immediate Triage
+
+1. Open the linked run from the auto-filed issue and read the failing step's
+   logs.
+2. Classify the failure:
+   - **Infrastructure/transient** (runner outage, network timeout, upstream
+     rate limit) — re-run the workflow (`gh run rerun <run-id> --repo
+     kubestellar/homebrew-tap`) and comment the outcome on the issue.
+   - **Known recurring signature** — check the
+     [Known Recurring Failure Signatures](./README.md#known-recurring-failure-signatures)
+     table below before investigating from scratch.
+   - **Real regression** (formula syntax/structure break, dependency scan
+     finding, drift check failure) — proceed to step 3.
+3. For `Homebrew CI` / `Validate Formulae` failures on `main`, treat as a
+   candidate incident per [`docs/slo.md`](../../docs/slo.md) and follow the
+   [Formula Rollback Runbook](../formula-rollback.md) if user installs are
+   affected.
+4. For `CodeQL Analysis` / `OpenSSF Scorecard` failures, distinguish a scan
+   *execution* failure (the job itself errored — fix the workflow/config)
+   from a scan *finding* (a security alert was reported — triage under
+   normal vulnerability handling, not this runbook).
+5. For `Fuzzing` failures, check whether a recent `Formula/**` change or an
+   unrelated shared-script change (e.g. to `scripts/validate_formulae.py`)
+   caused the regression, then fix and re-run.
+6. For `Stale Issues` failures, this is an infra/permissions/reusable-workflow
+   break in the stale-triage automation itself (see
+   [#365](https://github.com/kubestellar/homebrew-tap/issues/365)), not a
+   formula or code regression — issues/PRs due for stale-marking or
+   auto-closing per policy simply won't be, with no other signal until this
+   alert fires. Fix the workflow/permissions issue and re-run.
+7. For `actionlint` failures, this signals a floating-tag pin drift or a
+   shellcheck regression in a workflow file with no matching
+   `.github/workflows/**`/`scripts/**.sh` push or PR diff — fix the
+   underlying lint finding or re-pin the action and re-run.
+8. For a `workflow job-timeout gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_timeouts.py`): one or
+   more normal jobs were added or edited without a `timeout-minutes:` cap,
+   so they would run on GitHub's 360-minute default when they hang (the
+   gap tracked in
+   [#806](https://github.com/kubestellar/homebrew-tap/issues/806)). Add
+   `timeout-minutes:` to each listed job: `5` matches every other short
+   job in this tap (`actionlint.yml`, `alert-canary.yml`,
+   `pr-verifier.yml`, `scheduled-workflow-failure-issue.yml`); match the
+   job's real budget for longer ones (`brew-ci.yml`'s matrix job uses 30,
+   `validate-formulae.yml`'s main job 10). A job whose body is a
+   `uses:` call to a reusable workflow cannot take the key: cap it in
+   the reusable workflow itself (`kubestellar/infra` for this tap), as
+   the banner's guidance line says.
+9. For a `workflow action-pin gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_action_pins.py`): an
+   action is pinned to two different commit SHAs across this
+   repository's workflows. One of the two is a typo (the class that made
+   the patrol itself fail `startup_failure` with an un-actionable
+   `Unable to resolve action` error before its first step,
+   [#842](https://github.com/kubestellar/homebrew-tap/issues/842)) or an
+   unreconciled version mix. Re-pin every occurrence to the same SHA and
+   keep the `# vX.Y.Z` version comment in sync, as the banner's guidance
+   line says.
+10. For a `workflow push-concurrency gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job of
+   `actionlint`, which runs `scripts/check_workflow_concurrency.py`): a
+   workflow triggered by `push` has no top-level `concurrency:` group,
+   or declares one without `cancel-in-progress: true`, so a burst of
+   pushes (goreleaserbot's per-formula commits, merge trains) runs
+   duplicate analyses on heads a later commit supersedes — the waste
+   the gate closed for `scorecard.yml` (the last bare one; #403, #626
+   and 366ac8d5 covered the siblings). Give the listed workflow the
+   same group its siblings carry:
+   `concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }`.
+   Scope is `push` only: a `pull_request`-triggered workflow keyed on
+   `github.ref` sees one ref per PR branch, where a cancel-in-progress
+   group buys nothing (do not add one there to quiet the gate — the
+   gate does not flag `pull_request`-only workflows), as the banner's
+   guidance line says.
+11. For a `workflow PR-filter parity gate: FAIL` banner (the gate mode
+   `scripts/check_workflow_paths.py --pr-filter-parity`, run by the
+   `workflow-paths` job of `actionlint`, wired in
+   [#883](https://github.com/kubestellar/homebrew-tap/pull/883) per
+   the spec folded into
+   [#869](https://github.com/kubestellar/homebrew-tap/issues/869),
+   now closed as complete): one
+   workflow's `detect-changes` dorny paths-filter list and its
+   `on.push.paths` list disagree, meaning the two copies of the same
+   PR-relevance list that gate the main job for `pull_request` and
+   `push` events respectively. The banner names each side's extra
+   entries. Copy the missing entry to the list that lacks it (the
+   lists are meant to be identical; do not re-derive them). The drift
+   class is the #731 shape: a PR touching only a brew-relevant helper
+   skipped `brew audit + install smoke test` on its own PR.
+   Once the step lands, this paragraph's where-it-runs clause must be
+   dropped in the same PR
+   (`scripts/test_check_workflow_paths_pr_parity_wiring_doc_drift.py`
+   pins both directions).
+12. For a `contributing-count-drift:` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_contributing_count_drift.py`): CONTRIBUTING.md's
+   local-gates suite counts no longer equal the suites themselves, so
+   a PR landed (or a `CONTRIBUTING.md`-only push was made) that added
+   or removed tests without carrying the count in the same change —
+   the class that fired as #969 (676 claimed vs 732 actual, two days
+   stale) and as the #995 merge race on this gate's first day wired
+   into the job (#970 and #991 merged one minute apart, each green at
+   its own head, only the combined `main` drifted). The banner names
+   both numbers ("CONTRIBUTING.md says N, the suite holds M") and the
+   file the sentence lives in. Write the suite's number, not the
+   doc's: run `scripts/unittest_summary.sh` and
+   `bash scripts/run_shell_tests.sh` (or read the failing banner's
+   "the suite holds M" value) and put that integer into the
+   local-gates comment with a refreshed as-of date, in the same PR
+   that adds or removes a suite. Do not change the gate to make a
+   count pass — the count is the fact, the gate only reports it
+   (both directions fail: a doc that overstates and one that
+   understates). The gate is source-driven; the derivation for each
+   count lives in the gate script itself.
+13. For a `workflow mode-env gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_workflow_mode_env.py`): a workflow step invokes a
+   mode of `scripts/workflow_failure_notify.sh` or
+   `scripts/startup_failure_patrol.sh` whose `require` list names an
+   env var the step neither binds in its `env:` block nor exports in
+   its run block, and that is not in the runner's default env, so the
+   mode refuses at run time ("missing required env var") on the
+   branch that reaches it — the class that fired as #982 (the
+   canary-summary step's credential-less re-query, found only by a
+   reddened scheduled run) and #983 (`WEEKLY_FILE` set by a shell
+   loop but never exported). The banner names the step, the mode and
+   the missing var. Add the binding to the step's `env:` block (or
+   export the var before the invocation), as the banner's guidance
+   line says — do not delete the `require` from the mode to quiet the
+   gate. Vars the GitHub Actions runner sets on every step
+   (`GITHUB_SERVER_URL`, `GITHUB_RUN_ID`, ...) never report: the
+   gate's `RUNNER_DEFAULT_ENV` set counts them as always supplied,
+   the correction review made on this gate's first cut when it
+   flagged the canary's two liveness steps for exactly those vars.
+
+14. For a `workflow download-digest gate: FAIL` banner from the
+   `path filters cover invoked files` check (the `workflow-paths` job
+   of `actionlint`, which runs
+   `scripts/check_workflow_download_digests.py`): a workflow step
+   fetches a release asset or installer script at run time and
+   executes it with no digest verification in the same step — the
+   class #527 filed and #528 half-fixed by pinning the installer URL
+   (the deferred digest half is what this gate now catches), accepted
+   as a standing check by #1009's ruling. The banner names the step
+   and the fetch kind. Pin the artifact's digest from the release's
+   own checksums file and verify it in the same step before use —
+   `echo "${TOOL_SHA256}  tool.tar.gz" | sha256sum -c -` — the same
+   immutable-digest discipline this repository applies to actions,
+   pip wheels and kcov. A version bump must re-derive the digest from
+   the new release's checksums file (the digest is version-specific).
+   Do not delete the fetch to quiet the gate; do not verify in a later
+   step (the artifact is already on disk, and in the `curl | tar`
+   shape already executed, before a later check runs).
+15. For a `workflow step-output gate: FAIL` banner from
+   `scripts/check_workflow_step_outputs.py` (the step-output gate,
+   [issue #1034](https://github.com/kubestellar/homebrew-tap/issues/1034)):
+   a workflow step reads a `steps.<id>.outputs.<key>` expression whose
+   key no step of that workflow writes to `$GITHUB_OUTPUT` (or whose
+   id no step declares). GitHub Actions renders such a read as the
+   empty string with no error, so an `|| 'default'` fallback silently
+   converts the dead hand-off into a plausible-looking value — the
+   live instance was `alert-canary.yml`'s `RUN_COUNT` binding, whose
+   `steps.alert-liveness.outputs.run_count` read rendered empty
+   on every canary run since the #971 wiring until #1034's fix wrote
+   the count ahead of the measured-pass exit (the binding's
+   `|| 'unknown'` fired in the step env while the record's count came
+   only from the step's own re-query, which the fix also dropped). The
+   banner names the reading
+   step, the id and the missing key. Add the write to the producing
+   step's run block — `echo "key=..." >> "$GITHUB_OUTPUT"` — ahead of
+   the exit or `gh` call it must survive, and give the step an `id:`
+   key if it lacks one; do not delete the read to quiet the gate (the
+   read is the hand-off the record depends on; the write is the half
+   that is missing). The gate runs in `actionlint.yml`'s
+   `workflow-paths` job (the "Check step-output reads resolve to real
+   writes" step, after the mode-env step), so the red arrives as a
+   `path filters cover invoked files` check failure; its real-repo
+   test also runs through the daily `validate-formulae` unittest
+   discovery, and a local run —
+   `python3 scripts/check_workflow_step_outputs.py` — reproduces the
+   same banner.
+16. For a `mode-arm lockstep: FAIL` banner from
+   `scripts/check_mode_arm_lockstep.py` (the mode-arm lockstep gate,
+   [issue #1042](https://github.com/kubestellar/homebrew-tap/issues/1042)):
+   a dispatch script's unknown-mode error string and its
+   `case "$mode"` arm set differ — either a mode arm whose name is
+   missing from the `*)` arm's expected list (a caller passing it
+   gets `unknown mode` for a mode that exists), or a name the error
+   string carries for an arm the dispatch no longer has (stale). The
+   banner names the script and the mode. Add the new arm's name to
+   the `*)` arm's expected list (or remove the stale name), as the
+   banner's guidance says — do not delete the arm to quiet the gate.
+   This gate runs in `actionlint.yml`'s `workflow-paths` job (the
+   step named "Check dispatch mode arms match the error strings",
+   beside the mode-env and step-output gates), so the banner
+   reddens that job on the PR that breaks the lockstep; its
+   real-repo test also runs in the daily `validate-formulae`
+   unittest discovery, and a local run —
+   `python3 scripts/check_mode_arm_lockstep.py` — reproduces the
+   same banner.
+

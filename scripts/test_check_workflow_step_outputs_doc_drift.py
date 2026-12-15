@@ -47,9 +47,13 @@ import re
 import unittest
 from pathlib import Path
 
+# The split runbook (issue #1047): one page per section, read as one
+# document so every needle keeps matching wherever a section lives now.
+from lib_runbook_pages import runbook_pages
+
+RUNBOOK = runbook_pages()
 _HERE = Path(__file__).resolve().parent
 SLO_DOC = _HERE.parent / "docs" / "slo.md"
-RUNBOOK = _HERE.parent / "runbooks" / "scheduled-workflow-failure.md"
 ACTIONLINT = _HERE.parent / ".github" / "workflows" / "actionlint.yml"
 
 GATE_SCRIPT = Path("scripts/check_workflow_step_outputs.py")

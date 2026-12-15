@@ -1,5 +1,5 @@
 # The scheduled Actions-API patrol for the correlated `pull_request_target`
-# `startup_failure` burst class (runbooks/scheduled-workflow-failure.md,
+# `startup_failure` burst class (runbooks/scheduled-workflow-failure/incident_class_correlated.md,
 # incident-class section, response step 4). A `workflow_run`-triggered arm
 # can never observe a `startup_failure` source run - GitHub does not start
 # the downstream run for such a source (kubestellar/console-kb#3980) - so

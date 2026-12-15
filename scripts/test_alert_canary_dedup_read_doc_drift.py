@@ -58,9 +58,13 @@ import re
 import unittest
 from pathlib import Path
 
+# The split runbook (issue #1047): one page per section, read as one
+# document so every needle keeps matching wherever a section lives now.
+from lib_runbook_pages import runbook_pages
+
+RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
-RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 
 # The swallowed read: a command substitution that invokes the mode and
