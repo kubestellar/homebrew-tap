@@ -21,6 +21,31 @@ formula commits).
 ## [Unreleased]
 
 ### Added
+- `runbooks/scheduled-workflow-failure/immediate_triage.md`: the
+  run-that-never-starts paragraph the stuck-queued alarm body has
+  pointed at since the #978 wiring (issue #1055: the pointer named a
+  paragraph that was never written - `git log --all -S` finds the
+  phrase only in `alert-canary.yml` itself, and the file it names
+  became a 17-line redirect stub in #1050's split). A 17th numbered
+  triage step now writes the class (a run `queued` with zero jobs,
+  no conclusion, no events, invisible to every conclusion-based
+  detector), the alarm (the canary's stuck step,
+  `STUCK_THRESHOLD_HOURS` default 6, the deduplicated tracker title),
+  the response (the two API commands the alarm body inlines, and why
+  the cancel is a maintainer step - agent tokens are denied the
+  Actions write endpoints), and the record legs to read
+  (`stuck_status`/`stuck_run_count`/`stuck_action`, the `query_error`
+  polarity that never reads as a fake zero, the #1019 action-leg
+  contract). `scripts/test_stuck_alarm_runbook_target_doc_drift.py`
+  pins the alarm body's pointer and its runbook target together in
+  both directions: while the pointer exists the paragraph must carry
+  the class, the response, the threshold and the record legs; a
+  reworded pointer trips the suite's state-decided test so the pin
+  cannot silently go stale behind a workflow edit. The workflow half
+  (repointing the alarm body's `See runbooks/` text at the split
+  page's exact anchor) needs a workflows-capable lane; the paragraph
+  landing makes the existing pointer resolve honestly through the
+  stub's index, so that half is polish, not a prerequisite.
 - `.github/workflows/actionlint.yml`: the `workflow-paths` job now
   runs `python3 scripts/check_contributing_count_drift.py` as a
   sibling step after the pr-filter-parity gate, and `CONTRIBUTING.md`

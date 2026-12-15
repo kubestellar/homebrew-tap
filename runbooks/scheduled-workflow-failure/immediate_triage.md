@@ -203,3 +203,46 @@
    `python3 scripts/check_mode_arm_lockstep.py` — reproduces the
    same banner.
 
+17. For a `Workflow failure: run stuck in queued and never started`
+   tracker (the run-that-never-starts class, the stuck arm of
+   `alert-canary.yml`'s `Check for stuck queued runs` step —
+   [issue #1055](https://github.com/kubestellar/homebrew-tap/issues/1055),
+   the #971 folded finding's alarm, this paragraph being the
+   runbook half its alarm body has pointed at since the #978
+   wiring): a workflow run entered `queued` and never started —
+   zero jobs, no conclusion, no events — so **every conclusion-based
+   detector is blind to it by construction** (the alert workflow's
+   `workflow_run` arm fires only on completed events, the canary's
+   patrol-liveness step counts the patrol's own runs, the
+   `list-runs` mode queries runs that concluded `startup_failure`,
+   and the weekly-stale modes read the newest run's age — a zombie
+   queued run is not the newest run of a workflow whose later runs
+   completed). The canary's stuck step is the class's only
+   detector: it counts runs still `queued` older than
+   `STUCK_THRESHOLD_HOURS` (default 6) through the tested
+   `stuck-queued-count` mode of `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.sh` regression-tests the
+   mode), and a non-zero count files this tracker — deduplicated on
+   the stable title — and reds the canary job. **The worst case is a
+   PR-gating workflow stuck this way: the check sits `queued` on the
+   PR forever with no failure to alert on, silently blocking the
+   merge.** The response is the two commands the alarm body inlines:
+   find the stuck run(s) — `gh api "repos/$REPOSITORY/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'` —
+   then cancel each — `gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel`.
+   The cancel is a maintainer step (agent tokens are denied the
+   Actions write endpoints); a stuck run is terminal residue that
+   clears only by cancellation, so the tracker closes on the
+   cancellations, not on a re-run. Read the canary run's
+   `CANARY_SUMMARY` record for the arm's legs when triaging:
+   `stuck_status`/`stuck_run_count` carry the measurement
+   (`clean`/`stuck`/`query_error` — a dead query reads `query_error`
+   with `stuck_run_count` `unknown`, never a fake zero), and
+   `stuck_action` carries what the arm did (`none` on a measured
+   clean window, `comment`/`issue` on the filing arms, `unknown`
+   only when the step died before any branch ran — the
+   [#1019](https://github.com/kubestellar/homebrew-tap/issues/1019)
+   record contract). A zombie that survives cancellation attempts or
+   reappears on fresh runs is a GitHub-side runner-capacity problem,
+   not a tap defect; corroborate across sibling repositories before
+   assuming a repo-local cause (the same rule the correlated-burst
+   section carries).
