@@ -335,9 +335,11 @@ jobs:
           COUNT=${COUNT#run_count=}
           echo "Runs stuck queued older than the threshold: $COUNT"
           if [ "$COUNT" -eq 0 ]; then
-            echo "status=clean" >> "$GITHUB_OUTPUT"
-            echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-            echo "stuck_action=none" >> "$GITHUB_OUTPUT"
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "stuck_action=none"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "status=stuck" >> "$GITHUB_OUTPUT"
