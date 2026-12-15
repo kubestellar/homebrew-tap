@@ -885,6 +885,30 @@ repositories each closed this class for their own records (console
 #25766, docs #7932, console-kb #4197, kubestellar-mcp #1595,
 console-marketplace #1335), and #1020 closed this repository's stuck
 arm; the run-wide leg was the one remainder.
+- Added `scripts/check_workflow_step_outputs.py`, the workflow
+  step-output gate (issue #1034): a workflow step that reads a
+  `steps.<id>.outputs.<key>` expression whose key no step of that
+  workflow writes to `$GITHUB_OUTPUT` fails the gate, because GitHub
+  Actions renders such a read as the empty string with no error and
+  an `|| 'default'` fallback silently converts the dead hand-off into
+  a plausible-looking value. The live instance: `alert-canary.yml`'s
+  summary step has bound `RUN_COUNT` from
+  `steps.alert-liveness.outputs.run_count` since the #971 wiring
+  (2026-12-11), the alert-liveness step never wrote a `run_count`
+  output, and the binding read `unknown` in the step env of every
+  canary run since (the Dec-14 06:59 UTC run's env group shows it),
+  papered over only by the summary step's own re-query of the Actions
+  API. The gate reads the three write shapes the tree carries
+  (single-line writes, multi-line `{ ... } >> "$GITHUB_OUTPUT"` tally
+  blocks, and the passthrough of a captured mode stdout, credited
+  through the mode's emitted-key lines) from executed lines only, and
+  reports every read whose id is missing, undeclared, or missing the
+  key. Script half only: the CI wiring line (one step in
+  `actionlint.yml`'s `workflow-paths` job) and the one-line
+  `run_count` write fix live under `.github/workflows/` and are
+  specced on issue #1034 for a workflows-capable lane; until then the
+  gate's live surface is the new suite's real-repo test (daily
+  unittest discovery), which fails on the dead `run_count` read.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

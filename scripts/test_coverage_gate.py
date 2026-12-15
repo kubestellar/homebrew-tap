@@ -84,6 +84,7 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/check_workflow_mode_env.py,"
             "scripts/assemble_changelog.py,"
             "scripts/check_workflow_download_digests.py,"
+            "scripts/check_workflow_step_outputs.py,"
             "scripts/lib_workflow_steps.py",
         )
 
@@ -177,6 +178,7 @@ class MainGuardTests(unittest.TestCase):
             "scripts/check_workflow_mode_env.py,"
             "scripts/assemble_changelog.py,"
             "scripts/check_workflow_download_digests.py,"
+            "scripts/check_workflow_step_outputs.py,"
             "scripts/lib_workflow_steps.py",
             True,
         )
