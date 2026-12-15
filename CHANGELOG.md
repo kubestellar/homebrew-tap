@@ -2630,4 +2630,16 @@ pin are untouched); this is prose accuracy, not a wiring change.
   flipped to `True` in the same change, and the slo.md Alert-canary
   health entry plus the failure runbook's stuck-arm paragraph
   dropped their pending wording to the landed tense.
+- `scripts/test_lib_runbook_pages.py` (new): six tests covering the
+  split-runbook reader's full surface - `is_file` true while every
+  page exists and false when one is missing, `name` returning the old
+  single file's name, the `runbook_pages` factory, `read_text`
+  concatenating every section heading in the stable page order, and
+  the pages living under the section directory. The reader landed with
+  `is_file` uncovered, reddening the 100% coverage ratchet on the
+  split PR's own run (`unit tests + drift check`, run 49556610958);
+  these tests close the gap.
+- `CONTRIBUTING.md`: the local-gates Python suite count carried to
+  1056 (the six new tests, enforced by the count-drift gate in the
+  same change).
 
