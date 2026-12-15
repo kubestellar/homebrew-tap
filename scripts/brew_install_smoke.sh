@@ -49,13 +49,24 @@ formula_count=0
 installed_count=0
 skipped_count=0
 
+# Every brew call below is stdin-redirected away from the loop's input.
+# The while-read's stdin is the process-substitution pipe carrying the
+# formula names; the real `brew` is a Ruby child that reads stdin on
+# some platforms, and a child that drains it ends the read loop at EOF
+# after the FIRST formula, green, with 2 of 3 formulae never fetched or
+# installed. That exact shape ran in CI from 2026-10-08 (PR #681
+# introduced the while-read) until the stdin-draining regression test
+# landed: BREW_INSTALL_SMOKE_SUMMARY reported formula_count:1 on both
+# matrix legs while the audit loop (whose brew runs inside $(...), a
+# detached pipe) still saw all three. `</dev/null` for the fetch and
+# install calls gives each child an empty stdin instead of the loop's.
 while IFS= read -r name; do
   formula_count=$((formula_count + 1))
   echo "::group::brew fetch $TAP_NAME/$name"
-  if brew fetch --formula "$TAP_NAME/$name"; then
+  if brew fetch --formula "$TAP_NAME/$name" </dev/null; then
     echo "::endgroup::"
     echo "::group::brew install $TAP_NAME/$name"
-    if brew install --formula "$TAP_NAME/$name"; then
+    if brew install --formula "$TAP_NAME/$name" </dev/null; then
       installed_count=$((installed_count + 1))
     else
       rc=$?

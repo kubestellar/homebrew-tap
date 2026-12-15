@@ -2629,4 +2629,29 @@ pin are untouched); this is prose accuracy, not a wiring change.
   flipped to `True` in the same change, and the slo.md Alert-canary
   health entry plus the failure runbook's stuck-arm paragraph
   dropped their pending wording to the landed tense.
+- `scripts/brew_install_smoke.sh` and `scripts/brew_test_installed.sh`:
+  every `brew` call inside the formula loops is now stdin-redirected
+  (`</dev/null`). Since PR #681 (2026-10-08) replaced the per-caller
+  `for formula in "$FORMULA_DIR"/*.rb` glob with
+  `while IFS= read -r name; do ... done < <(list_formula_names ...)`,
+  the loop's stdin is the process-substitution pipe carrying the
+  formula names - and the real Ruby `brew` child reads stdin on some
+  platforms, draining that pipe so `read` hits EOF and the loop exits
+  green after the FIRST formula. Every Homebrew CI run since 2026-10-08
+  fetched, installed and `brew test`ed exactly one of the three
+  formulae (`kc-agent`) on both matrix legs, reported
+  `formula_count:1` in `BREW_INSTALL_SMOKE_SUMMARY:` and
+  `BREW_TEST_INSTALLED_SUMMARY:`, and left `kubestellar-deploy` and
+  `kubestellar-ops` never installed or tested by those steps - while
+  `brew audit` kept covering all three (its `brew` call runs inside
+  `$(...)`, a detached pipe). `brew_untap_self.sh`'s uninstall loop
+  shares the same while-read shape but survived because its `brew
+  uninstall` child does not read stdin; the redirect is applied to
+  the two affected scripts only. The unit suites could not see the
+  regression: their `brew` stubs never read stdin, so both suites
+  pinned `formula_count:3` green while CI ran `formula_count:1`. Each
+  suite now carries a stdin-draining stub case (a stub whose `brew`
+  does `cat > /dev/null` before exiting 0) that fails on the unfixed
+  script with the exact live shape (`formula_count:1`) and passes
+  once the redirects land.
 
