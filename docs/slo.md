@@ -822,30 +822,29 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `workflow step-output gate: FAIL` banner when a workflow step reads
   a `steps.<id>.outputs.<key>` expression whose key no step of that
   workflow writes to `$GITHUB_OUTPUT` (or whose id no step declares) -
-  the class the live instance carries on `main` today:
-  `alert-canary.yml`'s summary step has bound `RUN_COUNT` from
+  the class the live instance carried on `main` until #1034's fix:
+  `alert-canary.yml`'s summary step had bound `RUN_COUNT` from
   `steps.alert-liveness.outputs.run_count` since the #971 wiring
-  (2026-12-11), the alert-liveness step has never written a
+  (2026-12-11), the alert-liveness step had never written a
   `run_count` output, and the binding's `|| 'unknown'` fallback fired
   on every canary run since - verified on the Dec-14 06:59 UTC run's
   env group (`RUN_COUNT: unknown`) while the record's `run_count`
-  reads its value only because the step re-queries the Actions API,
-  a second authenticated query per run that exists to paper over the
-  dead hand-off. The gate reads the three write shapes the tree
+  read its value only because the step re-queried the Actions API,
+  a second authenticated query per run that existed to paper over
+  the dead hand-off. The gate reads the three write shapes the tree
   carries (single-line `echo "key=..."`, the multi-line
   `{ ... } >> "$GITHUB_OUTPUT"` tally block, and the passthrough of a
   captured mode stdout, credited through the mode's own emitted-key
   lines) and the two read shapes (`env:` bindings and `if:`/`run:`
-  expressions), from executed lines only. The gate is
-  not yet wired into `actionlint.yml`: its live surface today is
-  the real-repo test of
-  `scripts/test_check_workflow_step_outputs.py`, which runs through
-  the daily `validate-formulae` unittest discovery and fails on the
-  dead `run_count` read until the workflow half lands (the wiring
-  line and the one-line `run_count` write fix are specced on
-  [issue #1034](https://github.com/kubestellar/homebrew-tap/issues/1034)
-  for a workflows-capable lane; this lane's token cannot push workflow
-  files). The runbook's "Immediate Triage" step 15 names the banner
+  expressions), from executed lines only. The gate runs in
+  `actionlint.yml`'s `workflow-paths` job (the "Check step-output
+  reads resolve to real writes" step, beside the mode-env gate that
+  covers the env half of the same hand-off), and its real-repo test
+  also runs through the daily `validate-formulae` unittest discovery
+  ([issue #1034](https://github.com/kubestellar/homebrew-tap/issues/1034)
+  landed both halves: the gate itself in PR #1035, the wiring and the
+  one-line `run_count` write in its follow-up). The runbook's
+  "Immediate Triage" step 15 names the banner
   and the remedy, and both documents' entries are held to the wiring
   by `scripts/test_check_workflow_step_outputs_doc_drift.py`, so a
   re-homed or renamed gate, a doc that claims the unwired gate as

@@ -73,7 +73,14 @@ jobs:
             # A MEASURED pass the canary filed nothing about (#1028's
             # workflow half): the run-wide action leg's write, before
             # the exit it precedes so it survives into
-            # steps.alert-liveness.outputs.
+            # steps.alert-liveness.outputs. The run_count write ahead
+            # of it is #1034's workflow half: the summary step below
+            # reads steps.alert-liveness.outputs.run_count, which this
+            # step never wrote - the binding read 'unknown' in the
+            # step env of every canary run since the #971 wiring while
+            # the record's count came only from the summary step's own
+            # re-query of the Actions API.
+            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"
             echo "action=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -369,20 +376,17 @@ jobs:
         # clean-looking value (the absent-measurement polarity).
         # Delegated to the tested canary-summary mode of
         # scripts/workflow_failure_notify.sh
-        # (test_workflow_failure_notify_canary_summary.sh). GH_TOKEN is
-        # bound for the re-query below (#982): the job's checkout sets
-        # persist-credentials: false, so without this binding the
-        # canary-run-count call inside this step is the one credential-
-        # less gh api query in the job - it fell back to the anonymous
-        # 60/hour limit on this step's first scheduled run and its
-        # `gh: To use GitHub CLI in a GitHub Actions workflow` refusal
-        # made the record's run_count read the fallback `unknown` on
-        # every canary run, where every sibling query in the job is
-        # authenticated (the three steps around this one all bind
-        # GH_TOKEN for the same read).
+        # (test_workflow_failure_notify_canary_summary.sh). The record
+        # reads RUN_COUNT from the alert-liveness step's
+        # steps.alert-liveness.outputs.run_count (#1034's workflow
+        # half): the step writes the count ahead of its measured-pass
+        # exit, so this step no longer re-queries the Actions API for
+        # a value its sibling already measured (the re-query existed
+        # only to paper over the unwritten hand-off; the GH_TOKEN
+        # binding that served it went with it - every remaining
+        # query in the job binds its own token in its own step).
         if: always()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           ALERT_FILE: scheduled-workflow-failure-issue.yml
           CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
@@ -403,8 +407,6 @@ jobs:
           # did-nothing).
           CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}
         run: |
-          COUNT=$(scripts/workflow_failure_notify.sh canary-run-count || echo run_count=unknown)
-          COUNT=${COUNT#run_count=}
-          CANARY_STATUS="${CANARY_STATUS:-query_error}" RUN_COUNT="${COUNT:-unknown}" \
+          CANARY_STATUS="${CANARY_STATUS:-query_error}" RUN_COUNT="${RUN_COUNT:-unknown}" \
             scripts/workflow_failure_notify.sh canary-summary
 

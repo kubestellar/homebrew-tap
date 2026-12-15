@@ -302,67 +302,68 @@ class RepoTests(unittest.TestCase):
     """The real tree: the gate's coverage statement, both directions."""
 
     def test_real_tree_reports_exactly_the_run_count_dead_read(self):
-        # Red-first against the real tree: today's main carries exactly
-        # one dead hand-off - the #971 wiring's run_count binding, whose
-        # `|| 'unknown'` fallback the Dec-14 06:59 UTC run's env group
-        # shows firing (RUN_COUNT: unknown) while the step's re-query
-        # papers over it in the record. The fix (write run_count to the
-        # alert-liveness step's $GITHUB_OUTPUT) re-greens this test.
+        # Flipped by #1034's workflow half: the pre-fix tree carried
+        # exactly one dead hand-off - the #971 wiring's run_count
+        # binding, whose `|| 'unknown'` fallback the Dec-14 06:59 UTC
+        # run's env group showed firing (RUN_COUNT: unknown) while the
+        # step's re-query papered over it in the record. The workflow
+        # half wrote run_count to the alert-liveness step's
+        # $GITHUB_OUTPUT ahead of its measured-pass exit, so the real
+        # tree is clean now and this test pins that clean state: any
+        # future dead hand-off re-reddens it (and, once wired, the
+        # actionlint step it mirrors).
         violations = gate.check_all(REPO_ROOT)
-        self.assertEqual(len(violations), 1, violations)
-        self.assertIn("alert-canary.yml", violations[0])
-        self.assertIn("steps.alert-liveness.outputs.run_count", violations[0])
-        self.assertIn("Emit canary CI-observability summary", violations[0])
+        self.assertEqual(violations, [], violations)
 
-    def test_real_tree_with_the_write_added_is_clean(self):
-        # The other direction: the fix shape - the alert-liveness step
-        # writes run_count ahead of the exit it precedes - clears the
-        # violation, so the one above is the missing write doing its
-        # job rather than the gate being blind to the workflow.
+    def test_real_tree_with_the_write_removed_reports_the_dead_read(self):
+        # The other direction, carried from the pre-fix shape: removing
+        # the run_count write from the alert-liveness step re-creates
+        # the dead read, so the clean assertion above is the write
+        # doing its job rather than the gate being blind to the
+        # workflow.
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
-        write_ahead = '            echo "action=none" >> "$GITHUB_OUTPUT"\n'
-        self.assertIn(write_ahead, text, "the action=none write must match the real workflow")
-        fixed = text.replace(
-            write_ahead,
-            write_ahead + '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n',
-            1,
-        )
-        self.assertNotEqual(fixed, text, "the write insertion must change the file")
+        write_ahead = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
+        self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
+        broken = text.replace(write_ahead, "", 1)
+        self.assertNotEqual(broken, text, "the write removal must change the file")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / ".github" / "workflows").mkdir(parents=True)
             (root / "scripts").mkdir(parents=True)
-            (root / ".github" / "workflows" / "alert-canary.yml").write_text(fixed, encoding="utf-8")
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(broken, encoding="utf-8")
             for s in gate.MODE_SCRIPTS:
                 shutil_copy(REPO_ROOT / s, root / s)
             violations = gate.check_all(root)
-        self.assertEqual(violations, [], violations)
+        self.assertEqual(len(violations), 2, violations)
+        self.assertTrue(
+            all("steps.alert-liveness.outputs.run_count" in v for v in violations),
+            violations,
+        )
 
     def test_main_ok_path_when_tree_is_clean(self):
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 0)
+        self.assertIn("workflow step-output gate: OK", out.getvalue())
+
+    def test_main_fail_path_prints_the_violation(self):
+        # The fail path exercised on a mutated copy of the real tree
+        # (the run_count write removed, the pre-#1034 shape): main()
+        # exits 1 naming the banner and the dead read.
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
-        write_ahead = '            echo "action=none" >> "$GITHUB_OUTPUT"\n'
-        fixed = text.replace(
-            write_ahead,
-            write_ahead + '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n',
-            1,
-        )
+        write_ahead = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
+        self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
+        broken = text.replace(write_ahead, "", 1)
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             (root / ".github" / "workflows").mkdir(parents=True)
             (root / "scripts").mkdir(parents=True)
-            (root / ".github" / "workflows" / "alert-canary.yml").write_text(fixed, encoding="utf-8")
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(broken, encoding="utf-8")
             for s in gate.MODE_SCRIPTS:
                 shutil_copy(REPO_ROOT / s, root / s)
-            with redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(gate.main(["--root", str(root)]), 0)
-        self.assertIn("workflow step-output gate: OK", out.getvalue())
-
-    def test_main_fail_path_prints_the_violation(self):
-        with redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 1)
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(gate.main(["--root", str(root)]), 1)
         self.assertIn("workflow step-output gate: FAIL", err.getvalue())
         self.assertIn("steps.alert-liveness.outputs.run_count", err.getvalue())
-
 
 
 class BranchCoverageTests(unittest.TestCase):

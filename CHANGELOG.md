@@ -910,6 +910,31 @@ arm; the run-wide leg was the one remainder.
   gate's live surface is the new suite's real-repo test (daily
   unittest discovery), which fails on the dead `run_count` read.
 
+- `issue #1034`'s workflow half landed: `actionlint.yml`'s
+  `workflow-paths` job now runs
+  `python3 scripts/check_workflow_step_outputs.py` as a sibling step
+  after the mode-env gate (the script-half PR #1035 specced this
+  wiring verbatim; until it landed, the step-output gate's only live
+  surface was its real-repo test through the daily
+  `validate-formulae` unittest discovery). With the gate live in CI,
+  `alert-canary.yml`'s dead `run_count` hand-off had to go in the
+  same change: the alert-liveness step now writes
+  `run_count=$COUNT` to `$GITHUB_OUTPUT` ahead of its measured-pass
+  exit, and the summary step's re-query of the Actions API (the
+  second authenticated query per canary run that existed only to
+  paper over the unwritten hand-off, with its #982 `GH_TOKEN`
+  binding) is gone - the record's `run_count` leg reads the step
+  output like every sibling leg. `scripts/test_check_workflow_step_outputs.py`'s
+  real-repo tests flipped from pinning the one violation to pinning
+  the clean tree (the dead read is reproduced by removing the write
+  on a mutated copy), `scripts/test_check_workflow_step_outputs_doc_drift.py`
+  forced the `docs/slo.md` bullet and the runbook's triage step 15
+  to drop the not-yet-wired wording in this same change, and
+  `scripts/test_alert_canary_summary_weekly_step_wiring.py`'s two
+  summary-step pins flipped with the re-query's removal (a dead
+  `GH_TOKEN` binding with no gh call in the step is the #972/#978
+  dead-env class).
+
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
   widened the closing-keyword ban from "the fix PR's body or commits"

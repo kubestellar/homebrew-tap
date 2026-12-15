@@ -42,12 +42,20 @@ the patrol-liveness step, sharing its step slicer through
 Pinned facts (all enforced unconditionally - both steps exist and are
 wired on main):
 
-1. the summary step exists and its env block binds ``GH_TOKEN`` (the
-   credential every sibling gh-querying step in the job carries; its
-   absence is what made run 48943069796 emit an ``unknown`` count);
-2. the summary step invokes ``canary-run-count`` on a non-comment
-   line (the re-query the record's run_count comes from, and the only
-   reason the token matters);
+1. the summary step exists and its env block carries no dead
+   ``GH_TOKEN`` binding (facts 1 and 2 were the pre-#1034 shape: the
+   step's credential-less re-query made run 48943069796 emit an
+   ``unknown`` count until #982 bound the token; #1034's workflow
+   half then dropped the re-query itself - the record reads
+   ``steps.alert-liveness.outputs.run_count``, which the
+   alert-liveness step writes ahead of its measured-pass exit - so
+   the binding went with it and a re-added binding with no gh call
+   in the step is the dead-env class #972/#978 filed);
+2. the summary step does NOT re-invoke ``canary-run-count`` (the
+   re-query existed only to paper over the unwritten hand-off;
+   its absence is the step-output gate's zero-violation state) and
+   its run block still feeds ``RUN_COUNT=`` to the canary-summary
+   mode (the record's run_count leg keeps its source);
 3. the weekly-stale step exports ``WEEKLY_FILE`` **before** its first
    ``weekly-stale`` invocation on a non-comment line (the loop body
    order: export, then query - a move of the export back into the
@@ -127,32 +135,53 @@ class AlertCanarySummaryWeeklyStepWiringTests(unittest.TestCase):
         )
 
     def test_summary_step_binds_gh_token(self):
-        # Fact 1. The job's checkout sets persist-credentials: false,
-        # so this binding is the only credential the step's re-query
-        # has. Its absence made the first scheduled run after the
-        # wiring emit run_count=unknown on a healthy window (#982).
-        self.assertIn(
+        # Fact 1, flipped by #1034's workflow half: the summary step
+        # no longer re-queries the Actions API (its record's run_count
+        # now reads steps.alert-liveness.outputs.run_count, which the
+        # alert-liveness step writes ahead of its measured-pass exit),
+        # so the GH_TOKEN binding that served the credential-less
+        # re-query (#982) went with it. What this pins instead: the
+        # step must NOT carry a dead GH_TOKEN binding - a re-added
+        # binding with no gh call in the step is exactly the dead-env
+        # class the #972/#978 finding filed (a binding no line of the
+        # step consumes), and every remaining query in the job binds
+        # its own token in its own step.
+        self.assertNotIn(
             GH_TOKEN_BINDING,
             self.summary_step,
-            "the 'Emit canary CI-observability summary' step does not "
-            "bind 'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}': the job's "
-            "checkout sets persist-credentials: false, so its "
-            "canary-run-count re-query runs credential-less and every "
-            "canary run's record emits run_count=unknown (the "
-            "run-48943069796 class, issue #982)",
+            "the 'Emit canary CI-observability summary' step binds "
+            "'GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}' but no executed "
+            "line of the step queries gh with it (the #982 re-query "
+            "was dropped by #1034's workflow half: the record reads "
+            "steps.alert-liveness.outputs.run_count now): either drop "
+            "the dead binding or restore the re-query it exists for",
         )
 
-    def test_summary_step_requeries_through_the_tested_mode(self):
-        # Fact 2: the record's run_count comes from the tested mode.
-        self.assertRegex(
+    def test_summary_step_reads_the_step_output_not_a_requery(self):
+        # Fact 2, flipped by #1034's workflow half: the record's
+        # run_count comes from the alert-liveness step's own
+        # $GITHUB_OUTPUT write, not from a second canary-run-count
+        # query inside this step (the re-query existed only to paper
+        # over the unwritten hand-off, and its removal is what the
+        # step-output gate's zero-violation state asserts).
+        self.assertNotRegex(
             self.summary_step,
             _RUN_COUNT_MODE_RE,
-            "the 'Emit canary CI-observability summary' step no longer "
-            "invokes 'scripts/workflow_failure_notify.sh "
-            "canary-run-count' on an executed line: an inline count "
-            "query has no regression coverage and re-opens the "
-            "page-ceiling class the mode closes (the GH_TOKEN binding "
-            "exists for this call; without it the binding is dead)",
+            "the 'Emit canary CI-observability summary' step "
+            "re-invokes 'scripts/workflow_failure_notify.sh "
+            "canary-run-count': #1034's workflow half dropped the "
+            "re-query so the record reads "
+            "steps.alert-liveness.outputs.run_count (written ahead of "
+            "the alert-liveness step's measured-pass exit) - a "
+            "restored re-query needs its GH_TOKEN binding back and a "
+            "reason the step output is not the value of record",
+        )
+        self.assertIn(
+            "RUN_COUNT=",
+            self.summary_step,
+            "the 'Emit canary CI-observability summary' step's run "
+            "block no longer feeds RUN_COUNT to the canary-summary "
+            "mode; the record's run_count leg lost its source",
         )
 
     def test_weekly_step_exists(self):
