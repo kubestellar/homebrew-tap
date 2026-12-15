@@ -1430,9 +1430,18 @@ done
   (`--summary --audit-all-titles "$REPOSITORY"` after the burst
   read, guarded the same way), and its pure classification logic
   (`classify_tracker_close`) runs in CI on fixtures with no network.
-  On this tap today the mode reads 19 trackers and reports the two
-  2026-12-12 keyword closes as the only violations - the record above
-  and the audit now agree.
+  The mode's first live read (2026-12-12) counted 19 trackers and
+  reported the two 2026-12-12 keyword closes as the only violations.
+  Both closes have since self-healed the way the record above
+  predicted (the 2026-12-13 canary and patrol slots ran green, so a
+  run of each closed-for workflow concluded success after its fix):
+  a 2026-12-15 read counts 21 tracker(s), 21 close(s), 0 contract
+  violation(s), and both #983 and #985 read OK. Treat the count as
+  the audit's at-read-time snapshot, not a fixed property - the
+  all-titles set grows by one every time a `Workflow failure:`
+  tracker is filed and closed, and a verdict can flip from VIOLATION
+  to OK when the verifying run the close outran concludes (the
+  read-instant rule above).
 - **For a `Startup Failure Patrol` failure specifically, "passes on `main`"
   means a completed patrol run, not a green lint gate.** The patrol has a
   `workflow_dispatch` trigger precisely so a fix can be verified without

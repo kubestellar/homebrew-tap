@@ -2629,4 +2629,14 @@ pin are untouched); this is prose accuracy, not a wiring change.
   flipped to `True` in the same change, and the slo.md Alert-canary
   health entry plus the failure runbook's stuck-arm paragraph
   dropped their pending wording to the landed tense.
+- `runbooks/scheduled-workflow-failure.md`: the all-titles close
+  audit's Closing-the-Loop bullet still quoted its 2026-12-12 landing
+  snapshot ("reads 19 trackers and reports the two 2026-12-12 keyword
+  closes as the only violations") as if it were the current read. The
+  live audit now counts 21 tracker(s), 21 close(s), 0 contract
+  violation(s) - both keyword closes self-healed exactly as the
+  runbook's own retroactive-compliance rule predicted (the 2026-12-13
+  canary and patrol slots ran green). The bullet now records the
+  landing-day count as history, the 2026-12-15 read, and the
+  snapshot-not-property rule for reading the count.
 
