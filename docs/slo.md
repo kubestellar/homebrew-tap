@@ -12,7 +12,7 @@ and recommends how to interpret them operationally. It also links the active
 `workflow_run`-based alert
 ([`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml),
 applied in #441; see the
-[Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure.md))
+[Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure/README.md))
 that closes most of the alert gaps described below — it watches `CodeQL
 Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`,
 `Stale Issues`, `actionlint`, `Startup Failure Patrol`, and
@@ -96,7 +96,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   finding is `` `version X.Y.Z` is redundant with version scanned from URL ``
   is a cosmetic lint finding tied to `goreleaserbot`'s stable-version-tag
   formula bumps, not a broken install — see the
-  [Known Recurring Failure Signatures](../runbooks/scheduled-workflow-failure.md#known-recurring-failure-signatures)
+  [Known Recurring Failure Signatures](../runbooks/scheduled-workflow-failure/README.md#known-recurring-failure-signatures)
   table in the Scheduled Workflow Failure Runbook (confirmed at
   [#426](https://github.com/kubestellar/homebrew-tap/issues/426) and
   [#511](https://github.com/kubestellar/homebrew-tap/issues/511)).
@@ -127,7 +127,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   is reported. An automated `workflow_run`-triggered job that files a
   `kind/bug` tracking issue on a `Homebrew CI`/`Validate Formulae` `main`
   failure (linking this doc and the
-  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure.md))
+  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure/README.md))
   is now active at
   [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
   (applied in #441, closing the gap previously tracked in
@@ -207,7 +207,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
   (applied in #441; also watches `Fuzzing`, `Homebrew CI`, `Validate
   Formulae`, and `Stale Issues` — see the
-  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure.md)).
+  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure/README.md)).
 - **Weekly security-scan health for `Scorecard analysis` was 0% between
   `2026-09-10T05:33:06Z` and 2026-09-17**, not just unalerted: every
   `scorecard.yml` run in that window failed at the `Pull
@@ -912,7 +912,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   on GitHub's privileged dispatch path, not a repo-local defect (evidence
   and the response ladder:
   [Scheduled Workflow Failure Runbook — incident
-  class](../runbooks/scheduled-workflow-failure.md#incident-class-correlated-startup_failure-bursts-on-pull_request_target-workflows)).
+  class](../runbooks/scheduled-workflow-failure/incident_class_correlated.md)).
   Merge safety was never at risk (both required checks run on
   `pull_request` and were green on every affected head), so the cost of the
   gap is misdirected triage time, not user impact — and paging on every

@@ -43,10 +43,14 @@ import unittest
 
 from lib_alert_canary_step import step_body
 
+# The split runbook (issue #1047): one page per section, read as one
+# document so every needle keeps matching wherever a section lives now.
+from lib_runbook_pages import runbook_pages
+
+RUNBOOK = runbook_pages()
 REPO_ROOT = Path = __import__("pathlib").Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
-RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 
 # The recorded wiring state (#25697 convention): True since the
 # workflow half landed (the #1019 remainder, issue #1038) - the stuck step
