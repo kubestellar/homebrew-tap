@@ -852,6 +852,38 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   re-homed or renamed gate, a doc that claims the unwired gate as
   live CI coverage, or a wiring PR that forgets the doc flip fails a
   test instead of leaving the docs misstating CI behaviour.
+- **Workflow-lint health** also has a mode-arm lockstep gate:
+  `scripts/check_mode_arm_lockstep.py` (tested in
+  `scripts/test_check_mode_arm_lockstep.py`) fails with a
+  `mode-arm lockstep: FAIL` banner when either dispatch script's
+  unknown-mode error string and its `case "$mode"` arm set differ in
+  either direction - a new arm whose name is missing from the
+  `*)` arm's expected list (a caller passing it gets an error
+  message that denies the mode exists), or a stale name for a
+  removed arm - the class issue
+  [#1042](https://github.com/kubestellar/homebrew-tap/issues/1042)
+  filed after finding the suites spot-check the error string by
+  name (3 of 11 names in the notify suites, 1 of 5 in the patrol
+  suite) and nothing derives the lockstep, the same derivation gap
+  the parked
+  [console-marketplace#1379](https://github.com/kubestellar/console-marketplace/issues/1379)
+  proposal names for the patrol family. The gate's arm parser is the
+  nested-case-aware walk `check_workflow_mode_env.py` established,
+  reduced to arm names. The gate has
+  not yet been wired into `actionlint.yml`; its present surface is
+  the real-repo test of
+  `scripts/test_check_mode_arm_lockstep.py` (the daily
+  `validate-formulae` unittest discovery), because this lane's token
+  cannot push workflow files; a workflows-capable lane lands the
+  one run line in the `workflow-paths` job beside the mode-env and
+  step-output gates. The runbook's "Immediate Triage" step 16 names
+  the banner and the remedy, and both documents' entries are held
+  to the wiring by
+  `scripts/test_check_mode_arm_lockstep_doc_drift.py` (the same
+  gate-family pin), so a re-homed or renamed gate, a doc that
+  claims the unwired gate as live CI coverage, or a wiring PR that
+  forgets the doc flip fails a test instead of leaving the docs
+  misstating CI behaviour.
 - **Alert-coverage gap for `pull_request_target` `startup_failure` bursts
   (was unalerted; now patrolled):** correlated
   `pull_request_target` `startup_failure` bursts (all four such workflows
