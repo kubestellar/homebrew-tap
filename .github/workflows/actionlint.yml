@@ -190,6 +190,17 @@ jobs:
         # covers main-side workflow-file pushes immediately.
         run: python3 scripts/check_workflow_mode_env.py
 
+      - name: Check step-output reads resolve to real writes
+        # Gate for #1034: a step-output read expression whose key no
+        # step writes to $GITHUB_OUTPUT renders as the empty string at
+        # run time with no error, and an `|| 'default'` fallback
+        # silently converts the dead hand-off into a plausible-looking
+        # value. The mode-env gate covers the env half of the same
+        # hand-off; this covers the output half. Also runs from its
+        # regression suite's real-repo test in validate-formulae.yml;
+        # this step covers main-side workflow-file pushes immediately.
+        run: python3 scripts/check_workflow_step_outputs.py
+
       - name: Emit CI-observability summary
         if: always()
         env:
