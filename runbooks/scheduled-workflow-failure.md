@@ -121,22 +121,20 @@ recorded `action:"unknown"` one second after doing it. The leg
 defaults to the literal `unknown` — never `none` — so an absent
 binding reads as unmeasured, not as a measured did-nothing; a
 `stuck_status: stuck` window with `stuck_action: unknown` is a
-missing binding, not a filed-nothing. **The `stuck_action` leg is
-record-side only for now: the summary step does not yet bind it, so
-every wired canary run reads `stuck_action: unknown`** — the honest
-not-bound reading. The workflow half (a workflows-capable lane or the
-owner must land it; this lane's token cannot push workflow files):
-the stuck step writes `stuck_action=` to `$GITHUB_OUTPUT` on every
-non-error exit path, each write ahead of the exit it precedes —
-`stuck_action=none` on the measured-clean exit (before `exit 0`),
-`stuck_action=comment` before the alarm branch's comment on the
-existing tracker, `stuck_action=issue` before its new-issue branch —
-and the summary step's `env:` gains
-`STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}`.
-The dead-query arm writes no action (only `unknown` describes a
-query that died before any branch ran). Flip
-`STUCK_ACTION_WIRED` in `scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`
-to `True` in the same change that lands the wiring, so the drift
+missing binding, not a filed-nothing. **Both halves have landed: the
+stuck step writes `stuck_action=` to `$GITHUB_OUTPUT` on every
+non-error exit path — `stuck_action=none` on the measured-clean exit
+(before `exit 0`), `stuck_action=comment` before the alarm branch's
+comment on the existing tracker, `stuck_action=issue` before its
+new-issue branch — and the summary step's `env:` binds
+`STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}`,
+so every wired canary run carries the arm's measured action in the one
+grep-able record line.** The dead-query arm writes no action (only
+`unknown` describes a query that died before any branch ran), which
+keeps the leg at its honest `stuck_action:"unknown"` default — never
+a false `none`. `STUCK_ACTION_WIRED` sits at `True` in
+`scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`,
+flipped in the same change that landed the wiring, so the drift
 suite and this paragraph cannot disagree about the state.
 
 **The run-wide `action` leg** (issue

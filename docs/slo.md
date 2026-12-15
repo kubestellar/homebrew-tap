@@ -543,16 +543,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   or filed the stuck tracker, defaulting to the literal `unknown` -
   never `none` - so a `stuck_status: stuck` window with
   `stuck_action: unknown` is a missing binding, not a filed-nothing.
-  The `stuck_action` leg is record-side only: the summary step does
-  not yet bind it, so every wired canary run reads `stuck_action:
-  unknown` (the honest not-bound reading), and
+  Both halves have landed: the stuck step writes `stuck_action=` to
+  `$GITHUB_OUTPUT` on every non-error exit path (`none` on the
+  measured-clean exit, `comment`/`issue` on the alarm branch's two
+  filings, each before the exit or gh call it precedes) and the
+  summary step binds `STUCK_ACTION` from it, so every wired canary
+  run carries the arm's measured action in the one grep-able record
+  line (a step that died before any branch ran still reads the
+  honest `stuck_action: "unknown"` - never a false `none`), held to
+  the landed state in both directions by
   `scripts/test_canary_summary_stuck_action_wiring_doc_drift.py`
-  holds this entry and the failure runbook's canary section to that
-  unwired state in both directions - the workflow half (the stuck
-  step's `stuck_action=` writes and the summary step's `STUCK_ACTION`
-  binding) is specced in the runbook for a workflows-capable lane,
-  and the drift suite's `STUCK_ACTION_WIRED` constant must flip in
-  the same change that lands it. The record's trailing **run-wide
+  (the `STUCK_ACTION_WIRED` constant flipped in the same change that
+  landed the wiring). The record's trailing **run-wide
   `action` leg** is the same class's remainder (issue #1028, the half
   #1019's optional final paragraph deferred to its own finding): the
   mode has documented the `CANARY_ACTION` env since the record

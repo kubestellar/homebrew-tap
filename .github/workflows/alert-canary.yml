@@ -306,6 +306,16 @@ jobs:
         # docs/slo.md teach triagers to read as the dead-query
         # signal (#978's record contract: query_error, never
         # unknown, on a dead stuck query).
+        # The stuck_action output is the stuck arm's action leg
+        # (#1019's workflow half, the leg #1020's script half
+        # guarded): what this step DID about its window - 'none' on
+        # the measured-clean exit, 'comment'/'issue' before the
+        # alarm branch's two filings, each write ahead of the exit
+        # or gh call it precedes so it survives into
+        # steps.stuck.outputs. The dead-query arm writes no action
+        # (only 'unknown' describes a query that died before any
+        # branch ran; the mode's coherence guard requires exactly
+        # that literal there).
         id: stuck
         if: always()
         env:
@@ -325,8 +335,11 @@ jobs:
           COUNT=${COUNT#run_count=}
           echo "Runs stuck queued older than the threshold: $COUNT"
           if [ "$COUNT" -eq 0 ]; then
-            echo "status=clean" >> "$GITHUB_OUTPUT"
-            echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "stuck_action=none"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "status=stuck" >> "$GITHUB_OUTPUT"
@@ -343,11 +356,17 @@ jobs:
           EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY="A workflow run has been \`queued\` with zero jobs for longer than the stuck threshold (${COUNT} run(s) currently match). A run that never starts has no conclusion, so no failure-based alert can see it; on a PR-gating workflow this silently blocks the merge with a pending check no gate can red. Find the stuck run(s): \`gh api \"repos/$REPOSITORY/actions/runs?status=queued&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\`, then cancel each \`gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel\` (a maintainer step; agent tokens are denied the Actions write endpoints). See runbooks/scheduled-workflow-failure.md, the run-that-never-starts paragraph."
           if [ -n "$EXISTING" ]; then
+            # The alarm branch's comment filing, written before the
+            # gh call it precedes (#1019's workflow half).
+            echo "stuck_action=comment" >> "$GITHUB_OUTPUT"
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
           else
             gh label create workflow-failure --repo "$REPOSITORY" \
               --description "Automated: a workflow-failure class the alert gates cannot see" \
               --color d93f0b 2>/dev/null || true
+            # The alarm branch's new-issue filing, written before the
+            # gh call it precedes (#1019's workflow half).
+            echo "stuck_action=issue" >> "$GITHUB_OUTPUT"
             gh issue create --repo "$REPOSITORY" --title "$TITLE" \
               --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
           fi
@@ -397,6 +416,14 @@ jobs:
           WEEKLY_ERROR: ${{ steps.weekly.outputs.error || 'unknown' }}
           STUCK_STATUS: ${{ steps.stuck.outputs.status || 'unknown' }}
           STUCK_RUN_COUNT: ${{ steps.stuck.outputs.count || 'unknown' }}
+          # The stuck arm's action leg (#1019's workflow half, the leg
+          # #1020's script half guarded): what the stuck step DID
+          # about its window - 'none' on the measured-clean exit,
+          # 'comment'/'issue' on the alarm branch's two filings, the
+          # literal 'unknown' when the step died before any branch
+          # ran (the dead-query arm writes no action; the absent
+          # measurement is not a measured did-nothing).
+          STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the

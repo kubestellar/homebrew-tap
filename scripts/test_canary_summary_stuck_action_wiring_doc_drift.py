@@ -48,14 +48,14 @@ ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 RUNBOOK = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 
-# The recorded wiring state (#25697 convention): False while no
-# executed line of alert-canary.yml writes or binds STUCK_ACTION -
-# every run reads stuck_action "unknown" in the record (the honest
-# not-bound reading). The lane that lands the workflow half flips
-# this to True in the same change that adds the writes and the
-# binding; a constant that disagrees with the tree fails in both
-# directions.
-STUCK_ACTION_WIRED = False
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed (the #1019 remainder, issue #1038) - the stuck step
+# writes stuck_action= to $GITHUB_OUTPUT on every non-error exit
+# path and the summary step's env binds STUCK_ACTION from it. If
+# the writes or the binding are ever lost or a vocabulary member
+# renamed, this constant disagrees with the tree and fails here in
+# both directions.
+STUCK_ACTION_WIRED = True
 
 _STUCK_STEP_NAME = "- name: Check for stuck queued runs"
 
