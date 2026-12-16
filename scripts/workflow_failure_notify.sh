@@ -18,6 +18,8 @@
 #   workflow_failure_notify.sh check-existing-issue
 #   workflow_failure_notify.sh canary-run-count
 #   workflow_failure_notify.sh canary-body
+#   workflow_failure_notify.sh alert-failure-count
+#   workflow_failure_notify.sh alert-failure-body
 #   workflow_failure_notify.sh canary-summary
 #   workflow_failure_notify.sh patrol-canary-run-count
 #   workflow_failure_notify.sh patrol-canary-body
@@ -116,6 +118,51 @@
 # "Workflow failure: <WORKFLOW_NAME>" title contract), with
 # WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure" — no new mode
 # needed for that half.
+#
+# alert-failure-count mode uses (to be called from a health step of
+# .github/workflows/alert-canary.yml beside the liveness step, the
+# workflow half of the alert-health finding; the same two-half shape
+# canary-summary and the patrol-canary modes took):
+#   REPOSITORY        - e.g. "kubestellar/homebrew-tap"
+#   ALERT_FILE        - e.g. "scheduled-workflow-failure-issue.yml"
+# Optional:
+#   GH                - override the gh binary (used by tests)
+#   WINDOW_HOURS      - lookback window in hours (default 24, matching
+#                       canary-run-count's own window)
+# alert-failure-count prints one `failure_count=<N>` line and one
+# `startup_failure_count=<M>` line - the counts of the alert
+# workflow's in-window runs that concluded `failure` and
+# `startup_failure` respectively, each through the Actions API's
+# server-computed `total_count` with the window passed server-side as
+# the `created=` range parameter and the conclusion as the `status=`
+# filter (the same exact-count mechanism canary-run-count reads, so
+# no page ceiling can undercount either). It exits 0 whatever the
+# counts (a non-zero count is the DETECTED state; the alarm branch
+# belongs to the calling step, the same polarity the liveness count
+# carries) and 1 on a failed or unparsable query, so a dead query can
+# never read as a healthy window. An empty window (both counts 0) is
+# also exit 0 here: zero runs at all is the LIVENESS step's alarm,
+# not this mode's - a health alarm on an empty window would
+# double-file the liveness step's tracker with different wording.
+#
+# alert-failure-body mode uses (called by the same health step's
+# alarm branch):
+#   ALERT_FILE          - e.g. "scheduled-workflow-failure-issue.yml"
+#   REPOSITORY          - e.g. "kubestellar/homebrew-tap"
+#   GITHUB_SERVER_URL   - e.g. "https://github.com"
+#   GITHUB_RUN_ID       - the canary's own run id
+#   FAILURE_COUNT       - the count mode's failure_count value
+#   STARTUP_FAILURE_COUNT - the count mode's startup_failure_count value
+# alert-failure-body prints the single-line issue/comment body used
+# when the alert workflow's own runs are failing (running but
+# concluding failure) - the job-level failure-mode wording, never the
+# never-runs modes canary-body names, because the liveness step
+# counted these runs and a trigger hunt is provably the wrong
+# response. The dedup check ahead of it reuses the existing
+# check-existing-issue mode verbatim with WORKFLOW_NAME="Open Issue
+# on Scheduled Workflow Failure", the same title the canary's
+# liveness alarm files, so a failing alert and a dead alert share one
+# tracker instead of opening a second one.
 #
 # canary-summary mode uses (to be called from an `if: always()` step of
 # .github/workflows/alert-canary.yml once the workflow half lands, the
@@ -580,6 +627,118 @@ case "$mode" in
     printf 'No run of `%s` in the last 24h. It may be disabled (60 days of inactivity), have a broken `workflow_run.workflows` list, or be failing before it starts. Check https://github.com/%s/actions/workflows/%s and see runbooks/scheduled-workflow-failure.md. Canary run: %s/%s/actions/runs/%s\n' \
       "$ALERT_FILE" "$REPOSITORY" "$ALERT_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"
     ;;
+  alert-failure-count)
+    # The HEALTH question the canary's liveness count cannot ask (the
+    # alert workflow's own job-level failure mode): canary-run-count
+    # is conclusions-free BY DESIGN - the alert's runs are
+    # overwhelmingly `skipped` (the if: gate rejects the vast majority
+    # of watched completions), so any-conclusion-counts is the only
+    # correct liveness query - but that same property is blind to
+    # health: an alert workflow stuck failing reads run_count=100 and
+    # the canary's record prints status:"pass" while every protection
+    # it owes the nine watched workflows is offline. This mode asks
+    # the complementary question through the same Actions API: of the
+    # alert's runs in the same window, how many concluded `failure`
+    # (and `startup_failure`, the mode a workflow_run arm can never
+    # fire for). This repository's own history is the evidence the
+    # class is live, not theoretical: a 12-run failure burst on
+    # 2026-09-15/16 (runs 34932285931..35148794218, all failing at
+    # the `Open new issue` step, #447's missing-checkout defect) left
+    # ZERO trackers - the alert failed at exactly the step that files
+    # the tracker, so nothing was filed, and no detector existed.
+    # Verified live 2026-12-16: the alert holds 13 historical
+    # failures and 0 in any recent window - the mode lands while the
+    # window is clean, before the next instance.
+    require REPOSITORY
+    require ALERT_FILE
+    gh_bin="${GH:-gh}"
+    window_hours="${WINDOW_HOURS:-24}"
+    # A non-numeric WINDOW_HOURS makes `date -u -d` fail silently, the
+    # API answers the empty window with total_count 0, and the mode
+    # reports a healthy alert it never checked - the exact false
+    # all-clear the failed-query-is-fatal contract exists to prevent
+    # (the STUCK_THRESHOLD_HOURS guard, applied here the same way).
+    case "$window_hours" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: alert-failure-count: WINDOW_HOURS must be a positive integer (got '${window_hours}')" >&2
+        exit 1
+        ;;
+    esac
+    gh_stderr="$(mktemp)"
+    trap 'rm -f "$gh_stderr"' EXIT
+    # Same server-side window, same endpoint, same stderr-separation
+    # contract as canary-run-count (the comment block in that arm
+    # applies verbatim here); the only differences are the `status=`
+    # filter, which the Actions API applies server-side so the count
+    # is exact no matter how many green/skipped runs share the window,
+    # and the two printed lines. `status=failure` cannot include
+    # `startup_failure` (a separate API status value), so a second
+    # query covers it; each query keeps its own failed-query-is-fatal
+    # policy, and per_page=1 keeps each to one run body while
+    # `.total_count` carries the exact count.
+    since_iso="$(date -u -d "${window_hours} hours ago" +%Y-%m-%dT%H:%M:%SZ)"
+    if ! failure_count="$("$gh_bin" api \
+      "repos/${REPOSITORY}/actions/workflows/${ALERT_FILE}/runs?created=${since_iso}..*&status=failure&per_page=1" \
+      --jq '.total_count' 2>"$gh_stderr")"; then
+      echo "workflow_failure_notify.sh: alert-failure-count: gh api failed for repo=${REPOSITORY} workflow=${ALERT_FILE} status=failure window=created=${since_iso}..*: $(cat "$gh_stderr")" >&2
+      exit 1
+    fi
+    if [ -s "$gh_stderr" ]; then
+      cat "$gh_stderr" >&2
+    fi
+    if ! startup_failure_count="$("$gh_bin" api \
+      "repos/${REPOSITORY}/actions/workflows/${ALERT_FILE}/runs?created=${since_iso}..*&status=startup_failure&per_page=1" \
+      --jq '.total_count' 2>"$gh_stderr")"; then
+      echo "workflow_failure_notify.sh: alert-failure-count: gh api failed for repo=${REPOSITORY} workflow=${ALERT_FILE} status=startup_failure window=created=${since_iso}..*: $(cat "$gh_stderr")" >&2
+      exit 1
+    fi
+    if [ -s "$gh_stderr" ]; then
+      cat "$gh_stderr" >&2
+    fi
+    # An unparsable response must not print as a count: total_count is
+    # a JSON number, so anything non-numeric is a corrupt or
+    # stub-drifted response and fails loudly rather than reading as a
+    # healthy alert (the stuck-queued-count rule).
+    case "$failure_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: alert-failure-count: unparsable total_count for repo=${REPOSITORY} workflow=${ALERT_FILE} status=failure (got '${failure_count}')" >&2
+        exit 1
+        ;;
+    esac
+    case "$startup_failure_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: alert-failure-count: unparsable total_count for repo=${REPOSITORY} workflow=${ALERT_FILE} status=startup_failure (got '${startup_failure_count}')" >&2
+        exit 1
+        ;;
+    esac
+    # Exit 0 whatever the counts: a non-zero failure count is the
+    # DETECTED state, and the alarm branch belongs to the calling
+    # step (the same polarity the liveness count carries - the mode
+    # measures, the step decides). A dead query already exited 1
+    # above, so an unmeasured window can never read as a healthy one.
+    printf 'failure_count=%s\n' "$failure_count"
+    printf 'startup_failure_count=%s\n' "$startup_failure_count"
+    ;;
+  alert-failure-body)
+    # The alarm body for the health mode (the mirror of canary-body's
+    # never-runs alarm): the wording a RUNNING-but-FAILING alert
+    # needs, never the never-runs modes canary-body names - pointing
+    # an operator at a disabled workflow or a broken trigger list
+    # when the liveness step counted these runs sends them hunting
+    # for a trigger that is provably alive. The job-level failure
+    # modes are the ones this repository has lived: a step failing
+    # after the gate selected a failing source run (#447's missing
+    # checkout, the 12-run Sept 15/16 burst), the dedup query's
+    # by-design exit 1, and the `gh issue create` call itself.
+    require ALERT_FILE
+    require REPOSITORY
+    require GITHUB_SERVER_URL
+    require GITHUB_RUN_ID
+    require FAILURE_COUNT
+    require STARTUP_FAILURE_COUNT
+    printf 'The alert workflow `%s` is RUNNING but FAILING: %s run(s) concluded `failure` and %s `startup_failure` in its own window. The canary counted these runs (the trigger is alive), so do not hunt a disabled workflow or a broken trigger list: the alert ran, its gate selected a failing source run, and its own steps died - check the newest failed run at https://github.com/%s/actions/workflows/%s for the failing step (this repository has lived the missing-checkout shape, #447). Every watched workflow is unalerted while the alert itself fails. See runbooks/scheduled-workflow-failure.md. Canary run: %s/%s/actions/runs/%s\n' \
+      "$ALERT_FILE" "$FAILURE_COUNT" "$STARTUP_FAILURE_COUNT" "$REPOSITORY" "$ALERT_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"
+    ;;
   patrol-canary-run-count)
     # Mirror of canary-run-count with the watched file bound to the
     # patrol (#837): every comment there about the false-alarm branch
@@ -955,7 +1114,7 @@ case "$mode" in
     exit "$exit_code"
     ;;
   *)
-    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|canary-summary|patrol-canary-run-count|patrol-canary-body|weekly-stale|weekly-stale-body)" >&2
+    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|alert-failure-count|alert-failure-body|canary-summary|patrol-canary-run-count|patrol-canary-body|weekly-stale|weekly-stale-body)" >&2
     exit 1
     ;;
 esac

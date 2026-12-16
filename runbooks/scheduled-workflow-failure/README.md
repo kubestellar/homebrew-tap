@@ -102,6 +102,44 @@ watch's `Workflow failure: Alert Workflow Canary`), which is correct: they
 record two distinct facts, each deduplicated to one open issue by the same
 pipeline.
 
+**The alert workflow's own job-level `failure` mode** is a third
+shape, distinct from both the no-runs alarm and the dead-query mode:
+the alert runs, its `if:` gate correctly selects a failing source
+run, and its own steps die - which is exactly the state this
+repository lived on 2026-09-15/16, when a 12-run failure burst (every
+run dying at the `Open new issue` step, #447's missing-checkout
+defect) left zero trackers because the alert's own filing step is the
+failure path. The `workflow_run` arm cannot cover it (the alert does
+not list itself, #708), the liveness count is conclusions-free by
+design (the alert's runs are overwhelmingly `skipped`, so
+any-conclusion-counts is the only correct "did it run" query), and
+that same property is blind to health: an alert workflow stuck
+failing reads `run_count=100` and the canary's record prints
+`status: "pass"` while every failure alert it owes the nine watched
+workflows is offline. The tested script half has landed: the
+`alert-failure-count` and `alert-failure-body` modes of
+`scripts/workflow_failure_notify.sh` (regression-tested in
+`scripts/test_workflow_failure_notify_alert_failure.sh`) count the
+alert's in-window `failure` and `startup_failure` conclusions through
+the Actions API's server-computed `total_count` with the conclusion
+selected server-side, render the RUNNING-but-FAILING alarm body
+(never the never-runs wording - the liveness step counted these
+runs, so a trigger hunt is provably the wrong response), and exit 0
+whatever the counts (the alarm branch belongs to the calling step)
+and 1 on a dead or unparsable query. But no workflow line invokes
+`alert-failure-count` yet**: `alert-canary.yml` still calls only the
+liveness, patrol, weekly and stuck modes. The workflow half - one
+`Check the alert workflow's runs are succeeding` step beside the
+liveness step, deduplicating onto the same
+`Workflow failure: Open Issue on Scheduled Workflow Failure` tracker
+title the liveness alarm files - needs a workflows-capable lane, and
+`scripts/test_alert_failure_wiring_doc_drift.py` holds this section
+to the unwired state until that PR lands. Between wirings, the
+by-hand form answers the health question from any checkout:
+`REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml scripts/workflow_failure_notify.sh alert-failure-count`
+(prints `failure_count=<N>` and `startup_failure_count=<M>`; both
+zero on a healthy window; a dead query exits 1 with a diagnostic).
+
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
 carries all four detector windows the run measured (issue
