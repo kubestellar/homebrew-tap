@@ -276,3 +276,119 @@ class CliAndMissingFileTests(unittest.TestCase):
         violations = gate.check_script(script, "synthetic.sh")
         self.assertEqual(len(violations), 1)
         self.assertIn("dispatch arms found", violations[0])
+
+
+class InvocationPinTests(unittest.TestCase):
+    """The third lockstep site (issue #1068): every arm is invoked."""
+
+    def _write_tree(
+        self, root: Path, arms: list[str], invoked: list[str]
+    ) -> None:
+        """A synthetic repo: both dispatch scripts with ``arms``; the notify
+        suites invoke exactly ``invoked`` (the patrol suite invokes all
+        its arms so only the notify side is under test unless overridden).
+        """
+        scripts = root / "scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        notify = _synthetic_script(arms, arms)
+        (scripts / "workflow_failure_notify.sh").write_text(notify, encoding="utf-8")
+        patrol_arms = ["p-one"]
+        (scripts / "startup_failure_patrol.sh").write_text(
+            _synthetic_script(patrol_arms, patrol_arms), encoding="utf-8"
+        )
+        suite_lines = ['#!/usr/bin/env bash', 'SCRIPT="scripts/workflow_failure_notify.sh"']
+        for arm in invoked:
+            suite_lines.append(f'output=$("$SCRIPT" {arm} 2>&1)')
+        (scripts / "test_workflow_failure_notify_main.sh").write_text(
+            "\n".join(suite_lines) + "\n", encoding="utf-8"
+        )
+        patrol_lines = [
+            "#!/usr/bin/env bash",
+            'SCRIPT="scripts/startup_failure_patrol.sh"',
+            'output=$("$SCRIPT" p-one 2>&1)',
+        ]
+        (scripts / "test_startup_failure_patrol.sh").write_text(
+            "\n".join(patrol_lines) + "\n", encoding="utf-8"
+        )
+
+    def test_real_tree_passes_clean_with_invocations(self):
+        # The held statement, extended: every arm of both dispatch
+        # scripts is invoked by its suites today (13 notify arms across
+        # the 11 notify suites, 5 patrol arms in the patrol suite).
+        self.assertEqual(gate.check_all(REPO_ROOT), [])
+
+    def test_uninvoked_arm_fails_with_the_arm_named(self):
+        # The exact miss the pin exists to catch: a mode that landed
+        # with its error-string name (so the two-site pins stay green)
+        # but no suite invocation - dispatchable and untested.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_tree(
+                root, ["alpha-mode", "ghost-mode"], invoked=["alpha-mode"]
+            )
+            violations = gate.check_all(root)
+        self.assertTrue(
+            any(
+                "ghost-mode" in v and "never invoked" in v for v in violations
+            ),
+            violations,
+        )
+        # The other arms are not flagged.
+        self.assertFalse(
+            any("alpha-mode" in v and "never invoked" in v for v in violations),
+            violations,
+        )
+        self.assertFalse(
+            any("p-one" in v and "never invoked" in v for v in violations),
+            violations,
+        )
+
+    def test_vanished_suite_corpus_fails_not_greens(self):
+        # A glob that matches nothing (the suites moved or were
+        # renamed) reads as a red gate, never as a vacuously green
+        # pin: the empty corpus fails every arm.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_tree(root, ["alpha-mode"], invoked=["alpha-mode"])
+            # Remove the suite files: the corpus is now empty.
+            for p in (root / "scripts").glob("test_workflow_failure_notify*.sh"):
+                p.unlink()
+            violations = gate.check_all(root)
+        self.assertTrue(
+            any(
+                "alpha-mode" in v and "never invoked" in v for v in violations
+            ),
+            violations,
+        )
+
+    def test_prefixed_arm_name_does_not_satisfy_neighbor(self):
+        # `"$SCRIPT" alpha-mode` must not satisfy an arm named
+        # `alpha-mode-2`: the invocation guard's boundary.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_tree(
+                root, ["alpha-mode", "alpha-mode-2"], invoked=["alpha-mode"]
+            )
+            violations = gate.check_all(root)
+        self.assertTrue(
+            any(
+                "alpha-mode-2" in v and "never invoked" in v for v in violations
+            ),
+            violations,
+        )
+        self.assertFalse(
+            any(
+                v.startswith("scripts/workflow_failure_notify.sh")
+                and "alpha-mode" in v
+                and "alpha-mode-2" not in v
+                and "never invoked" in v
+                for v in violations
+            ),
+            violations,
+        )
