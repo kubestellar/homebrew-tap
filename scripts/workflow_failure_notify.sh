@@ -736,6 +736,11 @@ case "$mode" in
     require GITHUB_RUN_ID
     require FAILURE_COUNT
     require STARTUP_FAILURE_COUNT
+    # SC2153: FAILURE_COUNT/STARTUP_FAILURE_COUNT are the step-supplied
+    # env vars the health step exports from the count mode's output
+    # lines, not the script-local lowercase failure_count/
+    # startup_failure_count.
+    # shellcheck disable=SC2153
     printf 'The alert workflow `%s` is RUNNING but FAILING: %s run(s) concluded `failure` and %s `startup_failure` in its own window. The canary counted these runs (the trigger is alive), so do not hunt a disabled workflow or a broken trigger list: the alert ran, its gate selected a failing source run, and its own steps died - check the newest failed run at https://github.com/%s/actions/workflows/%s for the failing step (this repository has lived the missing-checkout shape, #447). Every watched workflow is unalerted while the alert itself fails. See runbooks/scheduled-workflow-failure.md. Canary run: %s/%s/actions/runs/%s\n' \
       "$ALERT_FILE" "$FAILURE_COUNT" "$STARTUP_FAILURE_COUNT" "$REPOSITORY" "$ALERT_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"
     ;;

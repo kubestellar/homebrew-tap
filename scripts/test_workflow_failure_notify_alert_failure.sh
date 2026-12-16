@@ -153,8 +153,6 @@ STUB
   chmod +x "$dir/gh"
 }
 
-COUNT_ENV='REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml'
-
 # --- Case 1: successful queries print exactly the two count lines ---
 stub1="$work_dir/stub1"
 make_two_answer_stub_gh "$stub1" 2 1

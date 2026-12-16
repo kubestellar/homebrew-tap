@@ -272,24 +272,31 @@ class RepoTests(unittest.TestCase):
         # until its binding lands.
         self.assertEqual(gate.check_all(REPO_ROOT), [])
 
-    def test_real_tree_minus_runner_defaults_reports_the_four(self):
+    def test_real_tree_minus_runner_defaults_reports_the_six(self):
         # The other direction of the statement: the same real tree with
-        # the runner-default set emptied reports exactly the four
+        # the runner-default set emptied reports exactly the six
         # alert-canary.yml bindings and nothing else, so the zero above is
         # the runner-default set doing its job rather than the gate being
-        # blind to the tree's only candidate steps.
+        # blind to the tree's only candidate steps. The six are the three
+        # body-mode steps' GITHUB_SERVER_URL/GITHUB_RUN_ID pairs: the
+        # liveness step's canary-body, the health step's
+        # alert-failure-body (issue #1063's workflow half) and the
+        # patrol-liveness step's patrol-canary-body, each relying on the
+        # runner's always-present defaults instead of an explicit env
+        # binding.
         original = gate.RUNNER_DEFAULT_ENV
         gate.RUNNER_DEFAULT_ENV = ()
         try:
             violations = gate.check_all(REPO_ROOT)
         finally:
             gate.RUNNER_DEFAULT_ENV = original
-        self.assertEqual(len(violations), 4, violations)
+        self.assertEqual(len(violations), 6, violations)
         url_var_lines = 0
         for v in violations:
             self.assertIn("alert-canary.yml", v)
             self.assertTrue(
-                "canary-body" in v or "patrol-canary-body" in v,
+                "canary-body" in v or "patrol-canary-body" in v
+                or "alert-failure-body" in v,
                 f"unexpected mode in violation: {v}",
             )
             self.assertTrue(
@@ -298,9 +305,9 @@ class RepoTests(unittest.TestCase):
             )
             if "GITHUB_SERVER_URL" in v:
                 url_var_lines += 1
-        self.assertEqual(url_var_lines, 2, violations)
+        self.assertEqual(url_var_lines, 3, violations)
         self.assertEqual(
-            sum(1 for v in violations if "GITHUB_RUN_ID" in v), 2, violations
+            sum(1 for v in violations if "GITHUB_RUN_ID" in v), 3, violations
         )
 
     def test_genuinely_missing_var_reddens_the_real_tree_copy(self):
