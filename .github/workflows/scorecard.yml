@@ -24,3 +24,20 @@ concurrency:
 jobs:
   analysis:
     uses: kubestellar/infra/.github/workflows/reusable-scorecard.yml@cfe3dcacb317e67ccf3701c98bc0416a7712cfbf # pin to main 2026-09-17
+
+  summary:
+    name: Emit CI-observability summary
+    needs: analysis
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Emit CI-observability summary
+        env:
+          JOB_STATUS: ${{ needs.analysis.result }}
+          JOB_NAME: scorecard
+        run: scripts/scan_summary.sh

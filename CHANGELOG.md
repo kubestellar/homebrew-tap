@@ -2713,4 +2713,20 @@ pin are untouched); this is prose accuracy, not a wiring change.
   draining child got 1. It now carries a stdin-draining stub case that
   fails on the unredirected script (`uninstalled_count:1`, one
   uninstall call) and passes with the redirect.
+- The three SLI workflows that had no structured per-run record now
+  emit one: `codeql.yml`, `scorecard.yml` and `stale.yml` each gained
+  an `if: always()` `summary` job that invokes
+  `scripts/scan_summary.sh` with the served job's `needs.<job>.result`,
+  so every CodeQL, Scorecard and Stale run leaves a grep-able
+  `SCAN_SUMMARY:` record behind (status, job, language_count for
+  CodeQL). The sharpest half: a failed stale sweep - whose reusable
+  `actions/stale` step is `continue-on-error: true`, so the alert
+  workflow's conclusion-based arm never fires - stops concluding
+  green-with-no-artifact, because the record's `status` leg is that
+  failure's only grep-able observable. This is the workflow half of
+  the folded finding (dedupe checklist 1049); the script half landed
+  in PR #1054. `docs/slo.md`'s three affected SLI rows were updated to
+  the live-record wording in the same change, as
+  `scripts/test_scan_summary_wiring_doc_drift.py` requires (the drift
+  suite enforces the flip in both directions).
 
