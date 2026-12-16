@@ -148,18 +148,22 @@ zero on a healthy window; a dead query exits 1 with a diagnostic).
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all four detector windows the run measured (issue
+carries all five detector windows the run measured (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
-(`weekly_fresh`/`weekly_stale`/`weekly_error`) and the stuck legs
-(`stuck_status`/`stuck_run_count`), each leg `unknown` when its
+(`weekly_fresh`/`weekly_stale`/`weekly_error`), the alert-health legs
+(`alert_failure_status`/`alert_failure_count`/
+`alert_failure_startup_count`/`alert_failure_action`) and the stuck
+legs (`stuck_status`/`stuck_run_count`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
-when triaging a red canary run: `weekly_error` non-zero or
+when triaging a red canary run: `weekly_error` non-zero,
+`alert_failure_status: query_error` or
 `stuck_status: query_error` is a dead query on that leg (the record's
 step re-surfaces it so an `if: always()` summary cannot wash a
-sibling step's red out); `weekly_stale` non-zero or
+sibling step's red out); `weekly_stale` non-zero,
+`alert_failure_status: failing` or
 `stuck_status: stuck` on a green job is the canary working — the
 tracker the detected step filed is the alarm. **The summary step binds
 all six legs** (the workflow half of #978: the weekly step writes its
@@ -255,6 +259,35 @@ the arm's measured action in the one grep-able record line;
 `scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`,
 flipped in the same change that landed the wiring, so the drift suite
 and this paragraph cannot disagree about the state.
+
+**The alert-health window's record legs** (`alert_failure_status`,
+`alert_failure_count`, `alert_failure_startup_count` and
+`alert_failure_action`, the #1019 family's alert-health member, the
+record half of issue
+[#1063](https://github.com/kubestellar/homebrew-tap/issues/1063)'s
+health step): the canary's `Check the alert workflow's runs are
+succeeding` step measures the alert workflow's own failing runs and
+writes its status (`clean`/`failing`/`query_error`), both in-window
+counts and its action to `$GITHUB_OUTPUT` on every exit path, but the
+record carried no leg for that window — the exact dead hand-off the
+#1019 family exists to prevent (a canary run that measured a failing
+alert workflow still printed no `alert_failure_*` leg, while the
+health step's own comment promises the outputs reach the summary
+step). The `canary-summary` mode now reads and guards the four legs
+(a fail-fast `ALERT_FAILURE_ACTION_VOCABULARY`, non-negative-integer
+counts, status/count coherence — `clean` requires both counts `0`,
+`failing` requires at least one non-zero, `query_error` requires the
+literal `unknown` counts — and status/action coherence: a `clean`
+status requires `none`, a `failing` status requires a filing action,
+a `query_error` status requires the literal `unknown`). The
+`alert_failure_*` legs are
+record-side only for now: the summary step does not yet bind them, so
+every canary run reads the honest `unknown` there until the workflow
+half lands; `ALERT_FAILURE_LEGS_WIRED` sits at `False` in
+`scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`, and
+the lane that lands the wiring must flip the constant in the same
+change, so the drift suite and this paragraph cannot disagree about
+the state.
 
 **The patrol record's own `action` leg carries the same guards** (issue
 [#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the
