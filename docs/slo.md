@@ -604,6 +604,56 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`,
   whose `PATROL_LIVENESS_ACTION_WIRED` constant must flip in the same
   change that lands the wiring).
+- **Alert-workflow health** (the alert workflow's own job-level
+  `failure` mode) has a tested detector in the canary's script layer:
+  the `alert-failure-count` and `alert-failure-body` modes of
+  `scripts/workflow_failure_notify.sh` (regression-tested in
+  `scripts/test_workflow_failure_notify_alert_failure.sh`). The
+  canary's liveness count (`canary-run-count`) is conclusions-free by
+  design - the alert's runs are overwhelmingly `skipped` (the `if:`
+  gate rejects the vast majority of watched completions), so
+  any-conclusion-counts is the only query that answers "did it run" -
+  and that same property is blind to health: an alert workflow stuck
+  failing reads `run_count=100` and the canary's own outcome record
+  prints `status: "pass"` while every failure alert it owes the nine
+  watched workflows is offline. This repository lived exactly that
+  shape on 2026-09-15/16: a 12-run failure burst (runs
+  34932285931..35148794218, every run dying at the `Open new issue`
+  step, [#447](https://github.com/kubestellar/homebrew-tap/issues/447)'s
+  missing-checkout defect) left zero trackers, because the alert's own
+  filing step is the failure path; the `startup_failure` mode is
+  unreachable by physics (a `workflow_run` arm never fires for a
+  source run that failed at startup, and the alert cannot watch
+  itself - the #708 self-listing loop), and the patrol scopes to
+  `pull_request_target` `startup_failure` bursts only. The count mode
+  asks the complementary question through the same Actions API: of the
+  alert's runs in the same window the liveness query reads, how many
+  concluded `failure` and how many `startup_failure`, each through the
+  server-computed `total_count` with the conclusion selected
+  server-side (`status=`), so no page ceiling can undercount either.
+  It exits 0 whatever the counts (a non-zero count is the detected
+  state; the alarm branch belongs to the calling step) and 1 on a dead
+  or unparsable query, so an unmeasured window can never read as a
+  healthy one. The body mode renders the RUNNING-but-FAILING alarm -
+  never the never-runs wording `canary-body` carries, because the
+  liveness step counted these runs and a trigger hunt is provably the
+  wrong response. Verified live 2026-12-16: the alert holds 13
+  historical failures and zero in any recent window, so the detector
+  lands while the window is clean, before the next instance. The canary's health step counts the alert workflow's own failing
+  runs: `alert-canary.yml`'s `Check the alert workflow's runs are
+  succeeding` step (issue #1063's workflow half) runs the count mode
+  beside the liveness step every canary run, exits 0 on a measured
+  clean window and alarms (exit 1, deduplicating onto the same
+  `Workflow failure: Open Issue on Scheduled Workflow Failure`
+  tracker title the liveness alarm files) on any in-window `failure`
+  or `startup_failure`; a dead query writes `alert_failure_status=
+  query_error` to its outputs before exiting 1, so an unmeasured
+  window can never read as a healthy one. The both-directions wiring
+  doc-drift suite `scripts/test_alert_failure_wiring_doc_drift.py`
+  held this entry to the unwired state until the wiring landed and
+  now holds the live-coverage wording. The by-hand form still works
+  from any checkout between canary runs:
+  `REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml scripts/workflow_failure_notify.sh alert-failure-count`.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
