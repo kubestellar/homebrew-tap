@@ -126,16 +126,22 @@ selected server-side, render the RUNNING-but-FAILING alarm body
 (never the never-runs wording - the liveness step counted these
 runs, so a trigger hunt is provably the wrong response), and exit 0
 whatever the counts (the alarm branch belongs to the calling step)
-and 1 on a dead or unparsable query. But no workflow line invokes
-`alert-failure-count` yet**: `alert-canary.yml` still calls only the
-liveness, patrol, weekly and stuck modes. The workflow half - one
-`Check the alert workflow's runs are succeeding` step beside the
-liveness step, deduplicating onto the same
-`Workflow failure: Open Issue on Scheduled Workflow Failure` tracker
-title the liveness alarm files - needs a workflows-capable lane, and
-`scripts/test_alert_failure_wiring_doc_drift.py` holds this section
-to the unwired state until that PR lands. Between wirings, the
-by-hand form answers the health question from any checkout:
+and 1 on a dead or unparsable query. The canary also checks the alert workflow's own runs are
+succeeding: `alert-canary.yml`'s `Check the alert workflow's runs
+are succeeding` step (issue #1063's workflow half) invokes
+`alert-failure-count` beside the liveness step on every canary run,
+exits 0 on a measured clean window, and on any in-window `failure`
+or `startup_failure` renders the RUNNING-but-FAILING alarm through
+`alert-failure-body` and deduplicates onto the same
+`Workflow failure: Open Issue on Scheduled Workflow Failure`
+tracker title the liveness alarm files (a failing alert and a dead
+alert share one tracker); a dead query writes
+`alert_failure_status=query_error` to the step's outputs before
+exiting 1, so an unmeasured window can never read as a healthy one.
+`scripts/test_alert_failure_wiring_doc_drift.py` held this section
+to the unwired state until the wiring landed and now holds the
+live-coverage wording. Between canary runs, the by-hand form still
+answers the health question from any checkout:
 `REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml scripts/workflow_failure_notify.sh alert-failure-count`
 (prints `failure_count=<N>` and `startup_failure_count=<M>`; both
 zero on a healthy window; a dead query exits 1 with a diagnostic).

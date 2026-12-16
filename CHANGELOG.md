@@ -1042,13 +1042,19 @@ suite count to 1048.
   contributing-count gate and the jscpd ratchet (baseline 0) all stay
   green. `docs/slo.md`'s Alert-workflow health entry and the
   scheduled-workflow-failure runbook's canary section document the
-  half-wired state, held in both directions by the new
+  wired state, held in both directions by the new
   `scripts/test_alert_failure_wiring_doc_drift.py` (the
-  wiring-doc-drift family's fifth member): the workflow half - one
-  `Check the alert workflow's runs are succeeding` step in
-  `alert-canary.yml` beside the liveness step - needs a
-  workflows-capable lane; until it lands the by-hand form answers the
-  health question from any checkout.
+  wiring-doc-drift family's fifth member). The workflow half landed
+  in the same PR: the `Check the alert workflow's runs are succeeding`
+  step in `alert-canary.yml` sits beside the liveness step, runs the
+  count mode through a capture-then-branch read (a dead query writes
+  `alert_failure_status=query_error` before exiting 1), exits 0 on a
+  measured clean window with an `alert_failure_action=none` write,
+  and on any in-window failure renders the RUNNING-but-FAILING alarm
+  through the body mode, deduplicating onto the same
+  `Workflow failure: Open Issue on Scheduled Workflow Failure`
+  tracker title the liveness alarm files (a failing alert and a dead
+  alert share one tracker).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

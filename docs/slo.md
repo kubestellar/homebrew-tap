@@ -639,16 +639,20 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   liveness step counted these runs and a trigger hunt is provably the
   wrong response. Verified live 2026-12-16: the alert holds 13
   historical failures and zero in any recent window, so the detector
-  lands while the window is clean, before the next instance. No workflow step
-  invokes `alert-failure-count` yet**: `alert-canary.yml` carries no
-  health step beside its liveness step (the wiring half - one
-  `Check the alert workflow's runs are succeeding` step - is the
-  runbook's canary section, waiting for a workflows-capable lane; this
-  lane's token cannot push `.github/workflows/**`), and the
-  both-directions wiring doc-drift suite
-  `scripts/test_alert_failure_wiring_doc_drift.py` holds this entry to
-  the unwired state until that PR lands. The by-hand form works from
-  any checkout between canary runs:
+  lands while the window is clean, before the next instance. The canary's health step counts the alert workflow's own failing
+  runs: `alert-canary.yml`'s `Check the alert workflow's runs are
+  succeeding` step (issue #1063's workflow half) runs the count mode
+  beside the liveness step every canary run, exits 0 on a measured
+  clean window and alarms (exit 1, deduplicating onto the same
+  `Workflow failure: Open Issue on Scheduled Workflow Failure`
+  tracker title the liveness alarm files) on any in-window `failure`
+  or `startup_failure`; a dead query writes `alert_failure_status=
+  query_error` to its outputs before exiting 1, so an unmeasured
+  window can never read as a healthy one. The both-directions wiring
+  doc-drift suite `scripts/test_alert_failure_wiring_doc_drift.py`
+  held this entry to the unwired state until the wiring landed and
+  now holds the live-coverage wording. The by-hand form still works
+  from any checkout between canary runs:
   `REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml scripts/workflow_failure_notify.sh alert-failure-count`.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
