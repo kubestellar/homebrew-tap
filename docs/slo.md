@@ -597,13 +597,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   no workflow expression derives it from the patrol-liveness step's
   filing branches, so a dead-patrol alarm that comments on its
   tracker records `patrol_liveness_action: "unknown"` one second
-  after doing it. The `patrol_liveness_action` leg is record-side
-  only: the summary step does not yet bind it, so every canary run
-  reads the honest `unknown` there until the workflow half lands
-  (held to the unwired state in both directions by
+  after doing it. Both halves have landed: the summary step binds
+  `PATROL_LIVENESS_ACTION` to the patrol-liveness step's
+  `patrol_liveness_action` output, so every wired canary run carries
+  the arm's measured action in the one grep-able record line
+  (held to the landed state in both directions by
   `scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`,
-  whose `PATROL_LIVENESS_ACTION_WIRED` constant must flip in the same
-  change that lands the wiring).
+  whose `PATROL_LIVENESS_ACTION_WIRED` constant flipped in the same
+  change that landed the wiring).
 - **Alert-workflow health** (the alert workflow's own job-level
   `failure` mode) has a tested detector in the canary's script layer:
   the `alert-failure-count` and `alert-failure-body` modes of

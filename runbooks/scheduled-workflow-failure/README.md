@@ -247,14 +247,14 @@ has landed (the mode reads the env and guards it: a fail-fast
 `PATROL_LIVENESS_ACTION_VOCABULARY` plus status/action coherence — a
 `success` outcome requires `none`, a `failure` outcome requires a
 filing action, an `unknown` outcome requires the literal `unknown`).
-The `patrol_liveness_action` leg is
-record-side only for now: the summary step does not yet bind it, so
-every canary run reads the honest `unknown` there until the workflow
-half lands; `PATROL_LIVENESS_ACTION_WIRED` sits at `False` in
-`scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`, and
-the lane that lands the wiring must flip the constant in the same
-change, so the drift suite and this paragraph cannot disagree about
-the state.
+Both halves have landed: the summary step binds
+`PATROL_LIVENESS_ACTION` to the patrol-liveness step's
+`patrol_liveness_action` output, so every wired canary run carries
+the arm's measured action in the one grep-able record line;
+`PATROL_LIVENESS_ACTION_WIRED` sits at `True` in
+`scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`,
+flipped in the same change that landed the wiring, so the drift suite
+and this paragraph cannot disagree about the state.
 
 **The patrol record's own `action` leg carries the same guards** (issue
 [#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the
