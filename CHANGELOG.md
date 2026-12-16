@@ -2693,22 +2693,24 @@ pin are untouched); this is prose accuracy, not a wiring change.
   once the redirects land.
 - `scripts/brew_untap_self.sh`: the `brew uninstall` call inside the
   formula loop is now stdin-redirected (`</dev/null`), closing the last
-  instance of the #1048 stdin-drain class. Since PR #681 (2026-10-08)
-  put `while IFS= read -r name ... done < <(list_formula_names ...)`
-  behind the uninstall loop, a real Ruby `brew uninstall` child that
-  reads stdin drains the loop's pipe and ends the loop after the FIRST
-  formula, green, with `BREW_UNTAP_SELF_SUMMARY` reporting
+  instance of the #1048 stdin-drain class shape (#1057). Since PR #681
+  (2026-10-08) put `while IFS= read -r name ... done <
+  <(list_formula_names ...)` behind the uninstall loop, a brew child
+  that reads stdin would drain the loop's pipe and end the loop after
+  the FIRST formula, green, with `BREW_UNTAP_SELF_SUMMARY` reporting
   `uninstalled_count:1` while the remaining formulae stay installed -
   which is exactly what makes `brew untap` refuse (#426) and leaves the
   tap directory for setup-homebrew's post-job cleanup to choke on
-  (#322). The #1048 fix (PR #1052) redirected the two sibling scripts
-  and left this one alone on the claim that its child does not read
-  stdin; a stdin-draining stub shows the loop truncating here too, so
-  the redirect is applied the same way. The suite could not see the
-  regression before: its `brew` stubs never read stdin, so
+  (#322). Live ubuntu runners have never shown a draining
+  `brew uninstall` (every brew-ci run since PR #681 reports
+  `uninstalled_count:3`, which is why the #1048 fix skipped this
+  script), but that is a property of the runner's brew, not a contract
+  the loop can rely on: `brew install`/`brew test` on the same runners
+  drained their loops for 68 days (#1048), and a stdin-draining stub
+  brew truncates this loop identically. The suite could not see the
+  shape before: its `brew` stubs never read stdin, so
   `test_brew_untap_self.sh` pinned `uninstalled_count:2` green while a
   draining child got 1. It now carries a stdin-draining stub case that
-  fails on the unfixed script with the exact live shape
-  (`uninstalled_count:1`, one uninstall call) and passes with the
-  redirect.
+  fails on the unredirected script (`uninstalled_count:1`, one
+  uninstall call) and passes with the redirect.
 

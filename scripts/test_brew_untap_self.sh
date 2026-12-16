@@ -157,16 +157,19 @@ assert_contains "no-tap-reported summary status" "$output" "\"status\":\"success
 # --- Case 5: a brew child that reads stdin must not truncate the loop ---
 # The same #1048 regression shape the two sibling scripts' suites pin
 # (test_brew_install_smoke.sh Case 6, test_brew_test_installed.sh Case 6),
-# in the third script sharing the while-read walk: the real Ruby
-# `brew uninstall` child drains the loop's stdin on some platforms, so
-# after the FIRST formula the read returns EOF and the loop exits green
-# having uninstalled 1 of 2 fixture formulae — leaving a formula
-# installed from this tap, which is exactly what makes `brew untap`
-# refuse (#426) and leaves the tap directory for setup-homebrew's
-# post-job cleanup to choke on (#322). The make_stub_brew stubs never
-# read stdin, which is why this suite pinned uninstalled_count:2 green
-# through the regression. This stub drains stdin the way the real child
-# does, so the regression shape is reachable from the suite.
+# in the third script sharing the while-read walk (#1057): a brew child
+# that reads stdin drains the loop's pipe, so after the FIRST formula
+# the read returns EOF and the loop exits green having uninstalled 1 of
+# 2 fixture formulae — leaving a formula installed from this tap, which
+# is exactly what makes `brew untap` refuse (#426) and leaves the tap
+# directory for setup-homebrew's post-job cleanup to choke on (#322).
+# Live ubuntu runners have not shown a draining `brew uninstall` (every
+# brew-ci run reports uninstalled_count:3), so this is hardening the
+# loop's iteration-count contract against the same child behaviour the
+# two siblings already guard, not a reproduced live failure. The
+# make_stub_brew stubs never read stdin, which is why this suite could
+# not see the shape. This stub drains stdin the way a reading child
+# does, so the truncation shape is reachable from the suite.
 tap_dir5="$work_dir/tapdir5"
 mkdir -p "$(dirname "$tap_dir5")"
 stub5="$work_dir/stub5"
