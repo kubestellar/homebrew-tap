@@ -45,17 +45,17 @@ Standard-library ``unittest`` only; ``validate-formulae.yml`` picks
 the file up through ``scripts/unittest_summary.sh``'s ``test_*.py``
 glob, so no wiring edit is needed for these assertions to run in CI.
 Multi-line phrases are pinned as whitespace-flexible regexes (the
-``\\s+``-joined reflow style of
-``scripts/test_patrol_first_run_recurrence_doc_drift.py``) so a
+``\\s+``-joined ``reflow_safe`` helper shared by the doc-drift
+suites, ``scripts/lib_wiring_doc_drift.py``) so a
 cosmetic re-wrap of the runbook or the workflow cannot fail a test
 while dropping or rewording the pinned phrase still trips it.
 """
 
-import re
 import unittest
 from pathlib import Path
 
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import reflow_safe
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = (
@@ -64,19 +64,10 @@ ALERT_CANARY = (
 RUNBOOK = runbook_pages()
 
 
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    """Compile a phrase into a whitespace-flexible regex pin (the
-    ``\\s+``-joined style of the recurrence drift suites): whitespace
-    runs become ``\\s+``, so a cosmetic re-wrap of the doc still
-    matches while dropping or rewording the phrase still trips the
-    assertion."""
-    return re.compile(r"\s+".join(re.escape(word) for word in phrase.split()))
-
-
 # The alarm body's pointer, exactly as the stuck step's BODY= line
 # carries it. This is the phrase a responder is told to follow; the
 # suite's whole subject is that following it must lead somewhere.
-ALARM_POINTER_RE = _reflow_safe(
+ALARM_POINTER_RE = reflow_safe(
     "See runbooks/scheduled-workflow-failure.md, the "
     "run-that-never-starts paragraph."
 )
@@ -88,24 +79,24 @@ ALARM_TITLE = "run stuck in queued and never started"
 # The paragraph's load-bearing facts, each pinned so the paragraph
 # cannot degrade into a name-only stub that still satisfies a weaker
 # phrase pin:
-CLASS_RE = _reflow_safe(
+CLASS_RE = reflow_safe(
     "a workflow run entered `queued` and never started — zero jobs, "
     "no conclusion, no events"
 )
-ONLY_DETECTOR_RE = _reflow_safe(
+ONLY_DETECTOR_RE = reflow_safe(
     "The canary's stuck step is the class's only detector"
 )
-THRESHOLD_RE = _reflow_safe("STUCK_THRESHOLD_HOURS` (default 6)")
-FIND_COMMAND_RE = _reflow_safe("status=queued&per_page=100")
-CANCEL_COMMAND_RE = _reflow_safe("runs/RUN-ID/cancel")
-MAINTAINER_STEP_RE = _reflow_safe(
+THRESHOLD_RE = reflow_safe("STUCK_THRESHOLD_HOURS` (default 6)")
+FIND_COMMAND_RE = reflow_safe("status=queued&per_page=100")
+CANCEL_COMMAND_RE = reflow_safe("runs/RUN-ID/cancel")
+MAINTAINER_STEP_RE = reflow_safe(
     "The cancel is a maintainer step (agent tokens are denied the "
     "Actions write endpoints)"
 )
-RECORD_LEGS_RE = _reflow_safe(
+RECORD_LEGS_RE = reflow_safe(
     "stuck_status`/`stuck_run_count` carry the measurement"
 )
-ACTION_LEG_RE = _reflow_safe(
+ACTION_LEG_RE = reflow_safe(
     "`stuck_action` carries what the arm did"
 )
 REGRESSION_SUITE = "test_startup_failure_patrol.sh"

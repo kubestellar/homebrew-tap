@@ -60,6 +60,7 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import reflow_safe
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -74,58 +75,49 @@ CANARY_WORKFLOW = (
 # Multi-line phrases are pinned as regexes whose line breaks are `\s+`,
 # so they survive a cosmetic re-wrap of the runbook (indentation or line
 # splitting) while still requiring the whole phrase, word for word.
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    """Compile a phrase into a regex tolerant of whitespace reflow.
-
-    Whitespace runs in the phrase become ``\\s+`` in the pattern, so a
-    re-wrap that changes where lines break or how list items are
-    indented still matches; the words themselves are pinned exactly.
-    """
-    return re.compile(r"\s+".join(re.escape(word) for word in phrase.split()))
-
 
 # The three Closing-the-Loop rules, in the phrasings the section uses.
 # Rule 1's phrasing was widened on 2026-12-07 (#897) from "the fix PR's
 # body or commits" to "ANY PR's body or commits - fix, record, or docs"
 # after a record PR's keyword and a direct close both violated the
 # contract while the burst was live; the pin follows the widened text.
-NO_CLOSING_KEYWORD_RULE_RE = _reflow_safe(
+NO_CLOSING_KEYWORD_RULE_RE = reflow_safe(
     "**Never put a closing keyword (`Fixes`/`Closes`/`Resolves`) for the "
     "auto-filed issue in ANY PR's body or commits - fix, record, or "
     "docs.**"
 )
-CLOSING_KEYWORD_INSTANCE_RE = _reflow_safe("two seconds after merging")
-DISPATCH_VERIFICATION_RULE_RE = _reflow_safe(
+CLOSING_KEYWORD_INSTANCE_RE = reflow_safe("two seconds after merging")
+DISPATCH_VERIFICATION_RULE_RE = reflow_safe(
     "means a completed patrol run, not a green lint gate.**"
 )
 DISPATCH_COMMAND = "gh workflow run startup-failure-patrol.yml"
-WINDOW_RULE_OPENING_RE = _reflow_safe(
+WINDOW_RULE_OPENING_RE = reflow_safe(
     "**Do not wait for the next cron to verify a patrol fix while a "
     "burst is active.**"
 )
-WINDOW_PROPERTY_RE = _reflow_safe("26-hour lookback *from run time*")
-WINDOW_INSTANCE_RE = _reflow_safe("17 in-class runs from 2026-12-04 15:39Z")
+WINDOW_PROPERTY_RE = reflow_safe("26-hour lookback *from run time*")
+WINDOW_INSTANCE_RE = reflow_safe("17 in-class runs from 2026-12-04 15:39Z")
 
 # docs/slo.md's companion sentence (the patrol coverage bullet).
-SLO_WINDOW_SENTENCE_RE = _reflow_safe("measured **from run time**")
+SLO_WINDOW_SENTENCE_RE = reflow_safe("measured **from run time**")
 
 # Rule 1's 2026-12-07 scope widening (#897): the keyword ban covers ANY
 # PR kind (fix, record, docs), the morning's three premature closes are
 # cited beside the #843/#842 instance, and the close event itself is
 # audited by scripts/check_burst_tracker_closes.py.
-WIDENED_RULE_RE = _reflow_safe(
+WIDENED_RULE_RE = reflow_safe(
     "auto-filed issue in ANY PR's body or commits - fix, record, or docs.**"
 )
-RECORD_PR_INSTANCE_RE = _reflow_safe(
+RECORD_PR_INSTANCE_RE = reflow_safe(
     "A *record* PR's keyword (#893's `Closes #890`, documenting the"
 )
-RECORD_PR_EVIDENCE_RE = _reflow_safe(
+RECORD_PR_EVIDENCE_RE = reflow_safe(
     "with 83 in-class runs already in the window and the newest four"
 )
-DIRECT_CLOSE_INSTANCE_RE = _reflow_safe(
+DIRECT_CLOSE_INSTANCE_RE = reflow_safe(
     "a direct close with no all-clear comment closed #867 again at"
 )
-AUDIT_SCRIPT_RULE_RE = _reflow_safe(
+AUDIT_SCRIPT_RULE_RE = reflow_safe(
     "The close event itself is audited, not just trusted, one verdict"
     " per close event.**"
 )
@@ -135,11 +127,11 @@ AUDIT_SCRIPT_NAME = "check_burst_tracker_closes.py"
 # #4131 port): the verdict is per close event off the events endpoint,
 # and the open listing is walked beside the closed one so a reopened
 # tracker's past closes stay judged.
-PER_CLOSE_EVENT_RULE_RE = _reflow_safe(
+PER_CLOSE_EVENT_RULE_RE = reflow_safe(
     "judges **one verdict per close event** from each tracker's"
     " close-event history"
 )
-OPEN_LISTING_WALK_RE = _reflow_safe(
+OPEN_LISTING_WALK_RE = reflow_safe(
     "walks the **open listing beside the closed one**"
 )
 
@@ -152,36 +144,36 @@ OPEN_LISTING_WALK_RE = _reflow_safe(
 # summary while the class it documents is still firing (five closes
 # across four days: #843/#842, #879/#867, #893/#890 on 2026-12-07,
 # then #984/#983 and #986/#985 on 2026-12-12).
-DEC12_RECORD_OPENING_RE = _reflow_safe(
+DEC12_RECORD_OPENING_RE = reflow_safe(
     "**The 2026-12-12 morning: the ban fired twice more, and both "
     "closes outran any run of the workflow they closed for.**"
 )
-DEC12_ZERO_RUNS_CLAIM_RE = _reflow_safe(
+DEC12_ZERO_RUNS_CLAIM_RE = reflow_safe(
     "with **zero runs of either workflow at the fix SHA**"
 )
-DEC12_CANARY_INSTANCE_RE = _reflow_safe(
+DEC12_CANARY_INSTANCE_RE = reflow_safe(
     "closed 2026-12-12T12:40:43Z, two seconds after PR #984 merged, "
     "by the `Closes #983` in its body"
 )
-DEC12_PATROL_INSTANCE_RE = _reflow_safe(
+DEC12_PATROL_INSTANCE_RE = reflow_safe(
     "closed 2026-12-12T09:49:31Z, one second after PR #986 merged, "
     "by the `Closes #985` in its body"
 )
-DEC12_PATROL_DISPATCH_MISSED_RE = _reflow_safe(
+DEC12_PATROL_DISPATCH_MISSED_RE = reflow_safe(
     "the rule's exact command was not run - the keyword closed the "
     "tracker instead"
 )
-DEC12_CANARY_DISPATCH_TEACHABLE_RE = _reflow_safe(
+DEC12_CANARY_DISPATCH_TEACHABLE_RE = reflow_safe(
     "the canary DOES carry a `workflow_dispatch` trigger"
 )
-DEC12_CANARY_DISPATCH_COMMAND_RE = _reflow_safe(
+DEC12_CANARY_DISPATCH_COMMAND_RE = reflow_safe(
     "gh workflow run alert-canary.yml --repo kubestellar/homebrew-tap"
 )
-DEC12_AUDIT_SCOPE_GAP_RE = _reflow_safe(
+DEC12_AUDIT_SCOPE_GAP_RE = reflow_safe(
     "the keyword ban still has no mechanical enforcement for any "
     "other `Workflow failure:` tracker"
 )
-DEC12_REOPEN_GUIDANCE_RE = _reflow_safe(
+DEC12_REOPEN_GUIDANCE_RE = reflow_safe(
     "**reopen the corresponding tracker**"
 )
 
@@ -189,28 +181,28 @@ DEC12_REOPEN_GUIDANCE_RE = _reflow_safe(
 # paragraph for the all-titles audit and its compliance rule, the
 # owner-ruling escape hatch, the unresolvable-workflow rule, and the
 # verdict-line prefix.
-ALL_TITLES_AUDIT_RULE_RE = _reflow_safe(
+ALL_TITLES_AUDIT_RULE_RE = reflow_safe(
     "**Every other `Workflow failure:` tracker close is audited "
     "too, against the verifying-run rule.**"
 )
-VERIFYING_RUN_RULE_RE = _reflow_safe(
+VERIFYING_RUN_RULE_RE = reflow_safe(
     "run of that workflow **concluded success at or after the fix**"
 )
-ALL_TITLES_OWNER_RULING_RE = _reflow_safe(
+ALL_TITLES_OWNER_RULING_RE = reflow_safe(
     "the same `OWNER`/`MEMBER` association evidence the burst audit "
     "accepts"
 )
-UNRESOLVABLE_WORKFLOW_RE = _reflow_safe(
+UNRESOLVABLE_WORKFLOW_RE = reflow_safe(
     "reported as a violation with the resolution gap named, never "
     "silently skipped"
 )
-ALL_TITLES_VERDICT_PREFIX_RE = _reflow_safe(
+ALL_TITLES_VERDICT_PREFIX_RE = reflow_safe(
     "its own verdict-line prefix (`tracker close audit:`) so a "
     "reader of one line knows which contract judged the close"
 )
 # The #998 window-bound fix: a deliberate close's verification window
 # opens at the tracker's filing instant, not the close instant.
-FILING_INSTANT_BOUND_RE = _reflow_safe(
+FILING_INSTANT_BOUND_RE = reflow_safe(
     "The filing-instant bound for deliberate closes is issue #998's "
     "fix: the close instant as that bound inverted the contract"
 )
@@ -219,18 +211,18 @@ FILING_INSTANT_BOUND_RE = _reflow_safe(
 # an in-flight run (the patrol's own execution carrying the audit) is
 # never counted as a failed verification, and the rule is one-sided (a
 # window holding only unfinished work stays a violation).
-COMPLETION_FILTER_RULE_RE = _reflow_safe(
+COMPLETION_FILTER_RULE_RE = reflow_safe(
     "Both run reads also pass `status=completed` (issue #1015): a run "
     "that has not concluded yet - the patrol's own in-flight execution "
     "carrying this audit, or a queued run - is excluded rather than "
     "counted"
 )
-COMPLETION_FILTER_ONE_SIDED_RE = _reflow_safe(
+COMPLETION_FILTER_ONE_SIDED_RE = reflow_safe(
     "The exclusion is one-sided: a window holding only unfinished "
     "work still reads as no verifying run, so the close stays a "
     "violation until a run actually concludes"
 )
-COMPLETION_FILTER_INSTANCE_RE = _reflow_safe(
+COMPLETION_FILTER_INSTANCE_RE = reflow_safe(
     "the 2026-12-13 patrol run judged #985 from inside its own "
     "execution"
 )
@@ -241,37 +233,37 @@ COMPLETION_FILTER_INSTANCE_RE = _reflow_safe(
 # CREATED after the close (the #1001 shape) reads OK forever - the
 # verdict line names the created-after-close distinction so a
 # settled verification and an outrun one are distinguishable.
-READ_INSTANT_RULE_RE = _reflow_safe(
+READ_INSTANT_RULE_RE = reflow_safe(
     "The verdict's **read instant is the audit's own, not the "
     "close's** (issue #1024, the folded #1004 finding)"
 )
-READ_INSTANT_REREAD_RE = _reflow_safe(
+READ_INSTANT_REREAD_RE = reflow_safe(
     "a verdict line for a tracker closed within the last patrol "
     "cadence is read once more before acting on it"
 )
-READ_INSTANT_1001_INSTANCE_RE = _reflow_safe(
+READ_INSTANT_1001_INSTANCE_RE = reflow_safe(
     "the #1001 shape: `Workflow failure: Validate Formulae` "
     "keyword-closed 2026-12-13T08:44:41Z on merge `ab1f069` while its "
     "verifying run 49088731100 was created at 08:44:42Z, one second "
     "later"
 )
-READ_INSTANT_REASON_LINE_RE = _reflow_safe(
+READ_INSTANT_REASON_LINE_RE = reflow_safe(
     "A probe hit appends `- the run was created <instant>, after the "
     "close; the close outran its verifying run by <gap>`"
 )
-READ_INSTANT_PROBE_BOUND_RE = _reflow_safe(
+READ_INSTANT_PROBE_BOUND_RE = reflow_safe(
     "it asks the named workflow for successful runs created in "
     "`[close, close + 60 minutes]`"
 )
-READ_INSTANT_PROBE_ONE_SIDED_RE = _reflow_safe(
+READ_INSTANT_PROBE_ONE_SIDED_RE = reflow_safe(
     "a settled close whose verifying run was created before the close "
     "reads no post-close success in the window and keeps its plain reason"
 )
-READ_INSTANT_COMPLIANCE_KEPT_RE = _reflow_safe(
+READ_INSTANT_COMPLIANCE_KEPT_RE = reflow_safe(
     "The verdict stays compliant (the run did conclude success at or "
     "after the fix; the #1015 one-sided polarity rule stays intact)"
 )
-SLO_READ_INSTANT_RE = _reflow_safe(
+SLO_READ_INSTANT_RE = reflow_safe(
     "The audit's verdicts are also **read at audit time, not close "
     "time**"
 )

@@ -50,6 +50,7 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 RUNBOOK = runbook_pages()
 _HERE = Path(__file__).resolve().parent
@@ -63,31 +64,14 @@ GATE_SCRIPT = Path("scripts/check_workflow_step_outputs.py")
 _SCRIPT_LINE_RE = re.compile(r"check_workflow_step_outputs\.py")
 
 
-def _invocation_lines(workflow_text: str) -> list[str]:
-    """Non-comment lines of ``workflow_text`` that run the gate script."""
-    hits = []
-    for line in workflow_text.splitlines():
-        if line.lstrip().startswith("#"):
-            continue
-        if _SCRIPT_LINE_RE.search(line):
-            hits.append(line)
-    return hits
-
-
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    """Whitespace-flexible regex for a wrapped doc phrase."""
-    joined = r"\s+".join(re.escape(word) for word in phrase.split())
-    return re.compile(joined)
-
-
 # The pending wording both docs must carry while the gate is unwired,
 # anchored to this gate's own subject (the script path) so a sibling
 # entry's pending clause cannot satisfy or trip either branch (#884).
-SLO_PENDING_RE = _reflow_safe(
+SLO_PENDING_RE = reflow_safe(
     "not yet wired into `actionlint.yml`: its live surface today is "
     "the real-repo test of"
 )
-RUNBOOK_PENDING_RE = _reflow_safe(
+RUNBOOK_PENDING_RE = reflow_safe(
     "The gate is not yet wired into `actionlint.yml` (this lane's "
     "token cannot push workflow files); until that step lands, the "
     "banner reaches a maintainer only through the daily"
@@ -100,7 +84,7 @@ class StepOutputGateWiringDocDriftTests(unittest.TestCase):
         cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
         cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
         cls.actionlint_text = ACTIONLINT.read_text(encoding="utf-8")
-        cls.wired = bool(_invocation_lines(cls.actionlint_text))
+        cls.wired = bool(invocation_lines(cls.actionlint_text, _SCRIPT_LINE_RE))
 
     def test_no_comment_only_reference_hides_unwired_state(self):
         # The detector itself: a comment-only mention of the script
@@ -109,7 +93,7 @@ class StepOutputGateWiringDocDriftTests(unittest.TestCase):
         # flipping every other case to the "wired" branch.
         if self.wired:
             self.assertNotEqual(
-                _invocation_lines(self.actionlint_text),
+                invocation_lines(self.actionlint_text, _SCRIPT_LINE_RE),
                 [],
                 "wired is true but no non-comment line runs "
                 "check_workflow_step_outputs.py; the regex in this "
@@ -117,7 +101,7 @@ class StepOutputGateWiringDocDriftTests(unittest.TestCase):
             )
         else:
             self.assertEqual(
-                _invocation_lines(self.actionlint_text),
+                invocation_lines(self.actionlint_text, _SCRIPT_LINE_RE),
                 [],
                 "actionlint.yml appears to reference "
                 "check_workflow_step_outputs.py only in comments; if "

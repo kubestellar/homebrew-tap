@@ -45,8 +45,8 @@ file up through ``scripts/unittest_summary.sh``'s ``test_*.py`` glob, so
 no wiring edit is needed for these assertions to run in CI.
 
 Multi-line phrases are pinned as whitespace-flexible regexes (the
-``\\s+``-joined ``_reflow_safe`` style documented in
-``scripts/test_patrol_fix_verification_doc_drift.py``) rather than
+``\\s+``-joined ``reflow_safe`` helper shared by the doc-drift suites,
+``scripts/lib_wiring_doc_drift.py``) rather than
 literals with embedded newlines and indentation: a cosmetic re-wrap of
 either doc that only changes line breaks keeps the meaning and must not
 fail these tests, while dropping or rewording the pinned phrase still
@@ -61,21 +61,11 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import reflow_safe
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
-
-
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    """Compile a phrase into a whitespace-flexible regex pin (the
-    ``\\s+``-joined style of
-    ``scripts/test_patrol_fix_verification_doc_drift.py``): whitespace
-    runs become ``\\s+``, so a cosmetic re-wrap of the doc still
-    matches while dropping or rewording the phrase still trips the
-    assertion. Kept local (not imported) so this module stays
-    standalone-runnable like its siblings."""
-    return re.compile(r"\s+".join(re.escape(word) for word in phrase.split()))
 
 
 # The recurrence record subsection the 2026-12-06 event extends. The
@@ -108,7 +98,7 @@ AFFECTED_HEAD_EXAMPLE = "f81cce8"
 # as a reflow-safe regex (see the module docstring) rather than a
 # newline-embedded literal, so a cosmetic re-wrap of the SLO doc does
 # not fail the assertion while dropping the phrase still does.
-SLO_FIRST_COMPLETED_RUN_RE = _reflow_safe(
+SLO_FIRST_COMPLETED_RUN_RE = reflow_safe(
     "first completed run (2026-12-06 08:19 UTC, filing #867)"
 )
 
@@ -216,8 +206,8 @@ END_FINALIZED_CLAUSE = "The record is finalized, not rotated"
 # rules the historical VIOLATION line expected (past tense now) and
 # carries the ruling's evidence forward, so the compliant verdict a
 # later audit run prints for #906 has its cause in the runbook.
-END_AUDIT_RULING = _reflow_safe("that line was **expected**")
-END_AUDIT_RULING_RECOGNIZED = _reflow_safe(
+END_AUDIT_RULING = reflow_safe("that line was **expected**")
+END_AUDIT_RULING_RECOGNIZED = reflow_safe(
     "The audit has since learned to read that ruling from the evidence"
     " itself"
 )
@@ -263,10 +253,10 @@ SIXTH_FIRING_AUDIT_RACE_CAUSE = "4d108cb"
 # flexible (the reflow_safe rule) because the record wraps both
 # strings across lines - a cosmetic re-wrap must not fail the pin,
 # while dropping or rewording either form still trips it.
-SIXTH_FIRING_OLD_AUDIT_FORM = _reflow_safe(
+SIXTH_FIRING_OLD_AUDIT_FORM = reflow_safe(
     "3 closed tracker(s), 3 contract violation(s)"
 )
-SIXTH_FIRING_WIDENED_AUDIT_FORM = _reflow_safe(
+SIXTH_FIRING_WIDENED_AUDIT_FORM = reflow_safe(
     "3 tracker(s), 6 close(s), 6 contract violation(s)"
 )
 SIXTH_FIRING_FIRST_WIDENED_SLOT = "2026-12-11 08:13 UTC slot is the first"
@@ -306,7 +296,7 @@ REPLAY_CLOSE_EXPECTED_AUDIT = "VIOLATION` line was"
 REPLAY_CLOSE_OK_FORM = "OK - owner-ruling close"
 REPLAY_CLOSE_ASSOCIATION_KEY = "`OWNER`/`MEMBER`"
 REPLAY_CLOSE_NO_SELF_GRANT = "cannot self-grant"
-REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND = _reflow_safe(
+REPLAY_CLOSE_NO_ALLCLEAR_CAN_LAND = reflow_safe(
     "a clean Dec-11 window comments on nothing"
 )
 REPLAY_CLOSE_REFILE_GUIDANCE = "close it as a duplicate of the resolved root cause"
@@ -320,10 +310,10 @@ REPLAY_CLOSE_UNTRACKED_FOLLOWUP = (
 # 14:35:01Z close. The original wording claimed the record "merged
 # eleven minutes before" the close, which a responder re-deriving
 # the sequence from the timeline finds to be the opposite order.
-REPLAY_CLOSE_MERGE_ORDER = _reflow_safe(
+REPLAY_CLOSE_MERGE_ORDER = reflow_safe(
     "PR #950's merge at 14:36:41Z, roughly 100 seconds after this close"
 )
-REPLAY_CLOSE_STALE_MERGE_CLAIM = _reflow_safe(
+REPLAY_CLOSE_STALE_MERGE_CLAIM = reflow_safe(
     "eleven minutes after the sixth-day record above merged"
 )
 
@@ -344,14 +334,14 @@ CUTOFF_RECORD_HEADING = (
 )
 CUTOFF_RECORDED_INSTANT = "2026-12-09T15:27:20Z"
 CUTOFF_FALLBACK_LOUD = "loud on stderr, never silent"
-CUTOFF_MALFORMED_REFUSAL = _reflow_safe(
+CUTOFF_MALFORMED_REFUSAL = reflow_safe(
     "A malformed value exits 1 instead of widening the window"
 )
 CUTOFF_EPOCH_ZERO = "1970-01-01) legitimately disables the cutoff"
-CUTOFF_SLO_SENTENCE = _reflow_safe(
+CUTOFF_SLO_SENTENCE = reflow_safe(
     "The patrol no longer re-files settled history"
 )
-CUTOFF_SLO_MECHANISM = _reflow_safe(
+CUTOFF_SLO_MECHANISM = reflow_safe(
     "window holding only pre-policy runs reads as a clean"
 )
 

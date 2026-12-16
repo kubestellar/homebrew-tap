@@ -46,8 +46,8 @@ Standard-library ``unittest`` only; ``validate-formulae.yml`` picks
 the file up through ``scripts/unittest_summary.sh``'s ``test_*.py``
 glob, so no wiring edit is needed for these assertions to run in CI.
 Multi-line phrases are pinned as whitespace-flexible regexes (the
-``\s+``-joined reflow style of
-``scripts/test_patrol_first_run_recurrence_doc_drift.py``) so a
+``\s+``-joined ``reflow_safe`` helper shared by the doc-drift suites,
+``scripts/lib_wiring_doc_drift.py``) so a
 cosmetic re-wrap of the stub cannot fail a test while dropping or
 rewording the pinned phrase still trips it.
 """
@@ -55,24 +55,17 @@ rewording the pinned phrase still trips it.
 import unittest
 from pathlib import Path
 
+from lib_wiring_doc_drift import reflow_safe
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 STUB = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 ALERT_CANARY = (
     REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 )
 
-import re
-
-
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    """Compile a phrase into a whitespace-flexible regex pin (the
-    ``\s+``-joined style of the recurrence drift suites)."""
-    return re.compile(r"\s+".join(re.escape(word) for word in phrase.split()))
-
-
 # The alarm body's pointer, exactly as the stuck step's BODY= line
 # carries it: the phrase whose resolution this suite guarantees.
-ALARM_POINTER_RE = _reflow_safe(
+ALARM_POINTER_RE = reflow_safe(
     "See runbooks/scheduled-workflow-failure.md, the "
     "run-that-never-starts paragraph."
 )
@@ -80,13 +73,13 @@ ALARM_POINTER_RE = _reflow_safe(
 # The stub's resolution line, phrase by phrase. The paragraph is named
 # (so a responder scanning the landing page sees their subject) and
 # its page is named (so the hop is one link, not a search).
-RESOLUTION_NAMES_PARAGRAPH_RE = _reflow_safe(
+RESOLUTION_NAMES_PARAGRAPH_RE = reflow_safe(
     "the run-that-never-starts paragraph"
 )
-RESOLUTION_NAMES_PAGE_RE = _reflow_safe(
+RESOLUTION_NAMES_PAGE_RE = reflow_safe(
     "immediate_triage.md"
 )
-RESOLUTION_SENTENCE_RE = _reflow_safe(
+RESOLUTION_SENTENCE_RE = reflow_safe(
     "lives in the split runbook's Immediate Triage page"
 )
 
@@ -94,7 +87,7 @@ RESOLUTION_SENTENCE_RE = _reflow_safe(
 # test_stuck_alarm_runbook_target_doc_drift.py pins): the stub's
 # resolution line is only honest while the page it names carries the
 # paragraph the pointer promises.
-CLASS_SENTENCE_RE = _reflow_safe(
+CLASS_SENTENCE_RE = reflow_safe(
     "a workflow run entered `queued` and never started — zero jobs, "
     "no conclusion, no events"
 )
