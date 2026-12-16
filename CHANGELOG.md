@@ -976,6 +976,45 @@ synthetic document texts so the unwired branch cannot rot while the
 real tree sits on the wired side), and carries CONTRIBUTING.md's
 suite count to 1048.
 - Added the script half of the scan-summary record (folded finding, dedupe checklist 1049): `scripts/scan_summary.sh` emits a bounded `SCAN_SUMMARY:` line (status/job/language_count via `scripts/lib_emit_summary.sh`, the shared `'<PREFIX>: {json}'` contract) for the three SLI workflows whose runs previously left no structured per-run record - `codeql.yml`, `scorecard.yml` (Weekly security-scan health) and `stale.yml` (Stale-triage health). The codeql arm derives `language_count` from codeql.yml's own matrix at run time (never a pasted constant, the #810 lesson); the scorecard and stale arms carry no count leg because their jobs call one reusable workflow whose internals are not readable from the caller. `scripts/test_scan_summary.sh` regression-tests all arms (per-job success/failure, matrix derivation, unparseable-matrix and missing-dir fallbacks, unset-env defaults, the non-success exit contract). The wiring half - one `if: always()` step per workflow, exact text in the folded finding - needs a workflows-capable lane; `scripts/test_scan_summary_wiring_doc_drift.py` holds the unwired state in both directions, and the three SLI rows in `docs/slo.md` carry the pending wording the suite pins. The sharpest motivation: `stale.yml`'s reusable `actions/stale` step is `continue-on-error: true`, so a failed stale sweep concludes green with no artifact anywhere - the record's `status` leg is that failure's only grep-able observable.
+- The CANARY_SUMMARY record gained a `patrol_liveness_action` leg
+  (the #1019/#1028/#1038 family's patrol-liveness member, the console
+  #25766 record-contract class): what the canary's patrol-liveness arm
+  DID about the dead-patrol window it measured - `none` for a
+  measured healthy patrol window it filed nothing about,
+  `comment`/`issue` when it commented on or filed the dead-patrol
+  tracker - defaulting to the literal `unknown`, never `none`, so an
+  absent binding reads as unmeasured rather than a measured
+  did-nothing. The run-wide `action` leg cannot carry this: no
+  workflow expression derives it from the patrol-liveness step's
+  filing branches, so a dead-patrol alarm that comments on its tracker
+  records `patrol_liveness_action:"unknown"` one second after doing
+  it. The leg carries the same guards its two sibling legs carry: a
+  fail-fast vocabulary check
+  (`PATROL_LIVENESS_ACTION_VOCABULARY`, the four-member set
+  `none|issue|comment|unknown` - no `skipped` member, because unlike
+  the run-wide arm the patrol-liveness step has no query-then-skip
+  shape) plus status/action coherence keyed on the step's own exit
+  gating (a `success` outcome requires `none`, a `failure` outcome
+  requires a filing action - never `none`, the invisible-filing shape
+  - and an `unknown` outcome requires the literal `unknown`; an
+  unknown action keeps every status, so the guards are safe ahead of
+  the workflow half that will bind the env). This is the script half:
+  `scripts/workflow_failure_notify.sh`'s `canary-summary` mode reads
+  the optional `PATROL_LIVENESS_ACTION` env and emits
+  `patrol_liveness_action` right after `patrol_liveness`, with case 18
+  in `scripts/test_workflow_failure_notify_canary_summary.sh`
+  regression-testing both measured arms, the refusal messages, the
+  three coherence refusals, the unbound-keeps-unknown default and the
+  step-summary table's new column. The workflow half (the
+  patrol-liveness step's `patrol_liveness_action=` writes ahead of
+  its filings and the summary step's env binding) is specced on the
+  tracking issue for a workflows-capable lane, held to the unwired
+  state in both directions by the new
+  `scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`
+  (`PATROL_LIVENESS_ACTION_WIRED` sits at `False` until that lands),
+  and `docs/slo.md`'s Alert-canary health entry and the failure
+  runbook's canary section describe the leg as record-side only until
+  then, each pinned to that state by the same suite.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

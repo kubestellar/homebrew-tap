@@ -185,6 +185,33 @@ keeps the leg at its honest `action:"unknown"` default — never a false
 flipped in the same change that landed the wiring, so the drift suite
 and this paragraph cannot disagree about the state.
 
+**The patrol-liveness arm's action leg** (`patrol_liveness_action`,
+the same record-contract family's patrol-liveness member): the record
+also says what the canary's patrol-liveness step **did** about the
+window it measured — `none` for a measured healthy patrol window it
+filed nothing about, `comment` or `issue` when it commented on or
+filed the dead-patrol tracker. The run-wide `action` leg cannot carry
+this: no workflow expression derives it from the patrol-liveness
+step's filing branches, so before this leg landed, a dead-patrol
+alarm that commented on its tracker recorded
+`patrol_liveness_action:"unknown"` one second after doing it. The leg
+defaults to the literal `unknown` — never `none` — so an absent
+binding reads as unmeasured, not as a measured did-nothing; a
+`patrol_liveness: failure` window with `patrol_liveness_action:
+unknown` is a missing binding, not a filed-nothing. The script half
+has landed (the mode reads the env and guards it: a fail-fast
+`PATROL_LIVENESS_ACTION_VOCABULARY` plus status/action coherence — a
+`success` outcome requires `none`, a `failure` outcome requires a
+filing action, an `unknown` outcome requires the literal `unknown`).
+The `patrol_liveness_action` leg is
+record-side only for now: the summary step does not yet bind it, so
+every canary run reads the honest `unknown` there until the workflow
+half lands; `PATROL_LIVENESS_ACTION_WIRED` sits at `False` in
+`scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`, and
+the lane that lands the wiring must flip the constant in the same
+change, so the drift suite and this paragraph cannot disagree about
+the state.
+
 **The patrol record's own `action` leg carries the same guards** (issue
 [#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the
 kb sibling's #4238 vocabulary as the reference): the patrol's
