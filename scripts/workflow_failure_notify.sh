@@ -174,6 +174,32 @@
 #                       the literal "unknown" when not bound. A
 #                       "failure" is that step's detected state (the
 #                       alarm it filed), not a canary-record error.
+#   PATROL_LIVENESS_ACTION - what the patrol-liveness arm DID about
+#                       its window ("none" for a measured healthy
+#                       patrol window it filed nothing about, "comment"
+#                       or "issue" when it commented on or filed the
+#                       dead-patrol tracker), or the literal "unknown"
+#                       when not bound - never "none": the absent
+#                       binding is not a measured did-nothing (the
+#                       same polarity every action leg carries). The
+#                       run-wide CANARY_ACTION cannot carry this: no
+#                       workflow expression derives it from the
+#                       patrol-liveness step's filing branches, so a
+#                       dead-patrol alarm that comments on its tracker
+#                       records patrol_liveness_action "unknown" today.
+#                       Guarded by PATROL_LIVENESS_ACTION_VOCABULARY
+#                       (a fail-fast vocabulary check, the same
+#                       contract STUCK_ACTION carries) and by
+#                       status/action coherence guards: a "success"
+#                       outcome requires "none" (the step's exit-0
+#                       path filed nothing), a "failure" outcome
+#                       requires a filing action ("issue"/"comment"),
+#                       and an "unknown" outcome requires the literal
+#                       "unknown" (a query that died before any branch
+#                       ran). An "unknown" action keeps every status
+#                       (the unbound state is not a measured
+#                       did-nothing), so the guards are safe ahead of
+#                       the workflow half that will bind the env.
 #   WEEKLY_FRESH      - the weekly-liveness step's fresh-verdict tally
 #                       (0-4), or "unknown" when not bound
 #   WEEKLY_STALE      - the weekly-liveness step's stale-verdict tally
@@ -339,6 +365,19 @@ STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'
 # One shared constant so the mode's case spelling and the tests cannot
 # drift apart (the same rule STUCK_ACTION_VOCABULARY follows).
 CANARY_ACTION_VOCABULARY='none|issue|comment|skipped|unknown'
+
+# The patrol-liveness arm's action vocabulary (canary-summary's
+# PATROL_LIVENESS_ACTION leg, the #1019 family's patrol-liveness
+# member): the arm's two measured actions plus the absent binding.
+# "none" is a MEASURED healthy patrol window the arm filed nothing
+# about (the step's exit 0 path); "unknown" is the absent binding;
+# never the other way round. No "skipped" member: unlike the run-wide
+# arm the patrol-liveness step has no query-then-skip shape (the count
+# query's fatal exit reds the step before any branch runs, so there is
+# no skipped-alarm state to record). One shared constant so the mode's
+# case spelling and the tests cannot drift apart (the same rule
+# STUCK_ACTION_VOCABULARY follows).
+PATROL_LIVENESS_ACTION_VOCABULARY='none|issue|comment|unknown'
 
 require() {
   local var_name="$1"
@@ -659,6 +698,13 @@ case "$mode" in
     # console #25737 stuck legs landed). The tallies keep :str so
     # "unknown" never parses as a number, matching run_count above.
     patrol_liveness="${PATROL_LIVENESS:-unknown}"
+    # The patrol-liveness arm's action leg (the #1019 family's
+    # patrol-liveness member): the record must say what the arm DID,
+    # not only what it measured. The absent binding is the literal
+    # "unknown" - never "none" - the same polarity the stuck arm's
+    # action leg carries: a dropped binding must surface as unknown,
+    # not read as a measured did-nothing.
+    patrol_liveness_action="${PATROL_LIVENESS_ACTION:-unknown}"
     weekly_fresh="${WEEKLY_FRESH:-unknown}"
     weekly_stale="${WEEKLY_STALE:-unknown}"
     weekly_error="${WEEKLY_ERROR:-unknown}"
@@ -682,6 +728,59 @@ case "$mode" in
         exit 1
         ;;
     esac
+    # The patrol-liveness action leg's own vocabulary guard, the same
+    # fail-fast contract the stuck and run-wide action legs carry: a
+    # typo'd binding exits 1 without printing a record that reads as a
+    # run that happened. The case spelling mirrors
+    # PATROL_LIVENESS_ACTION_VOCABULARY's members exactly.
+    case "$patrol_liveness_action" in
+      none|issue|comment|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS_ACTION must be one of ${PATROL_LIVENESS_ACTION_VOCABULARY} (got '${patrol_liveness_action}')" >&2
+        exit 1
+        ;;
+    esac
+    # The patrol-liveness status/action pair coherence (the same
+    # broken-hand-off class the stuck pair checks reject): a measured
+    # patrol_liveness pins what the arm's action leg may say, because
+    # the workflow will write the action on the exit path its
+    # measurement selected - a success outcome only reaches the arm
+    # that filed nothing (the step's exit-0 path, so none), a failure
+    # outcome always reaches a filing arm (never none: the arm that
+    # measured a dead patrol and did nothing about it is the
+    # invisible-action shape this leg exists to prevent), and an
+    # unknown outcome never reached a filing branch (the step died
+    # before any branch ran, so only unknown can describe it). An
+    # unknown action keeps every status (the unbound-measurement case
+    # the fallback arm delivers), the same one-sided rule the stuck
+    # pair checks carry. The skipped/cancelled outcomes keep any
+    # action: the step's `if:` gate decided them before any branch ran
+    # (a skipped step filed nothing and wrote no action, so its honest
+    # leg reads unknown through the absent binding; a cancelled step
+    # is the same unmeasured state), which the one-sided rule already
+    # covers without pinning a pair no workflow path can produce.
+    if [ "$patrol_liveness" = "success" ]; then
+      case "$patrol_liveness_action" in
+        unknown|none) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a success PATROL_LIVENESS requires PATROL_LIVENESS_ACTION none (got '${patrol_liveness_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$patrol_liveness" = "failure" ]; then
+      case "$patrol_liveness_action" in
+        unknown|issue|comment) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a failure PATROL_LIVENESS requires a filing PATROL_LIVENESS_ACTION, not none (got '${patrol_liveness_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$patrol_liveness" = "unknown" ] && [ "$patrol_liveness_action" != "unknown" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: an unknown PATROL_LIVENESS requires the PATROL_LIVENESS_ACTION literal unknown (got '${patrol_liveness_action}')" >&2
+      exit 1
+    fi
     for tally_var in WEEKLY_FRESH WEEKLY_STALE WEEKLY_ERROR; do
       tally_value="${!tally_var:-unknown}"
       if [ "$tally_value" != "unknown" ]; then
@@ -822,6 +921,7 @@ case "$mode" in
       status:str="${CANARY_STATUS}" \
       run_count:str="${RUN_COUNT}" \
       patrol_liveness:str="${patrol_liveness}" \
+      patrol_liveness_action:str="${patrol_liveness_action}" \
       weekly_fresh:str="${weekly_fresh}" \
       weekly_stale:str="${weekly_stale}" \
       weekly_error:str="${weekly_error}" \

@@ -82,7 +82,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary clean exit" 0 "$code"
 assert_contains "canary-summary clean line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
 line_count=$(printf '%s\n' "$output" | wc -l | tr -d ' ')
 if [ "$line_count" = "1" ]; then
   echo "OK (canary-summary clean single line)"
@@ -103,7 +103,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary stale exit" 0 "$code"
 assert_contains "canary-summary stale line" "$output" \
-  'CANARY_SUMMARY: {"status":"stale","run_count":"0","patrol_liveness":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"issue"}'
+  'CANARY_SUMMARY: {"status":"stale","run_count":"0","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"issue"}'
 
 output=$(env "${BASE_ENV[@]}" \
   CANARY_STATUS="stale" RUN_COUNT="0" CANARY_ACTION="comment" \
@@ -120,7 +120,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary query-error exit" 1 "$code"
 assert_contains "canary-summary query-error line" "$output" \
-  'CANARY_SUMMARY: {"status":"query_error","run_count":"unknown","patrol_liveness":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"skipped"}'
+  'CANARY_SUMMARY: {"status":"query_error","run_count":"unknown","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"skipped"}'
 
 # --- Case 4: unexpected status value — exit 1 ---
 output=$(env "${BASE_ENV[@]}" \
@@ -155,7 +155,7 @@ assert_contains "canary-summary step-summary heading" "$step_summary" \
 assert_contains "canary-summary step-summary status cell" "$step_summary" \
   "✅ pass"
 assert_contains "canary-summary step-summary keys row" "$step_summary" \
-  "| Status | Run count | Patrol liveness | Weekly fresh | Weekly stale | Weekly error | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
+  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
 # A failing status gets the ❌ icon, matching the shared table contract.
 : > "$summary_file"
 env "${BASE_ENV[@]}" \
@@ -237,7 +237,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary unbound-legs exit" 0 "$code"
 assert_contains "canary-summary unbound-legs line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
 
 # --- Case 11 (#978): PATROL_LIVENESS is read — the dead hand-off
 # regression ---
@@ -384,7 +384,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs exit" 0 "$code"
 assert_contains "canary-summary all-legs line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","window_hours":24,"action":"none"}'
 
 # --- Case 15 (#978): the step-summary table gains the new rows ---
 summary_file="$work_dir/step-summary-legs.md"
@@ -400,9 +400,9 @@ code=$?
 assert_exit_code "canary-summary step-summary legs exit" 0 "$code"
 step_summary="$(cat "$summary_file")"
 assert_contains "canary-summary step-summary legs keys row" "$step_summary" \
-  "| Status | Run count | Patrol liveness | Weekly fresh | Weekly stale | Weekly error | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
+  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
 assert_contains "canary-summary step-summary legs patrol cell" "$step_summary" \
-  "| success |"
+  "| success | unknown |"
 assert_contains "canary-summary step-summary legs stuck cell" "$step_summary" \
   "| clean | 0 | unknown | 24 | none |"
 
@@ -505,7 +505,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs-plus-action exit" 0 "$code"
 assert_contains "canary-summary all-legs-plus-action line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"stuck","stuck_run_count":"2","stuck_action":"comment","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"stuck","stuck_run_count":"2","stuck_action":"comment","window_hours":24,"action":"none"}'
 
 # --- Case 17 (the run-wide action leg's guards, issue #1028, the #1019
 # remainder): the CANARY_ACTION env has been in the mode's contract
@@ -579,6 +579,131 @@ code=$?
 assert_exit_code "canary-summary runwide-action unknown exit" 0 "$code"
 assert_contains "canary-summary runwide-action unknown line" "$output" \
   '"window_hours":24,"action":"unknown"'
+
+# --- Case 18 (the patrol-liveness action leg, the #1019 family's
+# patrol-liveness member): the patrol-liveness step files its dead-
+# patrol alarm inline (comment on the existing tracker, or a new
+# issue), and the record's patrol_liveness leg carries only the
+# step outcome - a "failure" cannot say whether the alarm filed, and
+# the run-wide CANARY_ACTION cannot carry it (no expression derives
+# it from the patrol-liveness step's filing branches, the same shape
+# that made STUCK_ACTION its own leg). The new leg defaults to the
+# literal "unknown" - never "none" - so the absent binding surfaces
+# as unmeasured, the same polarity every action leg carries.
+# --- 18a: the absent binding reads unknown, never none ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="failure" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action absent exit" 0 "$code"
+assert_contains "canary-summary patrol-action absent line" "$output" \
+  '"patrol_liveness":"failure","patrol_liveness_action":"unknown"'
+# --- 18b: the filing arms record their action ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="failure" \
+  PATROL_LIVENESS_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action comment exit" 0 "$code"
+assert_contains "canary-summary patrol-action comment line" "$output" \
+  '"patrol_liveness":"failure","patrol_liveness_action":"comment"'
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="failure" \
+  PATROL_LIVENESS_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action issue exit" 0 "$code"
+assert_contains "canary-summary patrol-action issue line" "$output" \
+  '"patrol_liveness_action":"issue"'
+# A healthy patrol window the arm filed nothing about records the
+# measured did-nothing (the step's exit 0 path).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="success" \
+  PATROL_LIVENESS_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action none exit" 0 "$code"
+assert_contains "canary-summary patrol-action none line" "$output" \
+  '"patrol_liveness":"success","patrol_liveness_action":"none"'
+# --- 18c: an out-of-vocabulary value fails fast, no record emitted ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS_ACTION="coment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action bogus exit" 1 "$code"
+assert_contains "canary-summary patrol-action bogus message" "$output" \
+  "PATROL_LIVENESS_ACTION must be one of none|issue|comment|unknown (got 'coment')"
+assert_not_contains "canary-summary patrol-action bogus no record" "$output" \
+  'CANARY_SUMMARY:'
+# --- 18d: status/action coherence, the broken-hand-off class ---
+# A success outcome with a filing action is a wiring bug: the step
+# writes the action on the exit path its measurement selected, and a
+# patrol-healthy window (exit 0) never reaches a filing branch.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="success" \
+  PATROL_LIVENESS_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action success-issue exit" 1 "$code"
+assert_contains "canary-summary patrol-action success-issue message" "$output" \
+  "a success PATROL_LIVENESS requires PATROL_LIVENESS_ACTION none (got 'issue')"
+# A failure outcome with the did-nothing action is the invisible-
+# filing shape this leg exists to prevent: the step that measured a
+# dead patrol and did nothing about it. Refused, not recorded.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="failure" \
+  PATROL_LIVENESS_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action failure-none exit" 1 "$code"
+assert_contains "canary-summary patrol-action failure-none message" "$output" \
+  "a failure PATROL_LIVENESS requires a filing PATROL_LIVENESS_ACTION, not none (got 'none')"
+# A dead query never reached a filing branch: only unknown describes it.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="unknown" \
+  PATROL_LIVENESS_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action unknown-status-comment exit" 1 "$code"
+assert_contains "canary-summary patrol-action unknown-status-comment message" "$output" \
+  "an unknown PATROL_LIVENESS requires the PATROL_LIVENESS_ACTION literal unknown (got 'comment')"
+# An unknown action keeps every status (the unbound state is not a
+# measured did-nothing): today's every-run state until the workflow
+# half lands.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" PATROL_LIVENESS="failure" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary patrol-action unbound exit" 0 "$code"
+assert_contains "canary-summary patrol-action unbound line" "$output" \
+  '"patrol_liveness":"failure","patrol_liveness_action":"unknown"'
+# --- 18e: the fully-bound record, all four windows plus three action
+# legs (stuck, run-wide, patrol-liveness) ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="153" CANARY_ACTION="none" \
+  PATROL_LIVENESS="failure" PATROL_LIVENESS_ACTION="comment" \
+  WEEKLY_FRESH="4" WEEKLY_STALE="0" WEEKLY_ERROR="0" \
+  STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary all-legs-plus-patrol-action exit" 0 "$code"
+assert_contains "canary-summary all-legs-plus-patrol-action line" "$output" \
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"failure","patrol_liveness_action":"comment","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","window_hours":24,"action":"none"}'
+# --- 18f: the step-summary table gains the new column ---
+summary_file="$work_dir/step-summary-patrol-action.md"
+: > "$summary_file"
+env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PATROL_LIVENESS="failure" PATROL_LIVENESS_ACTION="comment" \
+  GITHUB_STEP_SUMMARY="$summary_file" \
+  "$SCRIPT" canary-summary > /dev/null 2>&1
+code=$?
+assert_exit_code "canary-summary step-summary patrol-action exit" 0 "$code"
+step_summary="$(cat "$summary_file")"
+assert_contains "canary-summary step-summary patrol-action keys row" "$step_summary" \
+  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh |"
+assert_contains "canary-summary step-summary patrol-action cell" "$step_summary" \
+  "| failure | comment |"
 
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"

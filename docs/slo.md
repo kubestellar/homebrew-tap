@@ -581,7 +581,29 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   state in both directions by
   `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
   (the `CANARY_ACTION_WIRED` constant flipped in the same change that
-  landed the wiring).
+  landed the wiring). The same family's **patrol-liveness member**
+  (`patrol_liveness_action`, the leg that says what the
+  patrol-liveness arm did about the dead-patrol window it measured -
+  `none` for a measured healthy patrol window it filed nothing about,
+  `comment`/`issue` when it commented on or filed the dead-patrol
+  tracker, defaulting to the literal `unknown` - never `none` - so an
+  absent binding reads as unmeasured, not as a measured
+  did-nothing) follows the two-half shape its two siblings took: the
+  mode reads it and guards it (fail-fast
+  `PATROL_LIVENESS_ACTION_VOCABULARY` plus status/action coherence -
+  a `success` outcome requires `none`, a `failure` outcome requires a
+  filing action, an `unknown` outcome requires the literal
+  `unknown`), because the run-wide `CANARY_ACTION` cannot carry it:
+  no workflow expression derives it from the patrol-liveness step's
+  filing branches, so a dead-patrol alarm that comments on its
+  tracker records `patrol_liveness_action: "unknown"` one second
+  after doing it. The `patrol_liveness_action` leg is record-side
+  only: the summary step does not yet bind it, so every canary run
+  reads the honest `unknown` there until the workflow half lands
+  (held to the unwired state in both directions by
+  `scripts/test_canary_summary_patrol_action_wiring_doc_drift.py`,
+  whose `PATROL_LIVENESS_ACTION_WIRED` constant must flip in the same
+  change that lands the wiring).
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
