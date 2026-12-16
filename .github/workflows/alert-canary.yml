@@ -149,10 +149,21 @@ jobs:
           if [ "$FAILURE_COUNT" -eq 0 ] && [ "$STARTUP_FAILURE_COUNT" -eq 0 ]; then
             # A MEASURED pass the canary filed nothing about: the
             # health arm's action leg, the same write the liveness
-            # step's measured-pass exit carries (#1028's shape).
-            echo "alert_failure_action=none" >> "$GITHUB_OUTPUT"
+            # step's measured-pass exit carries (#1028's shape), and
+            # the status leg the record's coherence guards key on (a
+            # clean status with 0/0 counts, the stuck step's shape).
+            {
+              echo "alert_failure_status=clean"
+              echo "alert_failure_action=none"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          # The measured-failing status leg, written ahead of the
+          # filings it precedes (the same write-ahead rule every
+          # action leg carries): the record's failing branch requires
+          # a filing action, and this status is what pairs with it.
+          echo "alert_failure_status=failing" >> "$GITHUB_OUTPUT"
 
           # Dedup onto the same tracker title the liveness alarm uses,
           # so a failing alert and a dead alert share one tracker.
