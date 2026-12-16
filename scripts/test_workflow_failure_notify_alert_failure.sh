@@ -317,7 +317,15 @@ assert_not_contains "alert-failure-body no broken-trigger wording" "$output" \
 # test: `env -u X ... X=val` would re-set X after unsetting it, so the
 # assignment must be absent from the env command line entirely (the
 # same per-variable loop the sibling suites use case by case, folded
-# here because all six share one command shape).
+# here because all six share one command shape). The strip alone is
+# not enough under `run_shell_tests.sh` in CI: the Actions runner
+# exports GITHUB_SERVER_URL and GITHUB_RUN_ID natively into every
+# step, so for those two the inherited value would leak through and
+# the "missing" case would never trigger (the local run passes, the
+# runner fails - the exact gap this loop closed for the other vars).
+# `env -u "$missing_var"` pairs with the assignment strip: the -u
+# drops the inherited value and the strip keeps it from being re-set,
+# so every iteration runs with exactly the stripped variable absent.
 full_body_env='REPOSITORY=kubestellar/homebrew-tap
 ALERT_FILE=scheduled-workflow-failure-issue.yml
 GITHUB_SERVER_URL=https://github.com
@@ -327,7 +335,7 @@ STARTUP_FAILURE_COUNT=1'
 for missing_var in ALERT_FILE REPOSITORY GITHUB_SERVER_URL GITHUB_RUN_ID FAILURE_COUNT STARTUP_FAILURE_COUNT; do
   body_env="$(printf '%s\n' "$full_body_env" | grep -v "^${missing_var}=")"
   # shellcheck disable=SC2086  # one KEY=VALUE word per line, word-split on purpose
-  output=$(env $body_env "$SCRIPT" alert-failure-body 2>&1)
+  output=$(env -u "$missing_var" $body_env "$SCRIPT" alert-failure-body 2>&1)
   code=$?
   assert_exit_code "alert-failure-body missing $missing_var exit" 1 "$code"
   assert_contains "alert-failure-body missing $missing_var message" "$output" \
