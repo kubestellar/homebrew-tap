@@ -56,13 +56,13 @@ REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 
-# The recorded wiring state (#25697 convention): False until the
-# workflow half lands - the summary step binds no ALERT_FAILURE_* env
-# from the health step's outputs. The lane that lands the wiring MUST
-# flip this constant in the same change. A constant that disagrees
-# with the tree fails here in both directions, so the recorded state
-# cannot silently rot.
-ALERT_FAILURE_LEGS_WIRED = False
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed - the summary step binds all four
+# ALERT_FAILURE_* env vars from the health step's outputs. If the
+# bindings are ever lost or a leg renamed, this constant disagrees
+# with the tree and the suite fails here in both directions, so the
+# recorded state cannot silently rot.
+ALERT_FAILURE_LEGS_WIRED = True
 
 _SUMMARY_STEP_NAME = "- name: Emit canary CI-observability summary"
 

@@ -281,13 +281,13 @@ literal `unknown` counts — and status/action coherence: a `clean`
 status requires `none`, a `failing` status requires a filing action,
 a `query_error` status requires the literal `unknown`). The
 `alert_failure_*` legs are
-record-side only for now: the summary step does not yet bind them, so
-every canary run reads the honest `unknown` there until the workflow
-half lands; `ALERT_FAILURE_LEGS_WIRED` sits at `False` in
-`scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`, and
-the lane that lands the wiring must flip the constant in the same
-change, so the drift suite and this paragraph cannot disagree about
-the state.
+wired through the summary step's `env:` (all four bound from the
+health step's `$GITHUB_OUTPUT` on every exit path), so every wired
+canary run carries the health window's measured state in the one
+grep-able record line; `ALERT_FAILURE_LEGS_WIRED` sits at `True` in
+`scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`,
+flipped in the same change that landed the bindings, so the drift
+suite and this paragraph cannot disagree about the state.
 
 **The patrol record's own `action` leg carries the same guards** (issue
 [#1031](https://github.com/kubestellar/homebrew-tap/issues/1031), the

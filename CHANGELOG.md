@@ -1084,6 +1084,25 @@ suite count to 1048.
   bindings) to the unwired state in both directions, with the docs'
   pending wording in `docs/slo.md` and the runbook carried in the same
   change.
+- `.github/workflows/alert-canary.yml`: the canary summary step's
+  `env:` now binds the four `alert_failure_*` record legs from the
+  health step's `$GITHUB_OUTPUT` (issue #1067's workflow half, the
+  #1065 two-halves shape): `ALERT_FAILURE_STATUS`,
+  `ALERT_FAILURE_COUNT` (the step's bare `failure_count` output),
+  `ALERT_FAILURE_STARTUP_COUNT` (its bare `startup_failure_count`)
+  and `ALERT_FAILURE_ACTION`, each falling back to the literal
+  `unknown` when its step died before any branch ran. The
+  `canary-summary` record line - already reading and guarding the
+  legs script-side since the #1071 script half - now carries the
+  alert layer's own health window on every wired canary run (a
+  healthy window reads
+  `"alert_failure_status":"clean","alert_failure_count":"0","alert_failure_startup_count":"0","alert_failure_action":"none"`),
+  closing the #1019 dead hand-off family's alert-health member: the
+  health step's write-ahead outputs finally have their reader.
+  `ALERT_FAILURE_LEGS_WIRED` flipped to `True` in
+  `scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`
+  and the `docs/slo.md` / runbook pending wordings moved to the
+  landed tense in the same change.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
