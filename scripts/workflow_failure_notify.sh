@@ -257,6 +257,35 @@
 #                       non-zero value reds this mode (a dead query must
 #                       not read as a clean weekly window), "unknown"
 #                       when not bound
+#   ALERT_FAILURE_STATUS - the alert-health step's status vocabulary
+#                       ("clean"/"failing"/"query_error", the #1063
+#                       health step's step-output contract), or
+#                       "unknown" when not bound
+#   ALERT_FAILURE_COUNT - the alert-health step's in-window `failure`
+#                       count (the detected state when non-zero, still
+#                       exit 0 for the record - the alarm belongs to
+#                       the step that filed it), or "unknown"
+#   ALERT_FAILURE_STARTUP_COUNT - the alert-health step's in-window
+#                       `startup_failure` count, or "unknown"
+#   ALERT_FAILURE_ACTION - what the alert-health arm DID about its
+#                       window ("none" for a measured clean window it
+#                       filed nothing about, "comment" or "issue" when
+#                       it commented on or filed the failing-alert
+#                       tracker), or "unknown" when not bound - never
+#                       "none": the absent binding is not a measured
+#                       did-nothing (the same polarity every action
+#                       leg carries). The run-wide CANARY_ACTION cannot
+#                       carry this: no workflow expression derives it
+#                       from the alert-health step's filing branches.
+#                       Guarded by ALERT_FAILURE_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "failing" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a query
+#                       that died before any branch ran). An "unknown"
+#                       action keeps every status, so the guards are
+#                       safe ahead of the workflow half that will bind
+#                       the env.
 #   STUCK_STATUS      - the stuck-queued step's status vocabulary
 #                       ("clean"/"stuck"/"query_error", the console
 #                       #25737 shape), or "unknown" when not bound
@@ -425,6 +454,20 @@ CANARY_ACTION_VOCABULARY='none|issue|comment|skipped|unknown'
 # case spelling and the tests cannot drift apart (the same rule
 # STUCK_ACTION_VOCABULARY follows).
 PATROL_LIVENESS_ACTION_VOCABULARY='none|issue|comment|unknown'
+
+# The alert-health arm's action vocabulary (canary-summary's
+# ALERT_FAILURE_ACTION leg, the #1019 family's alert-health member,
+# the record half of the #1063 health step's outputs): the arm's two
+# measured actions plus the absent binding. "none" is a MEASURED
+# clean alert-health window the arm filed nothing about (the step's
+# exit 0 path); "unknown" is the absent binding; never the other way
+# round. No "skipped" member: the alert-health step has no
+# query-then-skip shape (the count query's capture-then-branch read
+# writes the status before its fatal exit, so there is no
+# skipped-alarm state to record). One shared constant so the mode's
+# case spelling and the tests cannot drift apart (the same rule
+# STUCK_ACTION_VOCABULARY follows).
+ALERT_FAILURE_ACTION_VOCABULARY='none|issue|comment|unknown'
 
 require() {
   local var_name="$1"
@@ -872,6 +915,23 @@ case "$mode" in
     weekly_fresh="${WEEKLY_FRESH:-unknown}"
     weekly_stale="${WEEKLY_STALE:-unknown}"
     weekly_error="${WEEKLY_ERROR:-unknown}"
+    # The alert-health window's legs (the #1019 family's alert-health
+    # member): the #1063 health step already writes its status, counts
+    # and action to $GITHUB_OUTPUT on every exit path, but the summary
+    # step binds nothing from it and this mode read no such env - so a
+    # canary run that measured a failing alert workflow records no leg
+    # for the one window that is the alert layer's own health. Each leg
+    # defaults to the literal "unknown" - never a clean-looking value -
+    # so an absent binding (today's every-run state until the workflow
+    # half lands) can never read as a measured clean window.
+    alert_failure_status="${ALERT_FAILURE_STATUS:-unknown}"
+    alert_failure_count="${ALERT_FAILURE_COUNT:-unknown}"
+    alert_failure_startup_count="${ALERT_FAILURE_STARTUP_COUNT:-unknown}"
+    # The alert-health arm's action leg: the record must say what the
+    # arm DID, not only what it measured. The absent binding is the
+    # literal "unknown" - never "none" - the same polarity every
+    # action leg carries.
+    alert_failure_action="${ALERT_FAILURE_ACTION:-unknown}"
     stuck_status="${STUCK_STATUS:-unknown}"
     stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
     # The stuck arm's action leg (the console #25766 class): the record
@@ -956,6 +1016,98 @@ case "$mode" in
         esac
       fi
     done
+    # The alert-health counts keep the weekly tallies' contract: a
+    # measured count is a non-negative integer, an absent one is the
+    # literal "unknown", and nothing else may parse as a count (a
+    # non-integer binding is a caller bug, refused before any record
+    # is emitted).
+    for alert_count_var in ALERT_FAILURE_COUNT ALERT_FAILURE_STARTUP_COUNT; do
+      alert_count_value="${!alert_count_var:-unknown}"
+      if [ "$alert_count_value" != "unknown" ]; then
+        case "$alert_count_value" in
+          ''|*[!0-9]*)
+            echo "workflow_failure_notify.sh: canary-summary: $alert_count_var must be a non-negative integer or 'unknown', got '$alert_count_value'" >&2
+            exit 1
+            ;;
+        esac
+      fi
+    done
+    case "$alert_failure_status" in
+      clean|failing|query_error|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS '$alert_failure_status' is not in the alert-health vocabulary (clean|failing|query_error) or 'unknown'" >&2
+        exit 1
+        ;;
+    esac
+    # The alert-health action leg's own vocabulary guard, the same
+    # fail-fast contract every action leg carries: a typo'd binding
+    # exits 1 without printing a record that reads as a run that
+    # happened. The case spelling mirrors
+    # ALERT_FAILURE_ACTION_VOCABULARY's members exactly.
+    case "$alert_failure_action" in
+      none|issue|comment|unknown) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_ACTION must be one of ${ALERT_FAILURE_ACTION_VOCABULARY} (got '${alert_failure_action}')" >&2
+        exit 1
+        ;;
+    esac
+    # The alert-health status/count coherence, the same broken-hand-off
+    # class the stuck pair checks reject: a measured clean window has
+    # both counts at zero, and a measured failing window has at least
+    # one non-zero, because the health step derives its status from the
+    # same two counts. A query_error status carries the literal
+    # "unknown" counts (the query died before any count existed).
+    if [ "$alert_failure_status" = "clean" ]; then
+      if [ "$alert_failure_count" != "0" ] || [ "$alert_failure_startup_count" != "0" ]; then
+        echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'clean' with ALERT_FAILURE_COUNT '$alert_failure_count'/ALERT_FAILURE_STARTUP_COUNT '$alert_failure_startup_count' (expected 0/0) would emit an incoherent record" >&2
+        exit 1
+      fi
+    fi
+    if [ "$alert_failure_status" = "failing" ] && [ "$alert_failure_count" = "0" ] && [ "$alert_failure_startup_count" = "0" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'failing' with both counts '0' would emit an incoherent record" >&2
+      exit 1
+    fi
+    if [ "$alert_failure_status" = "query_error" ]; then
+      if [ "$alert_failure_count" != "unknown" ] || [ "$alert_failure_startup_count" != "unknown" ]; then
+        echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'query_error' with counts '$alert_failure_count'/'$alert_failure_startup_count' (expected unknown/unknown) would emit an incoherent record" >&2
+        exit 1
+      fi
+    fi
+    # The alert-health status/action pair coherence (the same
+    # broken-hand-off class the stuck pair checks reject): a measured
+    # alert_failure_status pins what the arm's action leg may say,
+    # because the health step writes the action on the exit path its
+    # measurement selected - a clean window only reaches the arm that
+    # filed nothing (none), a failing window always reaches a filing
+    # arm (never none: the arm that measured a failing alert workflow
+    # and did nothing about it is the invisible-action shape this leg
+    # exists to prevent), and a query_error status never reached a
+    # filing branch (the arm died before acting, so only unknown can
+    # describe it). An unknown status keeps any action (the
+    # unbound-measurement case), the same one-sided rule every pair
+    # check carries.
+    if [ "$alert_failure_status" = "clean" ]; then
+      case "$alert_failure_action" in
+        unknown|none) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a clean ALERT_FAILURE_STATUS requires ALERT_FAILURE_ACTION none (got '${alert_failure_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$alert_failure_status" = "failing" ]; then
+      case "$alert_failure_action" in
+        unknown|issue|comment) ;;
+        *)
+          echo "workflow_failure_notify.sh: canary-summary: a failing ALERT_FAILURE_STATUS requires a filing ALERT_FAILURE_ACTION, not none (got '${alert_failure_action}')" >&2
+          exit 1
+          ;;
+      esac
+    fi
+    if [ "$alert_failure_status" = "query_error" ] && [ "$alert_failure_action" != "unknown" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: a query_error ALERT_FAILURE_STATUS requires the ALERT_FAILURE_ACTION literal unknown (got '${alert_failure_action}')" >&2
+      exit 1
+    fi
     case "$stuck_status" in
       clean|stuck|query_error|unknown) ;;
       *)
@@ -1089,6 +1241,10 @@ case "$mode" in
       weekly_fresh:str="${weekly_fresh}" \
       weekly_stale:str="${weekly_stale}" \
       weekly_error:str="${weekly_error}" \
+      alert_failure_status:str="${alert_failure_status}" \
+      alert_failure_count:str="${alert_failure_count}" \
+      alert_failure_startup_count:str="${alert_failure_startup_count}" \
+      alert_failure_action:str="${alert_failure_action}" \
       stuck_status:str="${stuck_status}" \
       stuck_run_count:str="${stuck_run_count}" \
       stuck_action:str="${stuck_action}" \
@@ -1111,6 +1267,9 @@ case "$mode" in
       exit_code=1
     fi
     if [ "$weekly_error" != "unknown" ] && [ "$weekly_error" != "0" ]; then
+      exit_code=1
+    fi
+    if [ "$alert_failure_status" = "query_error" ]; then
       exit_code=1
     fi
     if [ "$stuck_status" = "query_error" ]; then
