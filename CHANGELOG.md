@@ -2886,4 +2886,16 @@ suites carry) so the pin cannot silently go stale behind a workflow
 edit. The workflow half (repointing the alarm body directly at the
 split page's exact anchor, and updating `ALARM_POINTER_RE` in both
 suites in the same PR) remains for a workflows-capable lane.
+- `docs/slo.md` and the failure runbook's canary section caught up
+  with the CANARY_SUMMARY record's post-#1076 shape: slo.md's "all
+  four detector windows" aggregate now says five and enumerates the
+  alert-health window, and both documents' "the summary step binds
+  all six legs" sentence now says fifteen and names the three action
+  legs (`PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/`CANARY_ACTION`)
+  and the four `ALERT_FAILURE_*` legs the summary step binds since
+  #1066, #1030/#1039 and #1076 landed them. The counts are derived
+  from the summary step's `env:` map (15 detector legs on main
+  `dbebbf7`), not hand-maintained prose integers, matching the
+  kubestellar/console#25685 option-A ruling on this drift class
+  (issue #1078).
 

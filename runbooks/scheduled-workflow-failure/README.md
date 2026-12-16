@@ -166,10 +166,14 @@ sibling step's red out); `weekly_stale` non-zero,
 `alert_failure_status: failing` or
 `stuck_status: stuck` on a green job is the canary working — the
 tracker the detected step filed is the alarm. **The summary step binds
-all six legs** (the workflow half of #978: the weekly step writes its
+all fifteen detector legs** (the workflow half of #978 and its
+successors: the weekly step writes its
 `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
 before its alarm branch, and the summary step's `env:` binds
-`WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids), so a leg
+`WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids, plus
+the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
+`CANARY_ACTION` and the alert-health legs `ALERT_FAILURE_*` wired
+by #1066, #1030/#1039 and #1076), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
 
