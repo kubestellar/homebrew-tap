@@ -1055,6 +1055,35 @@ suite count to 1048.
   `Workflow failure: Open Issue on Scheduled Workflow Failure`
   tracker title the liveness alarm files (a failing alert and a dead
   alert share one tracker).
+- `scripts/workflow_failure_notify.sh`: the `canary-summary` mode gained
+  the `alert_failure_status`, `alert_failure_count`,
+  `alert_failure_startup_count` and `alert_failure_action` legs (the
+  #1019 family's alert-health member, the record half of the #1063
+  health step). The canary's `Check the alert workflow's runs are
+  succeeding` step writes its status, both in-window counts and its
+  action to `$GITHUB_OUTPUT` on every exit path, but the summary step
+  bound nothing from it, so the one grep-able record line carried no leg
+  for the alert layer's own health - a canary run that measured a
+  failing alert workflow printed no `alert_failure_*` leg while the
+  step's own comment promised the outputs reach the summary step. Each
+  leg defaults to the literal `unknown` (never a clean-looking value),
+  with fail-fast guards: `ALERT_FAILURE_ACTION_VOCABULARY`
+  (`none|issue|comment|unknown`), non-negative-integer counts,
+  status/count coherence (`clean` requires both counts zero, `failing`
+  requires at least one non-zero, `query_error` requires the literal
+  `unknown` counts) and status/action coherence (`clean` requires
+  `none`, `failing` requires a filing action, `query_error` requires
+  the literal `unknown`). A dead health query reds the record's step
+  (`alert_failure_status: query_error`), the same polarity the stuck
+  and weekly legs carry. Case 19 in
+  `scripts/test_workflow_failure_notify_canary_summary.sh`
+  regression-tests all of it red-first (39 assertion failures against
+  the pre-change script), and
+  `scripts/test_canary_summary_alert_failure_wiring_doc_drift.py` holds
+  the workflow half (the summary step's four `ALERT_FAILURE_*` env
+  bindings) to the unwired state in both directions, with the docs'
+  pending wording in `docs/slo.md` and the runbook carried in the same
+  change.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

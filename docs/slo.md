@@ -655,6 +655,19 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   now holds the live-coverage wording. The by-hand form still works
   from any checkout between canary runs:
   `REPOSITORY=kubestellar/homebrew-tap ALERT_FILE=scheduled-workflow-failure-issue.yml scripts/workflow_failure_notify.sh alert-failure-count`.
+  The health window's record legs (`alert_failure_status`,
+  `alert_failure_count`, `alert_failure_startup_count` and
+  `alert_failure_action`, the #1019 family's alert-health member) have
+  landed script-side: the `canary-summary` mode reads them, guards
+  them (fail-fast vocabulary, non-negative-integer counts,
+  status/count and status/action coherence) and emits them between the
+  weekly and stuck legs. The `alert_failure_*` legs are record-side
+  only: the summary step does not yet bind them, so every canary run
+  reads the honest `unknown` there until the workflow half lands (held
+  to the unwired state in both directions by
+  `scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`,
+  whose `ALERT_FAILURE_LEGS_WIRED` constant must flip in the same
+  change that lands the wiring).
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
