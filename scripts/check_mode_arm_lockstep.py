@@ -15,6 +15,14 @@ script's own ``case`` block and compares it to the error string in
 both directions: a missing name fails, and a stale name for a removed
 arm fails too.
 
+The third lockstep site (issue #1068, the canonical #1383 shape):
+every arm must also be *invoked* by its script's regression suites -
+a mode that lands with its error-string name but no suite invocation
+is dispatchable at run time and untested, and nothing else in this
+repository catches that. The check reads each script's suite corpus
+and fails on any arm with no ``"$SCRIPT" <mode>`` invocation, the
+invocation shape both suite families use.
+
 The arm parser is the same line-structured, nested-case-aware walk
 ``scripts/check_workflow_mode_env.py`` uses for ``require`` calls
 (that gate's ``mode_requires``), reduced to arm names only: an arm
@@ -40,6 +48,23 @@ ARM_CLOSE_RE = re.compile(r"^\s+;;")
 # `*)` arm's echo line. Anchored to the literal prefix both scripts
 # carry so a second, unrelated `expected` word cannot match.
 ERROR_STRING_RE = re.compile(r"unknown mode '\$mode' \(expected ([a-z0-9|-]+)\)")
+
+# The third lockstep site's corpus: the regression suites that invoke
+# each dispatch script's modes. Keyed the same as DISPATCH_SCRIPTS so a
+# split that moves a script re-points its corpus entry mechanically.
+# The notify script's suites are split per concern (11 files today); the
+# patrol script's is one file. A suite glob that matches nothing reads
+# as a coverage-empty corpus and fails every arm - the empty-corpus
+# shape cannot silently read as a green pin.
+SUITE_CORPORA = {
+    "scripts/workflow_failure_notify.sh": "test_workflow_failure_notify*.sh",
+    "scripts/startup_failure_patrol.sh": "test_startup_failure_patrol.sh",
+}
+
+# The invocation shape: `"$SCRIPT" <mode>` inside a suite (the arm name
+# followed by a non-name character or end of line, so a mode name that
+# prefixes another cannot satisfy its neighbor's pin).
+INVOCATION_RE_TEMPLATE = r'"\$SCRIPT" {mode}(?![a-z0-9-])'
 
 DISPATCH_SCRIPTS = (
     "scripts/workflow_failure_notify.sh",
@@ -148,6 +173,41 @@ def check_script(script_text: str, label: str) -> list[str]:
     return violations
 
 
+def suite_corpus(root: Path, rel: str) -> str:
+    """The concatenated text of the regression suites that invoke ``rel``'s modes.
+
+    The corpus glob comes from ``SUITE_CORPORA``; a glob that matches
+    nothing returns the empty string, which fails every arm in the
+    invocation check - a vanished corpus reads as a red gate, never as
+    a vacuously green pin.
+    """
+    pattern = SUITE_CORPORA[rel]
+    parts = [p.read_text(encoding="utf-8") for p in sorted((root / "scripts").glob(pattern))]
+    return "\n".join(parts)
+
+
+def suite_invokes(arm: str, corpus: str) -> bool:
+    """Whether the corpus invokes ``arm`` as ``"$SCRIPT" <mode>`` at least once."""
+    return re.search(INVOCATION_RE_TEMPLATE.format(mode=re.escape(arm)), corpus) is not None
+
+
+def check_invocations(root: Path, rel: str, arms: list[str]) -> list[str]:
+    """Third lockstep site (issue #1068): every arm invoked by its suites."""
+    violations: list[str] = []
+    corpus = suite_corpus(root, rel)
+    unexercised = [arm for arm in arms if not suite_invokes(arm, corpus)]
+    for arm in unexercised:
+        violations.append(
+            f"{rel}: mode arm '{arm}' is never invoked via "
+            f'"$SCRIPT" {arm} in its regression suites '
+            f"(scripts/{SUITE_CORPORA[rel]}) - a mode that lands without its "
+            f"suite section is dispatchable and untested (the third "
+            f"lockstep site; add the invocation or update SUITE_CORPORA "
+            f"in scripts/check_mode_arm_lockstep.py if the suites moved)"
+        )
+    return violations
+
+
 def check_all(root: Path) -> list[str]:
     violations: list[str] = []
     for rel in DISPATCH_SCRIPTS:
@@ -162,7 +222,9 @@ def check_all(root: Path) -> list[str]:
                 f"if it moved)"
             )
             continue
-        violations.extend(check_script(path.read_text(encoding="utf-8"), rel))
+        text = path.read_text(encoding="utf-8")
+        violations.extend(check_script(text, rel))
+        violations.extend(check_invocations(root, rel, mode_arms(text)))
     return violations
 
 
@@ -179,7 +241,7 @@ def _report(violations: list[str]) -> int:
     print(
         "mode-arm lockstep: OK "
         f"(both dispatch scripts' error strings name every case arm, "
-        f"both directions)"
+        f"both directions, and every arm is invoked by its suites)"
     )
     return 0
 
