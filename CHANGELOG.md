@@ -976,6 +976,40 @@ synthetic document texts so the unwired branch cannot rot while the
 real tree sits on the wired side), and carries CONTRIBUTING.md's
 suite count to 1048.
 - Added the script half of the scan-summary record (folded finding, dedupe checklist 1049): `scripts/scan_summary.sh` emits a bounded `SCAN_SUMMARY:` line (status/job/language_count via `scripts/lib_emit_summary.sh`, the shared `'<PREFIX>: {json}'` contract) for the three SLI workflows whose runs previously left no structured per-run record - `codeql.yml`, `scorecard.yml` (Weekly security-scan health) and `stale.yml` (Stale-triage health). The codeql arm derives `language_count` from codeql.yml's own matrix at run time (never a pasted constant, the #810 lesson); the scorecard and stale arms carry no count leg because their jobs call one reusable workflow whose internals are not readable from the caller. `scripts/test_scan_summary.sh` regression-tests all arms (per-job success/failure, matrix derivation, unparseable-matrix and missing-dir fallbacks, unset-env defaults, the non-success exit contract). The wiring half - one `if: always()` step per workflow, exact text in the folded finding - needs a workflows-capable lane; `scripts/test_scan_summary_wiring_doc_drift.py` holds the unwired state in both directions, and the three SLI rows in `docs/slo.md` carry the pending wording the suite pins. The sharpest motivation: `stale.yml`'s reusable `actions/stale` step is `continue-on-error: true`, so a failed stale sweep concludes green with no artifact anywhere - the record's `status` leg is that failure's only grep-able observable.
+- `scripts/workflow_failure_notify.sh`: two new modes,
+  `alert-failure-count` and `alert-failure-body`, close the alert
+  workflow's own job-level `failure` blind spot - the canary's
+  liveness count is conclusions-free by design (the alert's runs are
+  overwhelmingly `skipped`), which makes it blind to health: an alert
+  workflow stuck failing reads `run_count=100` and the canary's
+  record prints `status:"pass"` while every failure alert it owes the
+  nine watched workflows is offline. This tap lived exactly that
+  shape on 2026-09-15/16, when a 12-run failure burst (every run
+  dying at the `Open new issue` step, #447's missing-checkout defect)
+  left zero trackers because the alert's own filing step is the
+  failure path. The count mode reads the Actions API's
+  server-computed `total_count` for the alert's in-window `failure`
+  and `startup_failure` conclusions (the conclusion selected
+  server-side through `status=`, the window through `created=`, so no
+  page ceiling can undercount either), prints one
+  `failure_count=<N>` line and one `startup_failure_count=<M>` line,
+  exits 0 whatever the counts (the alarm branch belongs to the
+  caller) and 1 on a dead or unparsable query. The body mode renders
+  the RUNNING-but-FAILING alarm - never the never-runs wording, since
+  the liveness step counted these runs and a trigger hunt is the
+  wrong response. Regression-tested in
+  `scripts/test_workflow_failure_notify_alert_failure.sh` (12 cases);
+  the mode-arm lockstep gate, the mode-env gate, the
+  contributing-count gate and the jscpd ratchet (baseline 0) all stay
+  green. `docs/slo.md`'s Alert-workflow health entry and the
+  scheduled-workflow-failure runbook's canary section document the
+  half-wired state, held in both directions by the new
+  `scripts/test_alert_failure_wiring_doc_drift.py` (the
+  wiring-doc-drift family's fifth member): the workflow half - one
+  `Check the alert workflow's runs are succeeding` step in
+  `alert-canary.yml` beside the liveness step - needs a
+  workflows-capable lane; until it lands the by-hand form answers the
+  health question from any checkout.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
