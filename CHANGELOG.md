@@ -2808,4 +2808,12 @@ pin are untouched); this is prose accuracy, not a wiring change.
   the live-record wording in the same change, as
   `scripts/test_scan_summary_wiring_doc_drift.py` requires (the drift
   suite enforces the flip in both directions).
+- The alert canary's `CANARY_SUMMARY` record now carries what the
+  patrol-liveness arm did (`patrol_liveness_action`), completing the
+  workflow half of #1061: the `Check startup-failure patrol ran in
+  last 24h` step writes `patrol_liveness_action=none|comment|issue`
+  to `$GITHUB_OUTPUT` ahead of each exit or filing, and the summary
+  step binds `PATROL_LIVENESS_ACTION` from it, so a dead-patrol alarm
+  no longer records `unknown` one second after commenting on or
+  filing its tracker.
 

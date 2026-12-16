@@ -60,7 +60,7 @@ SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 # this constant in the same change. A constant that disagrees with the
 # tree fails here in both directions, so the recorded state cannot
 # silently rot.
-PATROL_LIVENESS_ACTION_WIRED = False
+PATROL_LIVENESS_ACTION_WIRED = True
 
 _PATROL_STEP_NAME = "- name: Check startup-failure patrol ran in last 24h"
 

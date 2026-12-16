@@ -216,6 +216,11 @@ jobs:
           COUNT=${COUNT#run_count=}
           echo "Startup-failure patrol runs in the last 24h: $COUNT"
           if [ "$COUNT" -gt 0 ]; then
+            # The measured-healthy action write (#1061's workflow
+            # half): the patrol-liveness arm filed nothing about a
+            # healthy patrol window, so the leg reads the measured
+            # `none`, written ahead of the exit it precedes.
+            echo "patrol_liveness_action=none" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -234,11 +239,17 @@ jobs:
           EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
           BODY=$(scripts/workflow_failure_notify.sh patrol-canary-body)
           if [ -n "$EXISTING" ]; then
+            # The alarm branch's comment filing, written before the
+            # gh call it precedes (#1061's workflow half).
+            echo "patrol_liveness_action=comment" >> "$GITHUB_OUTPUT"
             gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
           else
             gh label create workflow-failure --repo "$REPOSITORY" \
               --description "Automated: scheduled or main-branch workflow failed" \
               --color d93f0b 2>/dev/null || true
+            # The alarm branch's new-issue filing, written before the
+            # gh call it precedes (#1061's workflow half).
+            echo "patrol_liveness_action=issue" >> "$GITHUB_OUTPUT"
             gh issue create --repo "$REPOSITORY" --title "$TITLE" \
               --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
           fi
@@ -482,6 +493,15 @@ jobs:
           CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
           RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
           PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'unknown' }}
+          # The patrol-liveness arm's action leg (#1061's workflow
+          # half, the leg the #1062 script half guarded): what the
+          # patrol-liveness step DID about the dead-patrol window it
+          # measured - 'none' on the measured-healthy exit,
+          # 'comment'/'issue' on the alarm branch's two filings, the
+          # literal 'unknown' when the step died before any branch
+          # ran (the dead-query arm writes no action; the absent
+          # measurement is not a measured did-nothing).
+          PATROL_LIVENESS_ACTION: ${{ steps.patrol-liveness.outputs.patrol_liveness_action || 'unknown' }}
           WEEKLY_FRESH: ${{ steps.weekly.outputs.fresh || 'unknown' }}
           WEEKLY_STALE: ${{ steps.weekly.outputs.stale || 'unknown' }}
           WEEKLY_ERROR: ${{ steps.weekly.outputs.error || 'unknown' }}
