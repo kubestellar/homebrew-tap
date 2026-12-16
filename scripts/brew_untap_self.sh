@@ -74,8 +74,27 @@ GITHUB_WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
 . "$REPO_ROOT/scripts/lib_emit_summary.sh"
 
 uninstalled_count=0
+
+# The brew uninstall call is stdin-redirected away from the loop's input
+# for the same reason brew_install_smoke.sh and brew_test_installed.sh
+# redirect theirs (#1048, #1057): the while-read's stdin is the process-
+# substitution pipe carrying the formula names, and a brew child that
+# reads stdin drains that pipe so the loop stops after the FIRST
+# formula, green — the exact #1048 shape (a stdin-draining stub brew
+# truncates this loop the same way it truncated the two siblings:
+# uninstalled_count:1 of 3). Live ubuntu runners have not shown that
+# here (every brew-ci run since PR #681 reports uninstalled_count:3 —
+# `brew uninstall` there does not read stdin, which is why #1048's fix
+# skipped this script), but that is an untested property of the runner's
+# brew, not a contract: `brew install`/`brew test` on the same runners
+# drained their loops for 68 days. `</dev/null` gives the child an empty
+# stdin instead of the loop's, so the loop's iteration count no longer
+# depends on it, and `brew untap` below keeps succeeding at removing
+# everything installed from this tap instead of refusing on a
+# never-uninstalled formula (#426) and leaving the tap directory for
+# setup-homebrew's post-job cleanup to choke on (#322).
 while IFS= read -r name; do
-  if brew uninstall --force --ignore-dependencies "$TAP_NAME/$name" 2>/dev/null; then
+  if brew uninstall --force --ignore-dependencies "$TAP_NAME/$name" </dev/null 2>/dev/null; then
     uninstalled_count=$((uninstalled_count + 1))
   fi
 done < <(list_formula_names "$FORMULA_DIR")
