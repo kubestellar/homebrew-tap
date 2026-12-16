@@ -138,7 +138,10 @@ tracker title the liveness alarm files (a failing alert and a dead
 alert share one tracker); a dead query writes
 `alert_failure_status=query_error` to the step's outputs before
 exiting 1, so an unmeasured window can never read as a healthy one.
-`scripts/test_alert_failure_wiring_doc_drift.py` held this section
+A measured clean window writes `alert_failure_status=clean` on its
+exit-0 path and a failing window `alert_failure_status=failing`
+ahead of its filings, so every exit path of the step names its
+measured state. `scripts/test_alert_failure_wiring_doc_drift.py` held this section
 to the unwired state until the wiring landed and now holds the
 live-coverage wording. Between canary runs, the by-hand form still
 answers the health question from any checkout:

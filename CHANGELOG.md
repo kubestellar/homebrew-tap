@@ -2898,4 +2898,23 @@ suites in the same PR) remains for a workflows-capable lane.
   `dbebbf7`), not hand-maintained prose integers, matching the
   kubestellar/console#25685 option-A ruling on this drift class
   (issue #1078).
+- `.github/workflows/alert-canary.yml`: the alert canary's health step
+  (`Check the alert workflow's runs are succeeding`) now writes its
+  measured status (`clean`/`failing`) to `$GITHUB_OUTPUT` on every
+  exit path, so the record's `alert_failure_status` leg reads the
+  measured state instead of `unknown` on every measured window. The
+  leg was written on the dead-query arm only (`query_error`): a
+  measured clean window exited 0 writing just its counts and action,
+  and a measured failing window wrote its filings - both left the one
+  leg that names the alert layer's own health reading `unknown`
+  forever, contradicting the `canary-summary` mode's vocabulary
+  (`clean|failing|query_error|unknown`), the runbook's triage table
+  and #1067's promised verification. The clean branch folds its two
+  writes into one `{ ... } >> "$GITHUB_OUTPUT"` block (the SC2129
+  shape cf04c69 established for the stuck step's clean branch) and
+  the failing branch's status write lands ahead of its filings (the
+  same write-ahead rule every action leg carries). The runbook's
+  alert-health paragraph names the measured states in the same
+  change, so the triage paragraph's `clean`/`failing` entries match
+  what the step writes (issue #1082).
 
