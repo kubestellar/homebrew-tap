@@ -493,6 +493,20 @@ jobs:
           CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
           RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
           PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'unknown' }}
+          # The alert-health window's record legs (the #1019 family's
+          # alert-health member, the record half of #1063's health
+          # step): what the health step measured about the alert
+          # workflow's own runs and DID about a failing window - the
+          # absent binding is the literal 'unknown', never a
+          # clean-looking value (the absent-measurement polarity
+          # every leg carries). Key-name mapping: the step writes
+          # failure_count and startup_failure_count (bare), while the
+          # mode's env contract names are ALERT_FAILURE_COUNT /
+          # ALERT_FAILURE_STARTUP_COUNT.
+          ALERT_FAILURE_STATUS: ${{ steps.alert-failure.outputs.alert_failure_status || 'unknown' }}
+          ALERT_FAILURE_COUNT: ${{ steps.alert-failure.outputs.failure_count || 'unknown' }}
+          ALERT_FAILURE_STARTUP_COUNT: ${{ steps.alert-failure.outputs.startup_failure_count || 'unknown' }}
+          ALERT_FAILURE_ACTION: ${{ steps.alert-failure.outputs.alert_failure_action || 'unknown' }}
           # The patrol-liveness arm's action leg (#1061's workflow
           # half, the leg the #1062 script half guarded): what the
           # patrol-liveness step DID about the dead-patrol window it
