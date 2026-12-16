@@ -74,8 +74,21 @@ GITHUB_WORKSPACE="${GITHUB_WORKSPACE:-$(pwd)}"
 . "$REPO_ROOT/scripts/lib_emit_summary.sh"
 
 uninstalled_count=0
+
+# The brew uninstall call is stdin-redirected away from the loop's input
+# for the same reason brew_install_smoke.sh and brew_test_installed.sh
+# redirect theirs (#1048): the while-read's stdin is the process-
+# substitution pipe carrying the formula names, and the real Ruby `brew
+# uninstall` child reads stdin on some platforms, draining the pipe so
+# the loop stops after the FIRST formula, green, leaving 2 of 3 formulae
+# installed (the live shape #1048 fixed in the two sibling scripts;
+# BREW_UNTAP_SELF_SUMMARY reported uninstalled_count:1 with the two
+# unconsumed names visible in the child's drained output). `</dev/null`
+# gives the child an empty stdin instead of the loop's, so `brew untap`
+# below then actually succeeds at removing everything installed from
+# this tap instead of refusing on the two never-uninstalled formulae.
 while IFS= read -r name; do
-  if brew uninstall --force --ignore-dependencies "$TAP_NAME/$name" 2>/dev/null; then
+  if brew uninstall --force --ignore-dependencies "$TAP_NAME/$name" </dev/null 2>/dev/null; then
     uninstalled_count=$((uninstalled_count + 1))
   fi
 done < <(list_formula_names "$FORMULA_DIR")

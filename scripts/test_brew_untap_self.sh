@@ -56,6 +56,29 @@ STUB
   chmod +x "$dir/brew"
 }
 
+# make_stdin_draining_stub_brew <dir> <tap_dir>
+# A `brew` executable that drains stdin the way the real Ruby brew
+# child does on affected platforms (`cat > /dev/null`) before answering
+# `--repo` with <tap_dir> and exiting 0 for every subcommand. Recording
+# each call to <dir>/calls.log lets a test assert exactly how many
+# `uninstall` invocations the formula loop made — the iteration-count
+# contract the #1048 stdin-drain regression breaks (see Case 5).
+make_stdin_draining_stub_brew() {
+  local dir="$1" tap_dir="$2"
+  mkdir -p "$dir"
+  cat > "$dir/brew" <<STUB
+#!/usr/bin/env bash
+# Reads stdin like the real Ruby brew child does on affected platforms.
+cat > /dev/null 2>/dev/null || true
+echo "\$*" >> "$dir/calls.log"
+if [ "\$1" = "--repo" ]; then
+  printf '%s' "$tap_dir"
+fi
+exit 0
+STUB
+  chmod +x "$dir/brew"
+}
+
 formula_dir="$work_dir/Formula"
 make_fake_formulae "$formula_dir" alpha beta
 
@@ -130,6 +153,32 @@ code=$?
 assert_exit_code "no-tap-reported exits 0" 0 "$code"
 assert_contains "no-tap-reported summary tap_dir_action" "$output" "\"tap_dir_action\":\"none\""
 assert_contains "no-tap-reported summary status" "$output" "\"status\":\"success\""
+
+# --- Case 5: a brew child that reads stdin must not truncate the loop ---
+# The same #1048 regression shape the two sibling scripts' suites pin
+# (test_brew_install_smoke.sh Case 6, test_brew_test_installed.sh Case 6),
+# in the third script sharing the while-read walk: the real Ruby
+# `brew uninstall` child drains the loop's stdin on some platforms, so
+# after the FIRST formula the read returns EOF and the loop exits green
+# having uninstalled 1 of 2 fixture formulae — leaving a formula
+# installed from this tap, which is exactly what makes `brew untap`
+# refuse (#426) and leaves the tap directory for setup-homebrew's
+# post-job cleanup to choke on (#322). The make_stub_brew stubs never
+# read stdin, which is why this suite pinned uninstalled_count:2 green
+# through the regression. This stub drains stdin the way the real child
+# does, so the regression shape is reachable from the suite.
+tap_dir5="$work_dir/tapdir5"
+mkdir -p "$(dirname "$tap_dir5")"
+stub5="$work_dir/stub5"
+make_stdin_draining_stub_brew "$stub5" "$tap_dir5"
+output=$(env -i PATH="$stub5:/usr/bin:/bin" FORMULA_DIR="$formula_dir" GITHUB_WORKSPACE="$workspace" \
+  "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "stdin-draining brew uninstall exit" 0 "$code"
+uninstall_count=$(grep -c "uninstall --force --ignore-dependencies" "$stub5/calls.log")
+assert_exit_code "stdin-draining brew uninstalls every formula" 2 "$uninstall_count" \
+  "expected 2 brew uninstall calls (one per fixture formula), got $uninstall_count: the loop's stdin was drained by the brew child (the #1048 regression shape)"
+assert_contains "stdin-draining brew summary counts" "$output" "\"uninstalled_count\":2"
 
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
