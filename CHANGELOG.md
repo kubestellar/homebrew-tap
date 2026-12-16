@@ -1103,6 +1103,8 @@ suite count to 1048.
   `scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`
   and the `docs/slo.md` / runbook pending wordings moved to the
   landed tense in the same change.
+- Added `docs/postmortems/README.md` index listing the tap's two postmortems (2026-08-31 P2 brew-ci Linux untrusted-tap outage; 2026-01-29 P3 nightly-clobber stable-channel defect) with date, severity, one-line summary, and status
+- Linked the postmortems index from the README Operations section so it is one hop from the front door
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

@@ -282,6 +282,7 @@ If `brew install`/`brew upgrade` is broken for any formula in this tap, start he
 - [SLOs/SLIs](docs/slo.md) — CI health targets and detection/mitigation time budgets
 - [File an incident report](https://github.com/kubestellar/homebrew-tap/issues/new?template=incident.md)
 - [Postmortem template](docs/postmortem-template.md) — for incidents exceeding the mitigation budget or affecting more than a handful of users
+- [Postmortems index](docs/postmortems/README.md) — filed postmortems with date, severity, and one-line summaries
 
 ## License
 
