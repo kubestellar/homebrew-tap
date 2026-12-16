@@ -15,3 +15,9 @@ The historical anchor links into this file resolve on the split pages:
   → [`incident_class_correlated.md`](scheduled-workflow-failure/incident_class_correlated.md)
 - `#known-recurring-failure-signatures`
   → [`README.md` in the split directory](scheduled-workflow-failure/README.md#known-recurring-failure-signatures)
+- the run-that-never-starts paragraph (the stuck-queued alarm body's
+  pointer, "See runbooks/scheduled-workflow-failure.md, the
+  run-that-never-starts paragraph.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 17th numbered step.

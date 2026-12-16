@@ -2845,4 +2845,24 @@ pin are untouched); this is prose accuracy, not a wiring change.
   step binds `PATROL_LIVENESS_ACTION` from it, so a dead-patrol alarm
   no longer records `unknown` one second after commenting on or
   filing its tracker.
+- The stuck-queued alarm body's pointer ("See
+runbooks/scheduled-workflow-failure.md, the run-that-never-starts
+paragraph.") now resolves on the landing page it names: the split
+runbook's redirect stub carries a resolution line naming both the
+paragraph and its page (`immediate_triage.md`, the 17th numbered
+triage step the #1055 runbook half landed), so a responder following
+the alarm body reaches the response in one hop instead of guessing
+which of the four split pages holds it. Until this change the stub
+mapped only the two historical anchors the pre-split file carried;
+the pointer resolved only through the stub's index link, for a reader
+who already knew the split's shape. New suite
+`scripts/test_stuck_alarm_stub_resolution_doc_drift.py` (3 checks)
+pins the resolution in both directions: while the alarm body carries
+the pointer the stub must name the paragraph and its page, the named
+page must hold the paragraph's class sentence, and a reworded pointer
+trips the state-decided test (the same rename-trip the wiring-state
+suites carry) so the pin cannot silently go stale behind a workflow
+edit. The workflow half (repointing the alarm body directly at the
+split page's exact anchor, and updating `ALARM_POINTER_RE` in both
+suites in the same PR) remains for a workflows-capable lane.
 
