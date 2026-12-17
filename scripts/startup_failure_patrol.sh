@@ -86,6 +86,44 @@
 #     non-numeric STUCK_THRESHOLD_HOURS so a dead query can never read
 #     as a clean queue - the same dead-query-reds-the-detector
 #     polarity every mode in this script carries.
+#   startup_failure_patrol.sh event-caller-failure-count
+#     The event-triggered reusable-caller observer (the tap port of
+#     console-kb#4311 / console#26039, the same five-file class): the
+#     five workflows that delegate their entire job body to a
+#     kubestellar/infra reusable at a pinned SHA (add-help-wanted,
+#     assignment-helper, copilot-dco, feedback, label-helper - the
+#     EVENT_CALLER_WATCH_TABLE) sit outside every startup-failure
+#     detector: the alert workflow's watch list can never observe a
+#     `startup_failure` source (GitHub does not start the downstream
+#     run, console-kb#3980), list-runs filters to the
+#     `pull_request_target` burst class by design, the liveness table
+#     watches `schedule:`-bearing files only, and the stuck-queued
+#     window holds runs that never concluded. The class hit this tap
+#     on 2026-07-03 (four runs across add-help-wanted and
+#     assignment-helper, the org-wide permissions-reshape window
+#     console records as #20190), found only by the Actions-API query
+#     this mode automates. The mode queries the repository-wide runs
+#     endpoint with `status=startup_failure` and a server-side
+#     `created=<since>..<until>` window (BOTH bounds server-side: an
+#     open-ended `..*` page serves the repository's newest matching
+#     runs, so a historical by-hand query would page through every
+#     newer run first - this tap holds 512 startup_failure runs on
+#     record, all newer than the July window), with the watch-table
+#     name filter riding the `--jq` projection (the RUNS_JQ split,
+#     one filter over) and a `# page_runs <n>` raw-count marker for
+#     pagination (a full mixed page is the incident shape: the four
+#     July runs shared their window with other workflows' runs).
+#     Pages on the RAW count, stops on the first partial page, and a
+#     page-cap-exhausted walk is FATAL (a truncated window must never
+#     read as a clean one - the #846 class's contract). Exit contract:
+#     0 on a successful query whether the count is zero or non-zero
+#     (a non-zero count is the detected state; the alarm branch
+#     belongs to the caller), exit 1 on a failed or unparsable query,
+#     a malformed EVENT_CALLER_WINDOW_HOURS, or a page-cap-exhausted
+#     walk, with NO count line, so a dead query can never read as a
+#     clean window. The workflow half (the patrol/canary step reading
+#     the count and filing the tracker) needs a workflows-capable
+#     lane; the runbook's event-caller section is its spec home.
 #   startup_failure_patrol.sh patrol-summary
 #     Emits the single-line, machine-readable outcome record for the
 #     patrol run itself: `PATROL_SUMMARY: {status,run_count,
@@ -141,6 +179,17 @@
 #                       LOOKBACK_HOURS, for the same false-all-clear
 #                       reason: a broken window computation must not
 #                       read as a clean queue.
+#   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count only: the
+#                       lookback window for the event-triggered
+#                       reusable-caller class (default 26, a separate
+#                       value from LOOKBACK_HOURS - the burst class's
+#                       evidence window and this class's lookback
+#                       bound different questions, and coupling them
+#                       would widen one by widening another). A
+#                       non-numeric value fails loudly exactly like
+#                       LOOKBACK_HOURS, for the same false-all-clear
+#                       reason: a broken window computation must not
+#                       read as a clean window.
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none" for a clean window
 #                       with no open tracking issue, "issue" or
@@ -176,6 +225,12 @@
 # the alarm branch belongs to the caller), 1 on a failed or unparsable
 # query or a non-numeric STUCK_THRESHOLD_HOURS, so a dead query can
 # never read as a clean queue.
+# event-caller-failure-count exit status: 0 on a successful query
+# whether the count is zero or non-zero (a non-zero count is the
+# detected state, the alarm branch belongs to the caller), 1 on a
+# failed or unparsable query, a non-numeric EVENT_CALLER_WINDOW_HOURS,
+# or a page-cap-exhausted walk, so a dead or truncated query can never
+# read as a clean window.
 #
 # Stdout-only structured output: no exporter, metrics backend, or
 # off-box data flow is added.
@@ -232,6 +287,101 @@ emit_summary_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib_emit_summary
 
 # The burst class the patrol scopes to (the cutoff's event).
 PATROL_EVENT="pull_request_target"
+
+# The watch table for event-caller-failure-count (the tap port of
+# console-kb#4311 / console#26039): the five event-triggered
+# workflows that delegate their ENTIRE job body to a
+# kubestellar/infra reusable at a pinned SHA and so sit outside every
+# startup-failure detector this repository runs - the alert's watch
+# list (no workflow_run arm can observe a startup_failure source
+# anyway, console-kb#3980), list-runs (pull_request_target-only, by
+# design for the burst class), the liveness table (schedule:-bearing
+# files only) and the stuck-queued window (concluded runs are not
+# queued). Each line is `<file>|<name>`: `file` is the
+# .github/workflows/ filename the drift suite pins presence-and-shape
+# for (a deleted workflow file leaves a stale entry; a sixth
+# event-triggered infra caller lands un-enumerated), `name` is the
+# workflow name as the Actions API serves it, the membership set the
+# mode's --jq projection inlines (a run's payload carries name, not
+# its file). Both fields are required per entry: the projection keys
+# on names because the runs endpoint exposes no server-side name
+# filter, and the drift pin keys on files because a name alone cannot
+# prove the file still exists. The table is enumerated here rather
+# than derived from the workflows directory at run time so the drift
+# suite's both-directions pin is the enforcement (a derived table
+# would silently drop a deleted-then-restored caller).
+#
+# The class hit this tap on 2026-07-03 01:40-03:15 UTC (four runs:
+# add-help-wanted x2, assignment-helper x2, all zero-job
+# startup_failures - run ids 28632807156, 28634872723, 28635957169,
+# 28635994692), the same org-wide permissions-reshape window console
+# records as its #20190 instance (88 feedback + 39 label-helper runs
+# there over 3.25 days, found by a chance audit, not a detector).
+EVENT_CALLER_WATCH_TABLE='add-help-wanted.yml|Add Help Wanted Label
+assignment-helper.yml|Assignment Helper
+copilot-dco.yml|Copilot DCO
+feedback.yml|Feedback Wanted
+label-helper.yml|Label Helper'
+
+# The default window for event-caller-failure-count, in hours. 26h
+# mirrors LOOKBACK_HOURS's slightly-more-than-a-day shape so a daily
+# patrol never misses a straddling window, and is deliberately a
+# SEPARATE value from LOOKBACK_HOURS and STUCK_THRESHOLD_HOURS: the
+# burst class's evidence window, the never-started class's age bound
+# and this class's lookback bound different questions, and coupling
+# them would widen one by widening another. Overridable via
+# EVENT_CALLER_WINDOW_HOURS (validated by the same
+# malformed-value-fails-loudly contract the other windows carry).
+EVENT_CALLER_DEFAULT_WINDOW_HOURS=26
+
+# The page-walk bound for event-caller-failure-count: how many pages
+# of 100 raw runs the count walk may fetch before the cap exhaustion
+# is fatal. A 26h window holds at most ~1100 startup_failure runs on
+# the worst day this repository has recorded (the 2026-12-09 tail day
+# served 490 of the 512 on record), so 10 pages x 100 runs covers any
+# real window with the same headroom MAX_PAGES gives list-runs;
+# beyond it the mode fails loudly (never reports a truncated window
+# as a clean one - the #846 class's contract, the same rule list-runs
+# carries one tier up). A separate constant from MAX_PAGES so the
+# burst walk's bound and this walk's bound can move independently.
+EVENT_CALLER_MAX_PAGES=10
+
+# event_caller_names - the watch table's workflow names as a plain
+# list (the membership set the mode's --jq projection inlines), kept
+# derived from the table so the two cannot drift apart.
+event_caller_names() {
+  printf '%s\n' "$EVENT_CALLER_WATCH_TABLE" | while IFS='|' read -r _f n; do
+    [ -n "$n" ] && printf '%s\n' "$n"
+  done
+}
+
+# event_caller_jq - renders the full event-caller-failure-count
+# projection: the `# page_runs <n>` raw-count marker (BEFORE the name
+# filter, because pagination keys on it - during a watched-name
+# incident the page is full of OTHER workflows' startup_failure runs
+# too, so a name-filtered count compared against per_page would read
+# any full mixed page as partial and stop pagination early, the exact
+# early-stop truncation the RUNS_JQ contract forbids for the burst
+# class) plus one run id per watched-name run. Deliberately NO
+# `# window_total` marker (unlike list-runs): the response's
+# server-computed total_count is the repository-wide startup_failure
+# total for the window, ALL workflow names, watched or not - emitting
+# it would invite reading the wrong number as the mode's count.
+event_caller_jq() {
+  local membership="" name
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if [ -n "$membership" ]; then membership="${membership} or "; fi
+    membership="${membership}.name == \"${name}\""
+  done <<EOFJ
+$(event_caller_names)
+EOFJ
+  printf '%s' "(.workflow_runs
+  | (. | length | \"# page_runs \" + tostring),
+    (map(select(${membership}))
+    | .[] | (.id | tostring)))"
+}
+
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
@@ -747,8 +897,131 @@ EOF2
     esac
     printf 'run_count=%s\n' "$stuck_runs"
     ;;
+  event-caller-failure-count)
+    # The event-triggered reusable-caller observer (the tap port of
+    # console-kb#4311 / console#26039, the five-file class the
+    # EVENT_CALLER_WATCH_TABLE enumerates): counts the watch table's
+    # workflows' runs that concluded `startup_failure` in the
+    # EVENT_CALLER_WINDOW_HOURS window (default 26). No existing
+    # detector can see this class - the watch-list arm is dead on
+    # arrival for startup_failure sources (console-kb#3980),
+    # list-runs is pull_request_target-only by design, the liveness
+    # table is schedule-only, and the stuck window holds runs that
+    # never concluded - so the mode is preventive coverage for the
+    # class's next instance (this tap's July 2026 four-run window was
+    # found only by the Actions-API query this mode automates).
+    require REPOSITORY
+    # A non-numeric EVENT_CALLER_WINDOW_HOURS would make `date -u -d`
+    # fail silently, the API would answer the broken window with
+    # total_count-shaped zeros, and the mode would report a clean
+    # window it never checked - the exact false all-clear the exit-1
+    # contract exists to prevent (the LOOKBACK_HOURS and
+    # STUCK_THRESHOLD_HOURS guards, applied here the same way).
+    event_caller_window_hours="${EVENT_CALLER_WINDOW_HOURS:-$EVENT_CALLER_DEFAULT_WINDOW_HOURS}"
+    case "$event_caller_window_hours" in
+      ''|*[!0-9]*)
+        echo "startup_failure_patrol.sh: event-caller-failure-count: EVENT_CALLER_WINDOW_HOURS must be a positive integer (got '${event_caller_window_hours}')" >&2
+        exit 1
+        ;;
+    esac
+    gh_bin="${GH:-gh}"
+    # BOTH window bounds are stated server-side (unlike list-runs's
+    # open-ended `..*`): an open-ended page serves the repository's
+    # NEWEST matching runs - with 512 startup_failure runs on record,
+    # all newer than the July 2026 window, a historical by-hand query
+    # (NOW set to a past instant) would page through every newer run
+    # first and count zero watched names. The upper bound is the
+    # walk's own clock, floored to the second, so a historical run
+    # counts exactly its window and a patrol run counts nothing
+    # created after its own clock. NOW is the same env clock every
+    # other window mode reads (the `now` line's ISO instant, second
+    # precision), so the mode cannot drift onto a different clock
+    # shape.
+    now_epoch="$(date -u -d "$now" +%s)"
+    since_epoch="$(( now_epoch - event_caller_window_hours * 3600 ))"
+    event_since="$(date -u -d "@${since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
+    event_until="$(date -u -d "@${now_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
+    event_caller_jq_program="$(event_caller_jq)"
+    event_run_count=0
+    event_page=1
+    event_fetched_total=0
+    while [ "$event_page" -le "$EVENT_CALLER_MAX_PAGES" ]; do
+      event_page_json=""
+      # gh's stderr goes to a scratch file, NOT into the captured
+      # page (the #1538 shape the stuck mode fixed): a gh that
+      # succeeds while warning must not read as an unparsable page,
+      # and a failed query's diagnostic stays exact.
+      event_gh_stderr="$(mktemp)"
+      if ! event_page_json="$("$gh_bin" api \
+        "repos/${REPOSITORY}/actions/runs?status=startup_failure&created=${event_since}..${event_until}&per_page=100&page=${event_page}" \
+        --jq "$event_caller_jq_program" 2>"$event_gh_stderr")"; then
+        echo "startup_failure_patrol.sh: event-caller-failure-count: gh api failed for repo=${REPOSITORY} page=${event_page} window=${event_since}..${event_until}: $(cat "$event_gh_stderr")" >&2
+        rm -f "$event_gh_stderr"
+        exit 1
+      fi
+      if [ -s "$event_gh_stderr" ]; then
+        cat "$event_gh_stderr" >&2
+      fi
+      rm -f "$event_gh_stderr"
+      # The projected page carries only the marker line and run ids.
+      # The raw page count (before the name filter) is the pagination
+      # key: a full mixed page is the incident shape (the four July
+      # runs shared their window with other workflows' runs), so
+      # comparing the WATCHED count against per_page would read any
+      # such page as partial and stop early - the #846 truncation
+      # list-runs's marker exists to prevent.
+      event_page_runs="$(printf '%s\n' "$event_page_json" | sed -n 's/^# page_runs //p')"
+      case "$event_page_runs" in
+        ''|*[!0-9]*)
+          echo "startup_failure_patrol.sh: event-caller-failure-count: unparsable page_runs marker for repo=${REPOSITORY} page=${event_page} (got '${event_page_runs}')" >&2
+          exit 1
+          ;;
+      esac
+      event_fetched_total=$(( event_fetched_total + event_page_runs ))
+      # The id lines are every non-marker, non-empty line of the
+      # projected page. An id that is not a number is an unparsable
+      # page (stub drift or a corrupt response), never a silent
+      # undercount: fail loudly with the page named.
+      while IFS= read -r event_line; do
+        [ -n "$event_line" ] || continue
+        case "$event_line" in
+          '# '*)
+            continue
+            ;;
+          *[!0-9]*)
+            echo "startup_failure_patrol.sh: event-caller-failure-count: unparsable run id '${event_line}' for repo=${REPOSITORY} page=${event_page}" >&2
+            exit 1
+            ;;
+          *)
+            event_run_count=$(( event_run_count + 1 ))
+            ;;
+        esac
+      done <<EOFEC
+$event_page_json
+EOFEC
+      # A page that came back short is the last page: the API has no
+      # more matching runs. The raw page count (all startup_failure
+      # runs the API returned, before the name filter) is compared
+      # against 100 so a full mixed page still pages on.
+      if [ "${event_page_runs:-0}" -lt 100 ]; then
+        break
+      fi
+      event_page=$(( event_page + 1 ))
+    done
+    # Cap-exhausted walk: fatal, with the numbers the contract names.
+    # The watched-name count so far is deliberately NOT printed as
+    # run_count (the alarm contract reads run_count as a measured
+    # window; a capped one is a truncated measurement, and a small
+    # watched subset on those pages would read as CLEAN - the exact
+    # false all-clear the #846 class's contract forbids).
+    if [ "$event_page" -gt "$EVENT_CALLER_MAX_PAGES" ]; then
+      echo "startup_failure_patrol.sh: event-caller-failure-count: page cap exhausted for repo=${REPOSITORY} window=${event_since}..${event_until}: fetched ${EVENT_CALLER_MAX_PAGES} full pages (${event_fetched_total} raw runs) without a partial page; raise EVENT_CALLER_MAX_PAGES (currently ${EVENT_CALLER_MAX_PAGES} pages x 100 runs) so the mode reports the whole window - a truncated window must never read as a clean one (#846's page-ceiling class)" >&2
+      exit 1
+    fi
+    printf 'run_count=%s\n' "$event_run_count"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count|event-caller-failure-count)" >&2
     exit 1
     ;;
 esac

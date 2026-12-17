@@ -1155,6 +1155,43 @@ drift directions before landing.
   query's arm always fired first. Red-first verified by mutation:
   deadening either startup arm's exit fails exactly its new case.
 - `workflow_failure_notify.sh file-alarm` accepts optional `COMMENT_BODY` and `ISSUE_BODY` per-branch body overrides (with `BODY` still the required shared default), so `scheduled-workflow-failure-issue.yml`'s two-branch body render can delegate its alarm filing to the tested mode without pre-branching the call (issue #1092 slice C's script half; the workflow wiring follows separately).
+- `scripts/startup_failure_patrol.sh`: the
+  `event-caller-failure-count` mode, the tap port of the five-file
+  event-triggered reusable-caller class (console-kb#4311 /
+  console#26039): the five workflows that delegate their entire job
+  body to a `kubestellar/infra` reusable at a pinned SHA
+  (add-help-wanted, assignment-helper, copilot-dco, feedback,
+  label-helper - the `EVENT_CALLER_WATCH_TABLE`) sit outside every
+  startup-failure detector this repository runs (the alert's
+  `workflow_run` arm can never observe a `startup_failure` source,
+  list-runs is `pull_request_target`-only by design, the liveness
+  table is schedule-only, and the stuck-queued window holds runs
+  that never concluded). The class hit this tap on 2026-07-03 (four
+  zero-job runs across add-help-wanted and assignment-helper, the
+  org-wide permissions-reshape window console records as #20190),
+  found only by the Actions-API query this mode automates: it counts
+  the watch table's runs concluded `startup_failure` in a 26-hour
+  window (`EVENT_CALLER_WINDOW_HOURS`, overridable), with both
+  window bounds stated server-side (an open-ended page would serve
+  the repository's newest matching runs), the name filter riding
+  the `--jq` projection, pagination on each page's raw count, and a
+  page-cap-exhausted walk fatal (a truncated window must never read
+  as a clean one). Exit contract mirrors `stuck-queued-count`:
+  a non-zero count is the detected state and exits 0 (the alarm
+  branch belongs to the caller); a dead query, an unparsable
+  response, a malformed window, or a capped walk exits 1 with no
+  count line. Eleven red-first cases in
+  `scripts/test_startup_failure_patrol.sh` (e1-e11) pin the query
+  shape, both pagination contracts, every failure arm, and the watch
+  table's five-entry membership; the new
+  `scripts/test_event_caller_watch_table_doc_drift.py` pins the
+  table to the workflow files in both directions (a deleted file
+  leaves a stale entry; a sixth event-triggered infra caller lands
+  un-enumerated) and the runbook's class section to the wiring
+  state. The runbook's 18th numbered triage step records the class,
+  its July instance, and the by-hand backstop; the workflow half
+  (the patrol/canary step filing on a detected window) needs a
+  workflows-capable lane and is specced in that section.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

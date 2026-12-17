@@ -1155,6 +1155,57 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and files or comments on a deduplicated per-file tracker when the
   verdict is stale, so a canary run's log carries all four
   `verdict=` lines.
+- **Alert-coverage gap for the five event-triggered reusable-caller
+  workflows (script half landed, unwired):** `add-help-wanted.yml`
+  ("Add Help Wanted Label", `issues: labeled`), `assignment-helper.yml`
+  ("Assignment Helper", `issue_comment: created`), `copilot-dco.yml`
+  ("Copilot DCO", `pull_request`), `feedback.yml` ("Feedback Wanted",
+  `pull_request: closed`) and `label-helper.yml` ("Label Helper",
+  `issue_comment: created`) delegate their entire job body to
+  `kubestellar/infra` reusables at pinned SHA `220beeeb`, and every
+  startup-failure detector in this repository is structurally blind
+  to them: the alert workflow's `workflow_run` arm can never observe
+  a `startup_failure` source (GitHub does not start the downstream
+  run, the console-kb#3980 constraint), `list-runs` filters to the
+  `pull_request_target` burst class by design, the weekly-stale
+  liveness table watches `schedule:`-bearing files only, and the
+  stuck-queued window holds runs that never concluded. The class hit
+  this repository on **2026-07-03 01:40–03:15 UTC** — four runs
+  (`add-help-wanted` ×2, `assignment-helper` ×2, each concluding
+  `startup_failure` with zero jobs) riding the org-wide
+  permissions-reshape window console records as its
+  [#20190](https://github.com/kubestellar/console/issues/20190)
+  instance (88 `feedback` + 39 `label-helper` runs there over 3.25
+  days, found by a chance audit, not a detector). Nothing fired here:
+  the four runs were found by the Actions-API query the landed mode
+  automates. The script half has landed:
+  `scripts/startup_failure_patrol.sh`'s `event-caller-failure-count`
+  mode (eleven red-first cases in
+  `scripts/test_startup_failure_patrol.sh`, e1–e11) counts the watch
+  table's (`EVENT_CALLER_WATCH_TABLE`) runs concluded
+  `startup_failure` in a 26-hour window (`EVENT_CALLER_WINDOW_HOURS`,
+  overridable), with both window bounds stated server-side, the name
+  filter riding the `--jq` projection, pagination on each page's raw
+  count, and a page-cap-exhausted walk fatal — and
+  `scripts/test_event_caller_watch_table_doc_drift.py` pins the watch
+  table to the five workflow files in both directions (a deleted
+  file leaves a stale entry; a sixth event-triggered infra caller
+  lands un-enumerated). **No workflow invokes the mode yet**: the
+  workflow half (one `Check for event-caller startup failures` step
+  in `startup-failure-patrol.yml` or `alert-canary.yml` reading the
+  count and filing on a detected window with the same dedup and
+  `file-alarm` shape the stuck step carries, plus the `EVENT_CALLER_*`
+  legs in the summary record) needs a workflows-capable lane, because
+  the wiring lives under `.github/workflows/`. Until it lands, the
+  by-hand backstop and the manual triage shape are the runbook's 18th
+  numbered triage step
+  ([Immediate Triage](../runbooks/scheduled-workflow-failure/immediate_triage.md)),
+  and the coverage is exactly the by-hand command — grep a run's log
+  for `event-caller-failure-count` outside the test suite and you
+  find only this document and the runbook paragraph. This is the tap
+  port of console-kb#4311 / console#26039; the class is org-wide
+  because all five files are near-identical across the kubestellar
+  repositories.
 
 ## Recommendations (no backend configured)
 

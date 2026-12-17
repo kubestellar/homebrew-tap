@@ -246,3 +246,61 @@
    not a tap defect; corroborate across sibling repositories before
    assuming a repo-local cause (the same rule the correlated-burst
    section carries).
+18. For the event-triggered reusable-caller class — the five
+   workflows that delegate their entire job body to a
+   `kubestellar/infra` reusable at a pinned SHA (`add-help-wanted.yml`
+   "Add Help Wanted Label", `issues: labeled`; `assignment-helper.yml`
+   "Assignment Helper", `issue_comment: created`; `copilot-dco.yml`
+   "Copilot DCO", `pull_request`; `feedback.yml` "Feedback Wanted",
+   `pull_request: closed`; `label-helper.yml` "Label Helper",
+   `issue_comment: created` — the `EVENT_CALLER_WATCH_TABLE` of
+   `scripts/startup_failure_patrol.sh`): when one of them cannot even
+   start (a stale infra pin, a callee contract change, a permissions
+   reshape that blocks the reusable call), every triggering event
+   produces a run that concludes `startup_failure` with zero jobs,
+   and **no detector in this repository can see it** — the alert
+   workflow's `workflow_run` arm never fires for a `startup_failure`
+   source (GitHub does not start the downstream run — the
+   [console-kb#3980](https://github.com/kubestellar/console-kb/issues/3980)
+   constraint the burst class already cites), `list-runs` filters to
+   `pull_request_target` by design, the liveness table watches
+   `schedule:`-bearing files only, and the stuck-queued window holds
+   runs that never concluded. The class hit this tap on **2026-07-03
+   01:40–03:15 UTC** (four runs: `add-help-wanted` ×2,
+   `assignment-helper` ×2, each with zero jobs — run ids 28632807156,
+   28634872723, 28635957169, 28635994692), the org-wide
+   permissions-reshape window console records as its
+   [#20190](https://github.com/kubestellar/console/issues/20190)
+   instance (88 `feedback` + 39 `label-helper` runs there over 3.25
+   days, found by a chance audit, not a detector). The tested script
+   half is landed: the `event-caller-failure-count` mode of
+   `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.sh` regression-tests the
+   mode; `scripts/test_event_caller_watch_table_doc_drift.py` pins
+   the watch table to the five workflow files in both directions)
+   counts the watch table's runs concluded `startup_failure` in a
+   26-hour window (`EVENT_CALLER_WINDOW_HOURS`, overridable). **No
+   workflow invokes the event-caller mode yet** — the workflow half
+   (one `Check for event-caller startup failures` step in
+   `startup-failure-patrol.yml` or `alert-canary.yml` reading the
+   count and filing on a detected window with the same dedup and
+   `file-alarm` shape the stuck step carries, plus the
+   `EVENT_CALLER_*` legs in the summary record) needs a
+   workflows-capable lane, because the wiring lives under
+   `.github/workflows/`. Until it lands, the by-hand backstop is the
+   verbatim command:
+
+   ```bash
+   REPOSITORY=kubestellar/homebrew-tap bash scripts/startup_failure_patrol.sh event-caller-failure-count
+   ```
+
+   A non-zero count is the alarm. The manual triage shape is the
+   burst class's own: confirm the zero-jobs signature on one run
+   (`gh api repos/kubestellar/homebrew-tap/actions/runs/<run-id>/jobs
+   --jq '.total_count'` returns 0), diff the workflow file's `uses:`
+   pin against the infra repository's current ref, and check the
+   workflow's `permissions:` block against the callee's needs before
+   editing — the recorded instances in the siblings were both
+   permissions reshapes, not pin drift. Corroborate across sibling
+   repositories before assuming a repo-local cause (the same rule the
+   correlated-burst section carries).
