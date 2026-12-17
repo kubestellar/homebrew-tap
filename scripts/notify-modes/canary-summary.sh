@@ -1,0 +1,552 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion (the monolith's file-level disable, moved with the bodies)
+# shellcheck disable=SC2154  # now, repo_root_notify and the mode's env contract vars are assigned by the dispatcher and notify_lib.sh before this file is sourced; shellcheck cannot see across the source boundary
+# canary-summary mode of workflow_failure_notify.sh, split one file per mode
+# (issue #1077, the console-marketplace #1386 shape). SOURCED by the
+# dispatcher in scripts/workflow_failure_notify.sh after
+# scripts/notify-modes/notify_lib.sh: it must never be executed
+# standalone. The body below moved verbatim from the monolith's
+# `canary-summary` case arm, and the contract docs moved with it.
+# canary-summary mode uses (to be called from an `if: always()` step of
+# .github/workflows/alert-canary.yml once the workflow half lands, the
+# same two-half shape the patrol's PATROL_SUMMARY record took — #839
+# script half / #855 wiring):
+#   REPOSITORY        - e.g. "kubestellar/homebrew-tap"
+#   ALERT_FILE        - e.g. "scheduled-workflow-failure-issue.yml"
+#   CANARY_STATUS     - the canary's outcome vocabulary, mirroring
+#                       PATROL_STATUS: "pass" (query succeeded, the
+#                       alert workflow ran in the window), "stale" (query
+#                       succeeded, zero runs — the canary's alarm
+#                       condition, the detected state this record
+#                       exists to make grep-able), or "query_error" (the
+#                       canary-run-count query failed; run_count is
+#                       unknown, never zero)
+#   RUN_COUNT         - the canary-run-count step's count (0 for a stale
+#                       window; for query_error pass the literal
+#                       "unknown" so the record cannot be mistaken for
+#                       a clean zero)
+# Optional:
+#   WINDOW_HOURS      - the window the count was measured over (default
+#                       24, matching canary-run-count's own default)
+#   CANARY_ACTION     - what the canary did about the window ("none"
+#                       for a pass, "comment" or "issue" when it filed
+#                       or commented on the workflow-failure alarm,
+#                       "skipped" when the alarm steps were skipped
+#                       after a query error); defaults to "unknown".
+#                       Guarded by CANARY_ACTION_VOCABULARY (a
+#                       fail-fast vocabulary check, the same contract
+#                       the STUCK_ACTION leg carries) and by
+#                       status/action coherence guards: a "pass"
+#                       status requires "none" or "skipped", a "stale"
+#                       status requires a filing action ("issue"/
+#                       "comment"), a "query_error" status requires
+#                       "none"/"skipped"/"unknown". An "unknown" action
+#                       keeps every status (the unbound state is not a
+#                       measured did-nothing, the same one-sided rule
+#                       the stuck coherence guards carry), so the
+#                       guards are safe ahead of the workflow half
+#                       that will bind the env (#1028)
+#
+# canary-summary also carries the canary's three OTHER detector windows
+# (issue #978, the console 25736 record-contract class: one canary run
+# measures four windows; a record that describes only the first makes a
+# detected window on any other leg read as a clean canary in the one
+# grep-able line). Each leg is optional and defaults to the literal
+# "unknown" — never "success"/"fresh"/"0"/"clean" — so an unbound leg
+# (a by-hand run, a sibling port, a future workflow edit that drops the
+# binding) can never read as a measured clean window. The PATROL_LIVENESS
+# binding already sat in alert-canary.yml's summary step before this
+# change; the mode never read it (the dead hand-off #978 documents), and
+# nothing failed — the absent-measurement default is the rule that makes
+# such a gap visible in the record instead of invisible everywhere:
+#   PATROL_LIVENESS   - the patrol-liveness step's outcome
+#                       ("success"/"failure"/"skipped"/"cancelled"), or
+#                       the literal "unknown" when not bound. A
+#                       "failure" is that step's detected state (the
+#                       alarm it filed), not a canary-record error.
+#   PATROL_LIVENESS_ACTION - what the patrol-liveness arm DID about
+#                       its window ("none" for a measured healthy
+#                       patrol window it filed nothing about, "comment"
+#                       or "issue" when it commented on or filed the
+#                       dead-patrol tracker), or the literal "unknown"
+#                       when not bound - never "none": the absent
+#                       binding is not a measured did-nothing (the
+#                       same polarity every action leg carries). The
+#                       run-wide CANARY_ACTION cannot carry this: no
+#                       workflow expression derives it from the
+#                       patrol-liveness step's filing branches, so a
+#                       dead-patrol alarm that comments on its tracker
+#                       records patrol_liveness_action "unknown" today.
+#                       Guarded by PATROL_LIVENESS_ACTION_VOCABULARY
+#                       (a fail-fast vocabulary check, the same
+#                       contract STUCK_ACTION carries) and by
+#                       status/action coherence guards: a "success"
+#                       outcome requires "none" (the step's exit-0
+#                       path filed nothing), a "failure" outcome
+#                       requires a filing action ("issue"/"comment"),
+#                       and an "unknown" outcome requires the literal
+#                       "unknown" (a query that died before any branch
+#                       ran). An "unknown" action keeps every status
+#                       (the unbound state is not a measured
+#                       did-nothing), so the guards are safe ahead of
+#                       the workflow half that will bind the env.
+#   WEEKLY_FRESH      - the weekly-liveness step's fresh-verdict tally
+#                       (0-4), or "unknown" when not bound
+#   WEEKLY_STALE      - the weekly-liveness step's stale-verdict tally
+#                       (the detected state, still exit 0 for the record
+#                       — the alarm belongs to the step that filed it),
+#                       or "unknown" when not bound
+#   WEEKLY_ERROR      - the weekly-liveness step's dead-query tally; a
+#                       non-zero value reds this mode (a dead query must
+#                       not read as a clean weekly window), "unknown"
+#                       when not bound
+#   ALERT_FAILURE_STATUS - the alert-health step's status vocabulary
+#                       ("clean"/"failing"/"query_error", the #1063
+#                       health step's step-output contract), or
+#                       "unknown" when not bound
+#   ALERT_FAILURE_COUNT - the alert-health step's in-window `failure`
+#                       count (the detected state when non-zero, still
+#                       exit 0 for the record - the alarm belongs to
+#                       the step that filed it), or "unknown"
+#   ALERT_FAILURE_STARTUP_COUNT - the alert-health step's in-window
+#                       `startup_failure` count, or "unknown"
+#   ALERT_FAILURE_ACTION - what the alert-health arm DID about its
+#                       window ("none" for a measured clean window it
+#                       filed nothing about, "comment" or "issue" when
+#                       it commented on or filed the failing-alert
+#                       tracker), or "unknown" when not bound - never
+#                       "none": the absent binding is not a measured
+#                       did-nothing (the same polarity every action
+#                       leg carries). The run-wide CANARY_ACTION cannot
+#                       carry this: no workflow expression derives it
+#                       from the alert-health step's filing branches.
+#                       Guarded by ALERT_FAILURE_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "failing" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a query
+#                       that died before any branch ran). An "unknown"
+#                       action keeps every status, so the guards are
+#                       safe ahead of the workflow half that will bind
+#                       the env.
+#   STUCK_STATUS      - the stuck-queued step's status vocabulary
+#                       ("clean"/"stuck"/"query_error", the console
+#                       #25737 shape), or "unknown" when not bound
+#   STUCK_RUN_COUNT   - the stuck-queued step's count, or "unknown"
+#   STUCK_ACTION      - what the stuck arm DID about its window
+#                       ("none" for a measured clean window it filed
+#                       nothing about, "comment" or "issue" when it
+#                       commented on or filed the stuck tracker), or
+#                       "unknown" when not bound - never "none": the
+#                       absent binding is not a measured did-nothing
+#                       (the same polarity every measurement leg
+#                       carries). The run-wide CANARY_ACTION below
+#                       cannot carry this: no workflow expression
+#                       derives it from the stuck step's filing
+#                       branches, so a stuck run that comments on its
+#                       tracker records action "unknown" today (the
+#                       console #25766 class, this repository's 6th
+#                       sibling instance)
+# canary-summary prints a single `CANARY_SUMMARY:
+# {status,run_count,window_hours,action}` line via
+# scripts/lib_emit_summary.sh (the shared bash owner of the
+# `'<PREFIX>: {json}'` CI summary wire contract), plus the generic
+# $GITHUB_STEP_SUMMARY table when that variable is set — the
+# every-sibling-emits-one convention fuzz_summary.sh, brew_ci_summary.sh,
+# unittest_summary.sh, jscpd-ratchet.mjs and startup_failure_patrol.sh's
+# patrol-summary established (#544, #730, #726, #735, #811, #829, #839).
+# The canary is the alerting layer's own watchdog — the one workflow in
+# this repository whose scheduled green run otherwise leaves nothing
+# grep-able behind (its job log today shows only the run-count echo and
+# the Actions step name), so a clean window, a detected stale alert
+# workflow, and a dead query are indistinguishable from the log alone.
+#
+# Exit status: 0 on success (including failed-jobs' swallow-on-error
+# case), 1 on missing mode or missing required env var. canary-summary
+# exits 0 when CANARY_STATUS is "pass" or "stale" and 1 on
+# "query_error" or any other value, so a step wired with `if: always()`
+# still surfaces the query failure through the job conclusion — the
+# same contract patrol-summary established for the patrol's own record.
+
+  require REPOSITORY
+  require ALERT_FILE
+  require CANARY_STATUS
+  require RUN_COUNT
+  # The three other detector windows' legs (#978), each defaulting to
+  # the literal "unknown" — never a clean-looking value — when its
+  # env is not bound, so an absent measurement cannot read as a
+  # measured clean window (the absent-measurement polarity the
+  # console #25737 stuck legs landed). The tallies keep :str so
+  # "unknown" never parses as a number, matching run_count above.
+  patrol_liveness="${PATROL_LIVENESS:-unknown}"
+  # The patrol-liveness arm's action leg (the #1019 family's
+  # patrol-liveness member): the record must say what the arm DID,
+  # not only what it measured. The absent binding is the literal
+  # "unknown" - never "none" - the same polarity the stuck arm's
+  # action leg carries: a dropped binding must surface as unknown,
+  # not read as a measured did-nothing.
+  patrol_liveness_action="${PATROL_LIVENESS_ACTION:-unknown}"
+  weekly_fresh="${WEEKLY_FRESH:-unknown}"
+  weekly_stale="${WEEKLY_STALE:-unknown}"
+  weekly_error="${WEEKLY_ERROR:-unknown}"
+  # The alert-health window's legs (the #1019 family's alert-health
+  # member): the #1063 health step already writes its status, counts
+  # and action to $GITHUB_OUTPUT on every exit path, but the summary
+  # step binds nothing from it and this mode read no such env - so a
+  # canary run that measured a failing alert workflow records no leg
+  # for the one window that is the alert layer's own health. Each leg
+  # defaults to the literal "unknown" - never a clean-looking value -
+  # so an absent binding (today's every-run state until the workflow
+  # half lands) can never read as a measured clean window.
+  alert_failure_status="${ALERT_FAILURE_STATUS:-unknown}"
+  alert_failure_count="${ALERT_FAILURE_COUNT:-unknown}"
+  alert_failure_startup_count="${ALERT_FAILURE_STARTUP_COUNT:-unknown}"
+  # The alert-health arm's action leg: the record must say what the
+  # arm DID, not only what it measured. The absent binding is the
+  # literal "unknown" - never "none" - the same polarity every
+  # action leg carries.
+  alert_failure_action="${ALERT_FAILURE_ACTION:-unknown}"
+  stuck_status="${STUCK_STATUS:-unknown}"
+  stuck_run_count="${STUCK_RUN_COUNT:-unknown}"
+  # The stuck arm's action leg (the console #25766 class): the record
+  # must say what the arm DID, not only what it measured. The absent
+  # binding is the literal "unknown" - never "none" - the same
+  # polarity the measurement legs carry: a dropped binding must
+  # surface as unknown, not read as a measured did-nothing.
+  stuck_action="${STUCK_ACTION:-unknown}"
+  # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
+  # an out-of-vocabulary value is a caller bug, and the record must
+  # not silently carry it as though it were measured. The guard fires
+  # BEFORE the record is emitted so a bad binding cannot produce a
+  # plausible-looking line (the require-style fail-fast contract).
+  case "$patrol_liveness" in
+    success|failure|skipped|cancelled|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS '$patrol_liveness' is not in the step-outcome vocabulary (success|failure|skipped|cancelled) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The patrol-liveness action leg's own vocabulary guard, the same
+  # fail-fast contract the stuck and run-wide action legs carry: a
+  # typo'd binding exits 1 without printing a record that reads as a
+  # run that happened. The case spelling mirrors
+  # PATROL_LIVENESS_ACTION_VOCABULARY's members exactly.
+  case "$patrol_liveness_action" in
+    none|issue|comment|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS_ACTION must be one of ${PATROL_LIVENESS_ACTION_VOCABULARY} (got '${patrol_liveness_action}')" >&2
+      exit 1
+      ;;
+  esac
+  # The patrol-liveness status/action pair coherence (the same
+  # broken-hand-off class the stuck pair checks reject): a measured
+  # patrol_liveness pins what the arm's action leg may say, because
+  # the workflow will write the action on the exit path its
+  # measurement selected - a success outcome only reaches the arm
+  # that filed nothing (the step's exit-0 path, so none), a failure
+  # outcome always reaches a filing arm (never none: the arm that
+  # measured a dead patrol and did nothing about it is the
+  # invisible-action shape this leg exists to prevent), and an
+  # unknown outcome never reached a filing branch (the step died
+  # before any branch ran, so only unknown can describe it). An
+  # unknown action keeps every status (the unbound-measurement case
+  # the fallback arm delivers), the same one-sided rule the stuck
+  # pair checks carry. The skipped/cancelled outcomes keep any
+  # action: the step's `if:` gate decided them before any branch ran
+  # (a skipped step filed nothing and wrote no action, so its honest
+  # leg reads unknown through the absent binding; a cancelled step
+  # is the same unmeasured state), which the one-sided rule already
+  # covers without pinning a pair no workflow path can produce.
+  if [ "$patrol_liveness" = "success" ]; then
+    case "$patrol_liveness_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a success PATROL_LIVENESS requires PATROL_LIVENESS_ACTION none (got '${patrol_liveness_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$patrol_liveness" = "failure" ]; then
+    case "$patrol_liveness_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a failure PATROL_LIVENESS requires a filing PATROL_LIVENESS_ACTION, not none (got '${patrol_liveness_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$patrol_liveness" = "unknown" ] && [ "$patrol_liveness_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: an unknown PATROL_LIVENESS requires the PATROL_LIVENESS_ACTION literal unknown (got '${patrol_liveness_action}')" >&2
+    exit 1
+  fi
+  for tally_var in WEEKLY_FRESH WEEKLY_STALE WEEKLY_ERROR; do
+    tally_value="${!tally_var:-unknown}"
+    if [ "$tally_value" != "unknown" ]; then
+      case "$tally_value" in
+        ''|*[!0-9]*)
+          echo "workflow_failure_notify.sh: canary-summary: $tally_var must be a non-negative integer or 'unknown', got '$tally_value'" >&2
+          exit 1
+          ;;
+      esac
+    fi
+  done
+  # The alert-health counts keep the weekly tallies' contract: a
+  # measured count is a non-negative integer, an absent one is the
+  # literal "unknown", and nothing else may parse as a count (a
+  # non-integer binding is a caller bug, refused before any record
+  # is emitted).
+  for alert_count_var in ALERT_FAILURE_COUNT ALERT_FAILURE_STARTUP_COUNT; do
+    alert_count_value="${!alert_count_var:-unknown}"
+    if [ "$alert_count_value" != "unknown" ]; then
+      case "$alert_count_value" in
+        ''|*[!0-9]*)
+          echo "workflow_failure_notify.sh: canary-summary: $alert_count_var must be a non-negative integer or 'unknown', got '$alert_count_value'" >&2
+          exit 1
+          ;;
+      esac
+    fi
+  done
+  case "$alert_failure_status" in
+    clean|failing|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS '$alert_failure_status' is not in the alert-health vocabulary (clean|failing|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The alert-health action leg's own vocabulary guard, the same
+  # fail-fast contract every action leg carries: a typo'd binding
+  # exits 1 without printing a record that reads as a run that
+  # happened. The case spelling mirrors
+  # ALERT_FAILURE_ACTION_VOCABULARY's members exactly.
+  case "$alert_failure_action" in
+    none|issue|comment|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_ACTION must be one of ${ALERT_FAILURE_ACTION_VOCABULARY} (got '${alert_failure_action}')" >&2
+      exit 1
+      ;;
+  esac
+  # The alert-health status/count coherence, the same broken-hand-off
+  # class the stuck pair checks reject: a measured clean window has
+  # both counts at zero, and a measured failing window has at least
+  # one non-zero, because the health step derives its status from the
+  # same two counts. A query_error status carries the literal
+  # "unknown" counts (the query died before any count existed).
+  if [ "$alert_failure_status" = "clean" ]; then
+    if [ "$alert_failure_count" != "0" ] || [ "$alert_failure_startup_count" != "0" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'clean' with ALERT_FAILURE_COUNT '$alert_failure_count'/ALERT_FAILURE_STARTUP_COUNT '$alert_failure_startup_count' (expected 0/0) would emit an incoherent record" >&2
+      exit 1
+    fi
+  fi
+  if [ "$alert_failure_status" = "failing" ] && [ "$alert_failure_count" = "0" ] && [ "$alert_failure_startup_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'failing' with both counts '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$alert_failure_status" = "query_error" ]; then
+    if [ "$alert_failure_count" != "unknown" ] || [ "$alert_failure_startup_count" != "unknown" ]; then
+      echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_STATUS 'query_error' with counts '$alert_failure_count'/'$alert_failure_startup_count' (expected unknown/unknown) would emit an incoherent record" >&2
+      exit 1
+    fi
+  fi
+  # The alert-health status/action pair coherence (the same
+  # broken-hand-off class the stuck pair checks reject): a measured
+  # alert_failure_status pins what the arm's action leg may say,
+  # because the health step writes the action on the exit path its
+  # measurement selected - a clean window only reaches the arm that
+  # filed nothing (none), a failing window always reaches a filing
+  # arm (never none: the arm that measured a failing alert workflow
+  # and did nothing about it is the invisible-action shape this leg
+  # exists to prevent), and a query_error status never reached a
+  # filing branch (the arm died before acting, so only unknown can
+  # describe it). An unknown status keeps any action (the
+  # unbound-measurement case), the same one-sided rule every pair
+  # check carries.
+  if [ "$alert_failure_status" = "clean" ]; then
+    case "$alert_failure_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean ALERT_FAILURE_STATUS requires ALERT_FAILURE_ACTION none (got '${alert_failure_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$alert_failure_status" = "failing" ]; then
+    case "$alert_failure_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a failing ALERT_FAILURE_STATUS requires a filing ALERT_FAILURE_ACTION, not none (got '${alert_failure_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$alert_failure_status" = "query_error" ] && [ "$alert_failure_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error ALERT_FAILURE_STATUS requires the ALERT_FAILURE_ACTION literal unknown (got '${alert_failure_action}')" >&2
+    exit 1
+  fi
+  case "$stuck_status" in
+    clean|stuck|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS '$stuck_status' is not in the stuck vocabulary (clean|stuck|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The stuck action leg's own vocabulary guard, the same fail-fast
+  # contract: a typo'd binding exits 1 without printing a record that
+  # reads as a run that happened. The case spelling mirrors
+  # STUCK_ACTION_VOCABULARY's members exactly.
+  case "$stuck_action" in
+    none|issue|comment|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_ACTION must be one of ${STUCK_ACTION_VOCABULARY} (got '${stuck_action}')" >&2
+      exit 1
+      ;;
+  esac
+  if [ "$stuck_status" = "clean" ] && [ "$stuck_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'clean' with STUCK_RUN_COUNT '$stuck_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$stuck_status" = "stuck" ] && [ "$stuck_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'stuck' with STUCK_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # the status/count cross-checks above reject): a measured
+  # stuck_status pins what the arm's action leg may say, because the
+  # workflow writes stuck_action on the exit path its measurement
+  # selected - a clean window only reaches the arm that filed nothing
+  # (none), a stuck window always reaches a filing arm (never none:
+  # the arm that measured a stuck window and did nothing about it is
+  # the invisible-action shape this leg exists to prevent), and a
+  # query_error status never reached a filing branch (the arm died
+  # before acting, so only unknown can describe it). An unknown
+  # status keeps any action (the unbound-measurement case the
+  # fallback arms deliver), the same one-sided rule the count checks
+  # carry.
+  if [ "$stuck_status" = "clean" ]; then
+    case "$stuck_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean STUCK_STATUS requires STUCK_ACTION none (got '${stuck_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stuck_status" = "stuck" ]; then
+    case "$stuck_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a stuck STUCK_STATUS requires a filing STUCK_ACTION, not none (got '${stuck_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stuck_status" = "query_error" ] && [ "$stuck_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_STATUS requires the STUCK_ACTION literal unknown (got '${stuck_action}')" >&2
+    exit 1
+  fi
+  # The run-wide action leg's own vocabulary guard (issue #1028, the
+  # #1019 remainder): the same fail-fast contract the stuck_action
+  # guard carries - a typo'd binding exits 1 without printing a
+  # record that reads as a run that happened. The case spelling
+  # mirrors CANARY_ACTION_VOCABULARY's members exactly. The leg has
+  # one member more than the stuck vocabulary: "skipped", the
+  # alarm-steps-skipped-after-query-error state the mode's contract
+  # has documented since #839.
+  canary_action="${CANARY_ACTION:-unknown}"
+  case "$canary_action" in
+    none|issue|comment|skipped|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: CANARY_ACTION must be one of ${CANARY_ACTION_VOCABULARY} (got '${canary_action}')" >&2
+      exit 1
+      ;;
+  esac
+  # The run-wide status/action pair coherence (the same broken-hand-off
+  # class the stuck pair checks above reject): a measured CANARY_STATUS
+  # pins what the run-wide action leg may say, because the workflow
+  # will write the action on the exit path its alert-liveness window
+  # selected - a pass window only reaches the arm that filed nothing
+  # (none, or skipped when a dead query skipped the alarm branches), a
+  # stale window always reaches a filing arm (never none: a canary
+  # that measured a dead alert workflow and did nothing about it is
+  # the invisible-action shape), and a query_error status never
+  # reached a filing branch. An unknown action keeps every status
+  # (today's every-run state: the workflow binds no CANARY_ACTION
+  # yet, and the absent binding is not a measured did-nothing), the
+  # same one-sided rule the stuck pair checks carry - so the guard is
+  # safe to land ahead of the workflow half that will bind the env.
+  if [ "$CANARY_STATUS" = "pass" ]; then
+    case "$canary_action" in
+      unknown|none|skipped) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a pass CANARY_STATUS requires CANARY_ACTION none or skipped (got '${canary_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$CANARY_STATUS" = "stale" ]; then
+    case "$canary_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a stale CANARY_STATUS requires a filing CANARY_ACTION, not none (got '${canary_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$CANARY_STATUS" = "query_error" ]; then
+    case "$canary_action" in
+      unknown|none|skipped) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a query_error CANARY_STATUS requires CANARY_ACTION none, skipped or unknown (got '${canary_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # run_count keeps its caller-given form: 0 for a stale window, N for
+  # a healthy one, or the literal "unknown" after a failed query.
+  # Forcing every value through :str keeps "unknown" from being read
+  # as a clean zero by anything parsing the record numerically, and
+  # keeps a numeric count textual so 0-vs-unknown stays
+  # distinguishable in the fixed key order below — the same rule
+  # patrol-summary's RUN_COUNT carries (startup_failure_patrol.sh).
+  emit_ci_summary CANARY_SUMMARY \
+    status:str="${CANARY_STATUS}" \
+    run_count:str="${RUN_COUNT}" \
+    patrol_liveness:str="${patrol_liveness}" \
+    patrol_liveness_action:str="${patrol_liveness_action}" \
+    weekly_fresh:str="${weekly_fresh}" \
+    weekly_stale:str="${weekly_stale}" \
+    weekly_error:str="${weekly_error}" \
+    alert_failure_status:str="${alert_failure_status}" \
+    alert_failure_count:str="${alert_failure_count}" \
+    alert_failure_startup_count:str="${alert_failure_startup_count}" \
+    alert_failure_action:str="${alert_failure_action}" \
+    stuck_status:str="${stuck_status}" \
+    stuck_run_count:str="${stuck_run_count}" \
+    stuck_action:str="${stuck_action}" \
+    window_hours="${WINDOW_HOURS:-24}" \
+    action:str="${CANARY_ACTION:-unknown}"
+  # A query_error (or an unexpected status value) must not read as a
+  # passing canary: the record is emitted first (so the failure is
+  # still grep-able), then the exit status carries it to the job
+  # conclusion for an if: always() step. The same rule extends to the
+  # new legs' dead-query arms (#978): a weekly dead query
+  # (WEEKLY_ERROR non-zero) or a stuck query_error reds the record's
+  # step even though their own steps already red, because an
+  # if: always() summary step must not wash a sibling step's red out.
+  # A DETECTED state (a stale weekly verdict, a stuck count) stays an
+  # info-level incident marker that exits 0 — the alarm belongs to
+  # the step that filed it, the same polarity a detected burst and
+  # the canary's own "stale" carry.
+  exit_code=0
+  if [ "$CANARY_STATUS" != "pass" ] && [ "$CANARY_STATUS" != "stale" ]; then
+    exit_code=1
+  fi
+  if [ "$weekly_error" != "unknown" ] && [ "$weekly_error" != "0" ]; then
+    exit_code=1
+  fi
+  if [ "$alert_failure_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$stuck_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  exit "$exit_code"
