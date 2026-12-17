@@ -47,6 +47,23 @@ shape that swallows the exit status re-arms the pending branch, and the
 capture-then-strip flip arms the wired branch no matter which exact
 variable names carry it.
 
+The paragraph's triage pointer is also held to the canary's actual
+step inventory (the #1055 pointer class, folded into the dedupe
+tracker as issue #1096's component finding): the runbook's
+dead-dedup-query paragraph opens by telling a responder to open the
+``Check for existing open issue`` step log of a red run, and that
+step name belongs to the alert workflow and the patrol — both still
+carry a step of that name — while the canary carries no step of that
+name and never did (its dedup runs inside the tested ``file-alarm``
+mode each detector step invokes since the #1091/#1095 re-points, so
+the diagnostic lands in the invoking detector step's log). While the
+canary holds no such step, the paragraph must not present the step
+name as the canary's dedup step; the canary's arm of the paragraph
+names the detector-step reality and the record's ``query_error``
+legs instead. A future canary step that legitimately takes the name
+(or a full paragraph rewrite that stops naming steps for the canary)
+re-trips the pin and forces the paragraph along in the same PR.
+
 Only the standard library is used, matching the wiring-state suites;
 ``unittest_summary.sh``'s ``test_*.py`` glob discovers this module from
 ``validate-formulae.yml``'s PR, push and daily runs — the daily
@@ -61,6 +78,7 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import reflow_safe
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -110,6 +128,57 @@ SLO_PENDING_RE = re.compile(
     r"\s+failed-query-is-fatal policy"
 )
 
+# The triage pointer's step name: the two workflows that still carry
+# a dedup step (the alert workflow and the patrol) name it; the
+# canary has no step of that name (its dedup runs inside the
+# file-alarm mode each detector step invokes), so the paragraph must
+# not present that step name as the canary's. The paragraph's
+# opening clause is the shape pinned, not its whole text: the
+# per-workflow split can be reworded freely as long as no clause
+# binds the step name to the canary.
+PARAGRAPH_STEP_NAME = "Check for existing open issue"
+
+# The drifted binding shape: a sentence that names the canary in a
+# subject list and then attributes the step name to that list's
+# runs (the live drift — "A red run of the alert workflow, the
+# patrol, or the canary whose `Check for existing open issue` step
+# log says ..."). Whitespace-flexible between the list's commas and
+# the step name so a cosmetic re-wrap keeps the pin passing while
+# the binding itself still trips it. The step name is matched as a
+# backtick-quoted literal so a passing mention of the words outside
+# the quoted-step form does not fire.
+RUNBOOK_CANARY_STEP_BINDING_RE = reflow_safe(
+    "canary whose `Check for existing open issue`"
+)
+
+# The corrected canary arm's pointer (the forward pin), both halves
+# as reflow-safe phrases: the diagnostic lives in the detector step
+# that invoked the mode, and the record's query_error legs carry
+# the dead-query state. Either order satisfies the pin (the arm may
+# lead with the record legs and close with the step, or the
+# reverse), so a reworded-but-complete arm keeps passing while an
+# arm that drops either half trips it. The gap between the halves
+# is matched with an inline-DOTALL window so the two phrases may
+# sit on different lines of the wrapped paragraph.
+RUNBOOK_CANARY_DETECTOR_POINTER_RE = re.compile(
+    reflow_safe("the detector step that invoked it").pattern
+    + r"(?s:.{0,400}?)"
+    + reflow_safe("query_error").pattern
+    + r"|"
+    + reflow_safe("query_error").pattern
+    + r"(?s:.{0,400}?)"
+    + reflow_safe("the detector step that invoked it").pattern
+)
+
+# The canary's own step bullets, from the workflow's step headers:
+# the inventory the paragraph's canary arm must not contradict.
+_CANARY_STEP_RE = re.compile(r"^      - name: (.+)$", re.MULTILINE)
+
+
+def _canary_step_names(workflow_text: str) -> list[str]:
+    """Every step name ``alert-canary.yml`` declares."""
+    return _CANARY_STEP_RE.findall(workflow_text)
+
 
 def _mode_lines(workflow_text: str) -> list[str]:
     """Non-comment lines of ``workflow_text`` invoking the mode."""
@@ -148,6 +217,7 @@ class AlertCanaryDedupReadDocDriftTests(unittest.TestCase):
         cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
         cls.mode_lines = _mode_lines(cls.canary_text)
         cls.piped_reads = _piped_read_lines(cls.canary_text)
+        cls.canary_steps = _canary_step_names(cls.canary_text)
 
     @property
     def fixed(self) -> bool:
@@ -252,6 +322,61 @@ class AlertCanaryDedupReadDocDriftTests(unittest.TestCase):
                     " test_alert_canary_dedup_read_doc_drift.py; the"
                     " read-shape pin is the spec for the flip",
                 )
+
+    def test_runbook_does_not_name_a_step_the_canary_lacks(self):
+        # The triage pointer, both directions (the #1055 pointer
+        # class): while alert-canary.yml carries no
+        # "Check for existing open issue" step, the runbook's
+        # dead-dedup paragraph must not bind that step name to the
+        # canary — a responder following it on a red canary run
+        # finds no step of that name to open, and the diagnostic it
+        # keys on lives in whichever detector step invoked the
+        # file-alarm mode. The paragraph may still name the step for
+        # the alert workflow and the patrol (both carry it), so the
+        # pin is the canary's own binding, not the name's presence.
+        if PARAGRAPH_STEP_NAME in self.canary_steps:
+            self.skipTest(
+                "the canary carries a 'Check for existing open"
+                " issue' step; naming it for the canary is accurate"
+            )
+        self.assertNotRegex(
+            self.runbook_text,
+            RUNBOOK_CANARY_STEP_BINDING_RE,
+            "the runbook's dead-dedup paragraph binds the"
+            f" '{PARAGRAPH_STEP_NAME}' step name to the canary, but"
+            " alert-canary.yml carries no step of that name (its"
+            " dedup runs inside the file-alarm mode each detector"
+            " step invokes, so the diagnostic lands in the invoking"
+            " step's log); name the detector-step reality and the"
+            " record's query_error legs for the canary instead, or"
+            " give the canary a step of that name and keep this"
+            " wording",
+        )
+
+    def test_runbook_names_the_canarys_real_triage_pointer(self):
+        # The forward half of the pointer pin: the paragraph's canary
+        # arm must actually carry the corrected pointer (the
+        # detector-step reality plus the record's query_error legs),
+        # so the fix cannot be to simply stop mentioning the canary.
+        # Anchored to the dead-dedup paragraph's own opening clause
+        # (the triage instruction), which the corrected arm shares
+        # with its siblings.
+        if PARAGRAPH_STEP_NAME in self.canary_steps:
+            self.skipTest(
+                "the canary carries a 'Check for existing open"
+                " issue' step; the step-name pointer is the honest"
+                " form"
+            )
+        self.assertRegex(
+            self.runbook_text,
+            RUNBOOK_CANARY_DETECTOR_POINTER_RE,
+            "the runbook's dead-dedup paragraph no longer tells a"
+            " responder reading a red CANARY run where its dedup"
+            " diagnostic lives: the canary's arm must name the"
+            " detector step that invoked the file-alarm mode and"
+            " the CANARY_SUMMARY record's query_error legs (the"
+            " #978 contract the canary section already teaches)",
+        )
 
 
 if __name__ == "__main__":
