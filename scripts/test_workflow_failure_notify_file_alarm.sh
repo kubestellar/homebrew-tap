@@ -172,6 +172,53 @@ assert_contains "label description override used" "$label_call3" \
 assert_not_contains "label override replaces the default" "$label_call3" \
   "scheduled or main-branch workflow failed"
 
+# --- Case 3b: per-branch body overrides (issue #1092 slice C) ---
+# COMMENT_BODY replaces the body on the comment arm only; ISSUE_BODY is
+# ignored there. The scheduled-workflow-failure-issue.yml re-point (the
+# tracker's slice C) renders comment-body vs issue-body, so the mode
+# must accept both bodies in ONE call instead of the caller
+# pre-branching the alarm decision it delegates everything else to.
+stub3b="$work_dir/stub3b"
+make_stub_gh "$stub3b"
+stdout=$(ISSUE_LIST_RESULT="4321" run_file_alarm "$stub3b" \
+  COMMENT_BODY="the comment-arm body" ISSUE_BODY="the issue-arm body")
+code=$?
+assert_exit_code "comment-body override exit" 0 "$code"
+comment_call3b="$(grep 'issue comment' "$stub3b/gh.log" | head -1)"
+assert_contains "comment arm uses COMMENT_BODY" "$comment_call3b" \
+  " --body the comment-arm body"
+assert_not_contains "comment arm ignores ISSUE_BODY" "$comment_call3b" \
+  "the issue-arm body"
+create_calls3b="$(grep -c 'issue create' "$stub3b/gh.log" || true)"
+assert_exit_code "comment-body override never creates" 0 "$create_calls3b"
+
+# ISSUE_BODY replaces the body on the create arm only; COMMENT_BODY is
+# ignored there.
+stub3c="$work_dir/stub3c"
+make_stub_gh "$stub3c"
+stdout=$(ISSUE_LIST_RESULT="" run_file_alarm "$stub3c" \
+  COMMENT_BODY="the comment-arm body" ISSUE_BODY="the issue-arm body")
+code=$?
+assert_exit_code "issue-body override exit" 0 "$code"
+create_call3c="$(grep 'issue create' "$stub3c/gh.log" | head -1)"
+assert_contains "create arm uses ISSUE_BODY" "$create_call3c" \
+  " --body the issue-arm body"
+assert_not_contains "create arm ignores COMMENT_BODY" "$create_call3c" \
+  "the comment-arm body"
+comment_calls3c="$(grep -c 'issue comment' "$stub3c/gh.log" || true)"
+assert_exit_code "issue-body override never comments" 0 "$comment_calls3c"
+
+# Neither override set: BODY is the body on BOTH arms (the
+# pre-extension single-body contract, byte-for-byte).
+stub3d="$work_dir/stub3d"
+make_stub_gh "$stub3d"
+stdout=$(ISSUE_LIST_RESULT="4321" run_file_alarm "$stub3d")
+code=$?
+assert_exit_code "no-override comment exit" 0 "$code"
+comment_call3d="$(grep 'issue comment' "$stub3d/gh.log" | head -1)"
+assert_contains "no override keeps BODY on the comment arm" "$comment_call3d" \
+  " --body the alarm body"
+
 # --- Case 4: a FAILED dedup query is fatal — never the create branch ---
 stub4="$work_dir/stub4"
 make_stub_gh "$stub4"

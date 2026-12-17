@@ -1154,6 +1154,7 @@ drift directions before landing.
   prior case answered both queries from one stub, so the first
   query's arm always fired first. Red-first verified by mutation:
   deadening either startup arm's exit fails exactly its new case.
+- `workflow_failure_notify.sh file-alarm` accepts optional `COMMENT_BODY` and `ISSUE_BODY` per-branch body overrides (with `BODY` still the required shared default), so `scheduled-workflow-failure-issue.yml`'s two-branch body render can delegate its alarm filing to the tested mode without pre-branching the call (issue #1092 slice C's script half; the workflow wiring follows separately).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
