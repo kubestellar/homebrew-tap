@@ -538,10 +538,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `check-existing-issue` and `canary-body` modes stay stdout-only
   unchanged (the workflow captures the first in a command substitution;
   the others' stdout feeds issue bodies). The canary's dedup read
-  carries the failed-query-is-fatal policy: every
-  `check-existing-issue` read in `alert-canary.yml` is a plain capture
-  followed by the `issue_number=` strip, so the mode's exit 1 reaches
-  the step and a dead dedup query reds the canary instead of reading
+  carries the failed-query-is-fatal policy: every filing site in
+  `alert-canary.yml` delegates its dedup-then-file decision to the
+  tested `file-alarm` mode (issue #1084's workflow half), whose own
+  plain-capture `check-existing-issue` invocation keeps the mode's
+  exit 1 fatal, so a dead dedup query reds the canary instead of reading
   as *no open issue* and filing a duplicate `workflow-failure` issue —
   the same contract the alert workflow and the patrol carry and the
   runbook's dead-dedup-query paragraph describes.
@@ -582,9 +583,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   produce), but no workflow expression derives it from the
   alert-liveness step's filing branches. Both halves have landed: the
   alert-liveness step writes `action=` to `$GITHUB_OUTPUT` on every
-  non-error exit path (`none` on the measured-pass exit,
-  `comment`/`issue` on the alarm branch's two filings, each before
-  the exit or gh call it precedes) and the summary step binds
+  non-error exit path (`none` on the measured-pass exit; on the alarm
+  branch the filing is delegated to the tested `file-alarm` mode,
+  whose own write-ahead contract prints `action=comment`/
+  `action=issue` ahead of the gh call it describes, and the step
+  derives its `action` leg from that line) and the summary step binds
   `CANARY_ACTION` from it, so every wired canary run carries the
   arm's measured action in the one grep-able record line (a step that
   died before any branch ran still reads the honest
@@ -608,7 +611,14 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   no workflow expression derives it from the patrol-liveness step's
   filing branches, so a dead-patrol alarm that comments on its
   tracker records `patrol_liveness_action: "unknown"` one second
-  after doing it. Both halves have landed: the summary step binds
+  after doing it. Both halves have landed: the patrol-liveness step
+  writes `patrol_liveness_action=` to `$GITHUB_OUTPUT` on every
+  non-error exit path (`none` on the measured-healthy exit; on the
+  alarm branch the filing is delegated to the tested `file-alarm`
+  mode, whose own write-ahead contract prints `action=comment`/
+  `action=issue` ahead of the gh call it describes, and the step
+  derives its `patrol_liveness_action` leg from that line), and the
+  summary step binds
   `PATROL_LIVENESS_ACTION` to the patrol-liveness step's
   `patrol_liveness_action` output, so every wired canary run carries
   the arm's measured action in the one grep-able record line

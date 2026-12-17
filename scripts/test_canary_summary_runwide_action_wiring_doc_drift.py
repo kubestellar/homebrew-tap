@@ -60,13 +60,32 @@ CANARY_ACTION_WIRED = True
 
 _ALERT_LIVENESS_STEP_NAME = "- name: Check alert workflow ran in last 24h"
 
-# The alert-liveness step's action write: echo "action=<vocab>" to
-# $GITHUB_OUTPUT. While unwired, no such line may exist in the step
-# (a write the summary step does not bind would be a dead hand-off
-# in the other direction - the exact shape this suite's sibling
-# refused for stuck_action).
+# The alert-liveness step's action write: the write-ahead shape has
+# two landed forms. Before issue #1084's workflow half, the step wrote
+# the literal per-branch values inline (echo "action=comment" /
+# =issue before each gh filing call); since the re-point onto the
+# tested file-alarm mode, the step derives the leg from the mode's
+# own action= output line and writes it after the filing (the
+# write-ahead rule for the filing itself is now the mode's internal,
+# tested contract, pinned by
+# scripts/test_workflow_failure_notify_file_alarm.sh case 5). Both
+# the measured-pass literal (action=none before exit 0) and the
+# alarm-branch derived write count as the leg's write. While
+# unwired, no such line may exist in the step (a write the summary
+# step does not bind would be a dead hand-off in the other
+# direction).
 _ALERT_ACTION_WRITE_RE = re.compile(
-    r'echo "action=(none|issue|comment|skipped)" >> "\$GITHUB_OUTPUT"'
+    r'echo "action=(none|issue|comment|skipped|\$ALARM_ACTION)"'
+    r' >> "\$GITHUB_OUTPUT"'
+)
+
+# The alarm branch's derivation of the leg from the file-alarm mode's
+# output: the step strips the mode's action= line into ALARM_ACTION
+# before writing it, so a mode that stopped emitting the line writes
+# an empty leg (caught by the summary step's fail-fast vocabulary
+# guard) rather than a silently stale one.
+_ALERT_ACTION_DERIVATION_RE = re.compile(
+    r"s/\^action=//p"
 )
 
 # The summary step's env binding for the leg.
@@ -192,6 +211,27 @@ class CanarySummaryRunwideActionWiringDocDriftTests(unittest.TestCase):
             "update _ALERT_LIVENESS_STEP_NAME in "
             "scripts/test_canary_summary_runwide_action_wiring_doc_drift.py "
             "in the same PR",
+        )
+
+    def test_alarm_action_comes_from_the_file_alarm_mode(self):
+        # Issue #1084's workflow half: the alarm branch's filing
+        # decision is delegated to the tested file-alarm mode, and the
+        # leg the record carries must be derived from the mode's own
+        # action= output line rather than a hand-copied per-branch
+        # literal - the #1082 class fired exactly there (a branch the
+        # hand-copy forgot to write read unknown forever). The
+        # derivation is pinned in the same direction: the strip of the
+        # mode's action= line must sit in the step's alarm branch.
+        if not CANARY_ACTION_WIRED:
+            self.skipTest("the leg is unwired; the derivation is vacuous")
+        text = self.alert_step
+        self.assertRegex(
+            text,
+            _ALERT_ACTION_DERIVATION_RE,
+            "the alert-liveness step's alarm branch no longer derives "
+            "its action leg from the file-alarm mode's action= output "
+            "line; a hand-copied per-branch literal re-opens the "
+            "#1082 write-coverage class the mode exists to close",
         )
 
 

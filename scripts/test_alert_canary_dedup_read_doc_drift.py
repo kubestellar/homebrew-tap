@@ -79,8 +79,12 @@ _PIPED_READ_RE = re.compile(
 
 # The mode's non-comment invocation lines, wiring-state style: any
 # executed line naming the mode (a comment-only mention counts for
-# nothing).
-_MODE_INVOCATION_RE = re.compile(r"workflow_failure_notify\.sh\s+check-existing-issue")
+# nothing). Issue #1092's rename guidance applies: the
+# check-existing-issue reads the canary carried moved inside the
+# file-alarm mode when issue #1084's workflow half re-pointed all five
+# alert-canary filing sites at it, so the read this suite pins is the
+# mode the workflow now invokes for its dedup-then-file decision.
+_MODE_INVOCATION_RE = re.compile(r"workflow_failure_notify\.sh\s+file-alarm")
 
 # The runbook's pending clause, anchored to this entry's own subject
 # (the canary) so a sibling entry's pending wording cannot satisfy or

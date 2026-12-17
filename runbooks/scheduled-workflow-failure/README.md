@@ -59,8 +59,10 @@ run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
 `scripts/test_alert_canary_dedup_read_doc_drift.py` pins this contract
-to the canary's actual read shape (a plain capture of the mode's
-output, then the `issue_number=` strip), in both directions.
+to the canary's actual read shape (every filing site delegates its
+dedup-then-file decision to the tested `file-alarm` mode, whose own
+plain-capture `check-existing-issue` invocation keeps a dead query
+fatal), in both directions.
 
 The canary covers the patrol's own liveness too (its
 `Check startup-failure patrol ran in last 24h` step, tracked in
@@ -230,9 +232,12 @@ status/action coherence guards (a `pass` status requires `none` or
 `query_error` status requires `none`, `skipped` or `unknown`). **Both
 halves have landed: the alert-liveness step writes `action=` to
 `$GITHUB_OUTPUT` on every non-error exit path — `action=none` on the
-measured-pass exit (before `exit 0`), `action=comment` before the
-alarm branch's comment on the existing tracker, `action=issue` before
-its new-issue branch — and the summary step's `env:` binds
+measured-pass exit (before `exit 0`); on the alarm branch the filing
+itself is delegated to the tested `file-alarm` mode of
+`scripts/workflow_failure_notify.sh` (issue #1084's workflow half),
+whose own write-ahead contract prints `action=comment`/`action=issue`
+ahead of the gh call it describes and which the step derives its
+`action` leg from — and the summary step's `env:` binds
 `CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}`,
 so every wired canary run carries the arm's measured action in the one
 grep-able record line.** The dead-query arm writes no action (only
@@ -261,7 +266,14 @@ has landed (the mode reads the env and guards it: a fail-fast
 `PATROL_LIVENESS_ACTION_VOCABULARY` plus status/action coherence — a
 `success` outcome requires `none`, a `failure` outcome requires a
 filing action, an `unknown` outcome requires the literal `unknown`).
-Both halves have landed: the summary step binds
+Both halves have landed: the patrol-liveness step writes
+`patrol_liveness_action=` to `$GITHUB_OUTPUT` on every non-error exit
+path (`none` on the measured-healthy exit; on the alarm branch the
+filing itself is delegated to the tested `file-alarm` mode of
+`scripts/workflow_failure_notify.sh` (issue #1084's workflow half),
+whose own write-ahead contract prints `action=comment`/`action=issue`
+ahead of the gh call it describes and which the step derives its
+`patrol_liveness_action` leg from), and the summary step binds
 `PATROL_LIVENESS_ACTION` to the patrol-liveness step's
 `patrol_liveness_action` output, so every wired canary run carries
 the arm's measured action in the one grep-able record line;

@@ -85,29 +85,34 @@ jobs:
             exit 0
           fi
 
-          # Dedup + body rendering delegated to scripts/workflow_failure_notify.sh
-          # (tested by test_workflow_failure_notify_{check_existing,canary}.sh)
+          # The alarm-filing decision is delegated to the tested
+          # file-alarm mode of scripts/workflow_failure_notify.sh
+          # (issue #1084's workflow half, the #1091 shape): the mode
+          # owns the dedup (its own check-existing-issue invocation,
+          # failed-query-is-fatal), the label ensure, the frozen label
+          # set and the comment/create polarity, and prints
+          # action=comment|issue ahead of the gh call it describes
+          # (the #1028 write-ahead rule, now the mode's own tested
+          # contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's run-wide action output after the filing, so the
+          # record's vocabulary and the summary step's CANARY_ACTION
+          # binding are unchanged. The body stays this step's own
+          # canary-body render (tested by
+          # test_workflow_failure_notify_canary.sh), passed to the
+          # mode as the plain BODY env value.
           WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure"
           TITLE="Workflow failure: $WORKFLOW_NAME"
-          export WORKFLOW_NAME
-          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
-          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          export WORKFLOW_NAME TITLE
           BODY=$(scripts/workflow_failure_notify.sh canary-body)
-          if [ -n "$EXISTING" ]; then
-            # The alarm branch's comment filing, written before the
-            # gh call it precedes (#1028's workflow half).
-            echo "action=comment" >> "$GITHUB_OUTPUT"
-            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
-          else
-            gh label create workflow-failure --repo "$REPOSITORY" \
-              --description "Automated: scheduled or main-branch workflow failed" \
-              --color d93f0b 2>/dev/null || true
-            # The alarm branch's new-issue filing, written before the
-            # gh call it precedes (#1028's workflow half).
-            echo "action=issue" >> "$GITHUB_OUTPUT"
-            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
-              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
-          fi
+          export BODY
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
       - name: Check the alert workflow's runs are succeeding
@@ -166,30 +171,36 @@ jobs:
           echo "alert_failure_status=failing" >> "$GITHUB_OUTPUT"
 
           # Dedup onto the same tracker title the liveness alarm uses,
-          # so a failing alert and a dead alert share one tracker.
+          # so a failing alert and a dead alert share one tracker. The
+          # alarm-filing decision is delegated to the tested file-alarm
+          # mode of scripts/workflow_failure_notify.sh (issue #1084's
+          # workflow half, the #1091 shape): the mode owns the dedup
+          # (failed-query-is-fatal), the label ensure, the frozen label
+          # set and the comment/create polarity, and prints
+          # action=comment|issue ahead of the gh call it describes (the
+          # #1028 write-ahead rule, now the mode's own tested
+          # contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's alert_failure_action output after the filing, so
+          # the record's vocabulary and the summary step's
+          # ALERT_FAILURE_ACTION binding are unchanged. The body stays
+          # this step's own alert-failure-body render (tested by
+          # test_workflow_failure_notify_alert_failure.sh), passed to
+          # the mode as the plain BODY env value.
           WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure"
           TITLE="Workflow failure: $WORKFLOW_NAME"
-          export WORKFLOW_NAME
-          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
-          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          export WORKFLOW_NAME TITLE
           export FAILURE_COUNT
           export STARTUP_FAILURE_COUNT
           BODY=$(scripts/workflow_failure_notify.sh alert-failure-body)
-          if [ -n "$EXISTING" ]; then
-            # The alarm branch's comment filing, written before the
-            # gh call it precedes (#1028's shape).
-            echo "alert_failure_action=comment" >> "$GITHUB_OUTPUT"
-            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
-          else
-            gh label create workflow-failure --repo "$REPOSITORY" \
-              --description "Automated: scheduled or main-branch workflow failed" \
-              --color d93f0b 2>/dev/null || true
-            # The alarm branch's new-issue filing, written before the
-            # gh call it precedes (#1028's shape).
-            echo "alert_failure_action=issue" >> "$GITHUB_OUTPUT"
-            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
-              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
-          fi
+          export BODY
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "alert_failure_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
       - name: Check startup-failure patrol ran in last 24h
@@ -236,34 +247,37 @@ jobs:
           fi
 
           # Dedup + body rendering delegated to the same tested modes
-          # the step above uses (check-existing-issue, pinned by
-          # test_workflow_failure_notify_check_existing.sh; the
-          # patrol body by test_workflow_failure_notify_patrol_canary.sh).
+          # the step above uses, plus the file-alarm mode for the
+          # filing decision (issue #1084's workflow half, the #1091
+          # shape; pinned by
+          # test_workflow_failure_notify_file_alarm.sh): the mode
+          # owns the dedup (failed-query-is-fatal), the label ensure,
+          # the frozen label set and the comment/create polarity, and
+          # prints action=comment|issue ahead of the gh call it
+          # describes (the #1028 write-ahead rule, now the mode's own
+          # tested contract). The plain capture keeps the mode's exit
+          # 1 fatal under this step's bash -e, so a dead dedup query
+          # still reds the job. This step keeps its own action-leg
+          # key and exit polarity: the mode's generic action= line is
+          # re-prefixed into this step's patrol_liveness_action
+          # output after the filing, so the record's vocabulary and
+          # the summary step's PATROL_LIVENESS_ACTION binding are
+          # unchanged.
           # The title matches the alert workflow's own patrol arm
           # ("Workflow failure: Startup Failure Patrol") so a dead
           # patrol dedups onto the same open issue a failing patrol
-          # already opened, rather than a second one.
+          # already opened, rather than a second one. The patrol body
+          # stays this step's own patrol-canary-body render (pinned
+          # by test_workflow_failure_notify_patrol_canary.sh),
+          # passed to the mode as the plain BODY env value.
           WORKFLOW_NAME="Startup Failure Patrol"
           TITLE="Workflow failure: $WORKFLOW_NAME"
-          export WORKFLOW_NAME
-          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
-          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          export WORKFLOW_NAME TITLE
           BODY=$(scripts/workflow_failure_notify.sh patrol-canary-body)
-          if [ -n "$EXISTING" ]; then
-            # The alarm branch's comment filing, written before the
-            # gh call it precedes (#1061's workflow half).
-            echo "patrol_liveness_action=comment" >> "$GITHUB_OUTPUT"
-            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
-          else
-            gh label create workflow-failure --repo "$REPOSITORY" \
-              --description "Automated: scheduled or main-branch workflow failed" \
-              --color d93f0b 2>/dev/null || true
-            # The alarm branch's new-issue filing, written before the
-            # gh call it precedes (#1061's workflow half).
-            echo "patrol_liveness_action=issue" >> "$GITHUB_OUTPUT"
-            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
-              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
-          fi
+          export BODY
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "patrol_liveness_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
       - name: Check weekly workflows are not stale
@@ -334,22 +348,31 @@ jobs:
                 # body mode's missing-env refusal exiting 1 with no tracker.
                 AGE_HOURS="${AGE_HOURS:-unknown}"
                 export AGE_HOURS LIMIT_HOURS
+                # The alarm-filing decision is delegated to the tested
+                # file-alarm mode of scripts/workflow_failure_notify.sh
+                # (issue #1084's workflow half, the #1091 shape): the
+                # mode owns the dedup (failed-query-is-fatal), the
+                # label ensure, the frozen label set and the
+                # comment/create polarity. This step runs
+                # `set -uo pipefail` without `-e`, so the plain
+                # invocation does not abort the loop on a dead dedup -
+                # which is fine: the mode's failed-query-is-fatal
+                # contract prevents the duplicate filing the old
+                # inline shape allowed there (the pre-#972 class, and
+                # the exact surface the weekly tallies' error arm
+                # tracks). The body stays this step's own
+                # weekly-stale-body render (pinned by
+                # test_workflow_failure_notify_weekly_stale.sh),
+                # passed to the mode as the plain BODY env value.
+                # No action-leg write here: the weekly arm's record
+                # legs are the tallies below (fresh/stale/error), the
+                # tracker's own action staying the mode's business.
                 WORKFLOW_NAME="Weekly liveness: $WEEKLY_FILE"
-                export WORKFLOW_NAME
-                OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
-                EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+                TITLE="Workflow failure: $WORKFLOW_NAME"
+                export WORKFLOW_NAME TITLE
                 BODY=$(scripts/workflow_failure_notify.sh weekly-stale-body)
-                if [ -n "$EXISTING" ]; then
-                  gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
-                else
-                  gh label create workflow-failure --repo "$REPOSITORY" \
-                    --description "Automated: scheduled or main-branch workflow failed" \
-                    --color d93f0b 2>/dev/null || true
-                  gh issue create --repo "$REPOSITORY" \
-                    --title "Workflow failure: $WORKFLOW_NAME" \
-                    --label "workflow-failure,kind/bug,lifecycle/frozen" \
-                    --body "$BODY"
-                fi
+                export BODY
+                scripts/workflow_failure_notify.sh file-alarm
                 ;;
             esac
           done

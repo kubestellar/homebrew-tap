@@ -79,6 +79,21 @@ _FAILING_STATUS_WRITE_RE = re.compile(
     r'echo "alert_failure_status=failing" >> "\$GITHUB_OUTPUT"'
 )
 
+# Issue #1084's workflow half: the alarm branch's filing invocation,
+# delegated to the tested file-alarm mode on an executed line (a
+# comment-only mention counts for nothing).
+_FILE_ALARM_INVOCATION_RE = re.compile(
+    r"^[^\n#]*scripts/workflow_failure_notify\.sh file-alarm\b[^\n]*$",
+    re.MULTILINE,
+)
+
+# The alarm branch's derivation of its action leg from the file-alarm
+# mode's output: the step strips the mode's action= line into
+# ALARM_ACTION before writing the alert_failure_action leg.
+_ALARM_ACTION_DERIVATION_RE = re.compile(
+    r"s/\^action=//p"
+)
+
 # The runbook's measured-states sentence, anchored to the step's own
 # subject (the leg name and the measured states it names), so a
 # sibling entry's pending clause cannot satisfy this pin. The phrase
@@ -190,24 +205,57 @@ class AlertCanaryAlertFailureStepWiringTests(unittest.TestCase):
 
     def test_failing_write_precedes_the_filings(self):
         # The failing branch's status write must land ahead of the
-        # dedup/body calls it precedes (the same write-ahead rule
-        # every action leg carries): the record's failing branch
-        # requires a filing action, and the status is what pairs with
-        # it, so a write placed after the gh calls can be lost to a
-        # filing failure that reds the step before it runs.
+        # filing it precedes (the same write-ahead rule every action
+        # leg carries): the record's failing branch requires a filing
+        # action, and the status is what pairs with it, so a write
+        # placed after the filing can be lost to a filing failure that
+        # reds the step before it runs. Since issue #1084's workflow
+        # half re-pointed the filing at the tested file-alarm mode,
+        # the filing this write must precede is the mode's invocation
+        # (the mode's own write-ahead contract for the gh calls it
+        # makes is pinned by
+        # scripts/test_workflow_failure_notify_file_alarm.sh case 5).
         if not ALERT_FAILURE_STATUS_WRITES_WIRED:
             self.skipTest("the writes are unwired; ordering is vacuous")
         text = self._step()
         write = _FAILING_STATUS_WRITE_RE.search(text)
         self.assertIsNotNone(write, "the failing status write is absent")
-        first_filing = text.find("gh issue comment", write.end())
-        second_filing = text.find("gh issue create", write.end())
-        filings = [f for f in (first_filing, second_filing) if f != -1]
-        self.assertTrue(
-            filings,
+        filing = text.find("file-alarm", write.end())
+        self.assertNotEqual(
+            filing,
+            -1,
             "the failing branch's alert_failure_status=failing write "
-            "is not followed by its filings; the write-ahead rule "
-            "requires the status to precede them",
+            "is not followed by its file-alarm filing invocation; the "
+            "write-ahead rule requires the status to precede it",
+        )
+
+    def test_filing_is_delegated_to_the_file_alarm_mode(self):
+        # Issue #1084's workflow half, the health step's site: the
+        # alarm branch's filing decision is delegated to the tested
+        # file-alarm mode rather than a hand-copied
+        # comment-or-create block - the #1082 class fired exactly in
+        # this step's inline block (its alert_failure_action write
+        # covered one branch only). The mode owns the dedup
+        # (failed-query-is-fatal), the label ensure, the frozen label
+        # set and the comment/create polarity; this step keeps its
+        # own alert_failure_action key, derived from the mode's
+        # action= output line.
+        text = self._step()
+        self.assertRegex(
+            text,
+            _FILE_ALARM_INVOCATION_RE,
+            "the health step no longer invokes "
+            "'scripts/workflow_failure_notify.sh file-alarm' for its "
+            "alarm branch; an inline comment-or-create block re-opens "
+            "the #1082 write-coverage class the mode exists to close",
+        )
+        self.assertRegex(
+            text,
+            _ALARM_ACTION_DERIVATION_RE,
+            "the health step's alarm branch no longer derives its "
+            "alert_failure_action leg from the file-alarm mode's "
+            "action= output line; a hand-copied per-branch literal "
+            "re-opens the #1082 write-coverage class",
         )
 
     def test_runbook_names_the_measured_states(self):
