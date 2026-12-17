@@ -61,31 +61,12 @@ _MODE_FLAG_RE = re.compile(r"--pr-filter-parity\b")
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 RUNBOOK = runbook_pages()
 _HERE = Path(__file__).resolve().parent
 SLO_DOC = _HERE.parent / "docs" / "slo.md"
 ACTIONLINT = _HERE.parent / ".github" / "workflows" / "actionlint.yml"
-
-
-def _invocation_lines(workflow_text: str) -> list[str]:
-    """Non-comment lines of ``workflow_text`` that pass the mode flag."""
-    hits = []
-    for line in workflow_text.splitlines():
-        if line.lstrip().startswith("#"):
-            continue
-        if _MODE_FLAG_RE.search(line):
-            hits.append(line)
-    return hits
-
-
-# The not-yet-wired convention wording, pinned as whitespace-flexible
-# regexes so a cosmetic re-wrap keeps the same meaning and must not
-# fail these tests. ``_reflow_safe`` joins the phrase's words with
-# ``\\s+`` after escaping each one.
-def _reflow_safe(phrase: str) -> re.Pattern[str]:
-    joined = r"\s+".join(re.escape(word) for word in phrase.split())
-    return re.compile(joined)
 
 
 # Both SLO pins are anchored to the parity-gate entry's own subject
@@ -101,7 +82,7 @@ def _reflow_safe(phrase: str) -> re.Pattern[str]:
 # canary-summary entry's clause five headings away). Each pin must
 # pair the clause with the parity entry's own subject, not just any
 # "not yet invoked" sentence in the document.
-SLO_PENDING_RE = _reflow_safe(
+SLO_PENDING_RE = reflow_safe(
     "The mode is not yet invoked by any workflow**: `actionlint.yml`'s"
 )
 SLO_PARITY_CLAUSE_RE = SLO_PENDING_RE
@@ -114,7 +95,7 @@ SLO_PARITY_CLAUSE_RE = SLO_PENDING_RE
 # phrase (correct while #837's step is pending) cannot satisfy or
 # trip either branch. The reflow-safe words below are the pre-#883
 # step-10 sentence verbatim.
-RUNBOOK_PENDING_RE = _reflow_safe(
+RUNBOOK_PENDING_RE = reflow_safe(
     "the mode is not yet wired into the "
     "`workflow-paths` job of `actionlint`"
 )
@@ -122,7 +103,7 @@ RUNBOOK_PENDING_RE = _reflow_safe(
 # The pre-correction live-coverage claim in the runbook's step 11,
 # whose reappearance while the mode is unwired is the exact drift
 # these tests exist to catch.
-RUNBOOK_LIVE_CLAIM_RE = _reflow_safe(
+RUNBOOK_LIVE_CLAIM_RE = reflow_safe(
     "the `workflow-paths` job of `actionlint`, which runs "
     "`scripts/check_workflow_paths.py --pr-filter-parity`"
 )
@@ -136,7 +117,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
         cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
         cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
         cls.actionlint_text = ACTIONLINT.read_text(encoding="utf-8")
-        cls.wired = bool(_invocation_lines(cls.actionlint_text))
+        cls.wired = bool(invocation_lines(cls.actionlint_text, _MODE_FLAG_RE))
 
     def test_no_comment_only_mode_reference_hides_unwired_state(self):
         # The detector itself: actionlint.yml passing the flag only in
@@ -147,7 +128,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
         # failed regex; a flag rename updates this file in the same PR.
         if self.wired:
             self.assertNotEqual(
-                _invocation_lines(self.actionlint_text),
+                invocation_lines(self.actionlint_text, _MODE_FLAG_RE),
                 [],
                 "wired is true but no non-comment line passes "
                 "--pr-filter-parity; the regex in this module no "
@@ -155,7 +136,7 @@ class PrParityWiringDocDriftTests(unittest.TestCase):
             )
         else:
             self.assertEqual(
-                _invocation_lines(self.actionlint_text),
+                invocation_lines(self.actionlint_text, _MODE_FLAG_RE),
                 [],
                 "actionlint.yml appears to reference --pr-filter-parity "
                 "only in comments; if the mode flag was renamed, update "
