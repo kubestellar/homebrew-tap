@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion (the monolith's file-level disable, moved with the bodies)
+# shellcheck disable=SC2154  # now, repo_root_notify and the mode's env contract vars are assigned by the dispatcher and notify_lib.sh before this file is sourced; shellcheck cannot see across the source boundary
 # weekly-stale mode of workflow_failure_notify.sh, split one file per mode
 # (issue #1077, the console-marketplace #1386 shape). SOURCED by the
 # dispatcher in scripts/workflow_failure_notify.sh after
