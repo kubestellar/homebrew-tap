@@ -153,6 +153,47 @@ STUB
   chmod +x "$dir/gh"
 }
 
+# make_split_answer_stub_gh <dir> <failure_total> <startup_stdout>
+#                        <startup_exit_code> [<startup_stderr>]
+# A two-query stub whose arms answer independently: the
+# status=failure query always succeeds with <failure_total>, while
+# the status=startup_failure query gets <startup_stdout> /
+# <startup_exit_code> / <startup_stderr> (when given). The existing
+# make_raw_stub_gh answers BOTH queries identically, so the first
+# query's arm always fires first and the second query's own
+# failed-query and unparsable guards never execute under it. The
+# kcov-merged report of run 50011579361 reads exactly that hole:
+# alert-failure-count.sh lines 94-98 (the startup query's failed
+# arm) and 113-116 (its unparsable guard) carry zero executions in
+# every per-test and child report while the failure-side twins
+# (85-90, 107-112) are hit 9/3/7/3 times - the startup halves of
+# both guards shipped green without a single execution.
+make_split_answer_stub_gh() {
+  local dir="$1" failure_total="$2" startup_stdout="$3" startup_exit_code="$4" startup_stderr="${5:-}"
+  mkdir -p "$dir"
+  cat > "$dir/gh" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$dir/gh.argv"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+case " \$* " in
+  *"status=failure"*) printf '%s' "$failure_total"; exit 0 ;;
+  *"status=startup_failure"*)
+    printf '%s' "$startup_stderr" >&2
+    printf '%s' "$startup_stdout"
+    exit $startup_exit_code
+    ;;
+  *)
+    echo "stub gh: no canned answer for this query: \$*" >&2
+    exit 98
+    ;;
+esac
+STUB
+  chmod +x "$dir/gh"
+}
+
 # --- Case 1: successful queries print exactly the two count lines ---
 stub1="$work_dir/stub1"
 make_two_answer_stub_gh "$stub1" 2 1
@@ -230,6 +271,46 @@ code=$?
 assert_exit_code "alert-failure-count unparsable exit" 1 "$code"
 assert_contains "alert-failure-count unparsable diagnostic" "$output" \
   "unparsable total_count"
+
+# --- Case 5b: a failed STARTUP query exits 1 with a diagnostic that
+# names status=startup_failure, never a count line. Case 4's raw stub
+# answers both queries identically, so its failure always surfaces on
+# the FIRST (status=failure) query; the second query's own failed arm
+# (alert-failure-count.sh lines 94-98) had zero executions in every
+# kcov report of run 50011579361 - the arm shipped green unexecuted. ---
+stub5b="$work_dir/stub5b"
+make_split_answer_stub_gh "$stub5b" "7" "gh: authentication failed" 1
+output=$(GH="$stub5b/gh" env REPOSITORY=kubestellar/homebrew-tap \
+  ALERT_FILE=scheduled-workflow-failure-issue.yml \
+  "$SCRIPT" alert-failure-count 2>&1)
+code=$?
+assert_exit_code "alert-failure-count startup failed-query exit" 1 "$code"
+assert_contains "alert-failure-count startup failed-query diagnostic" "$output" \
+  "alert-failure-count: gh api failed"
+assert_contains "alert-failure-count startup failed-query names the status" "$output" \
+  "status=startup_failure"
+assert_not_contains "alert-failure-count startup failed-query no count line" "$output" \
+  "startup_failure_count="
+
+# --- Case 5c: an unparsable STARTUP total_count fails loudly naming
+# status=startup_failure rather than printing as a count. Case 5's raw
+# stub feeds both queries "not-a-number", so the FIRST query's
+# unparsable guard fires and exits before the second guard
+# (alert-failure-count.sh lines 113-116) runs; that guard also had
+# zero executions in run 50011579361's merged report. ---
+stub5c="$work_dir/stub5c"
+make_split_answer_stub_gh "$stub5c" "7" "not-a-number" 0
+output=$(GH="$stub5c/gh" env REPOSITORY=kubestellar/homebrew-tap \
+  ALERT_FILE=scheduled-workflow-failure-issue.yml \
+  "$SCRIPT" alert-failure-count 2>&1)
+code=$?
+assert_exit_code "alert-failure-count startup unparsable exit" 1 "$code"
+assert_contains "alert-failure-count startup unparsable diagnostic" "$output" \
+  "unparsable total_count"
+assert_contains "alert-failure-count startup unparsable names the status" "$output" \
+  "status=startup_failure"
+assert_not_contains "alert-failure-count startup unparsable no count line" "$output" \
+  "startup_failure_count="
 
 # --- Case 6: non-numeric WINDOW_HOURS exits 1 ---
 stub6="$work_dir/stub6"
