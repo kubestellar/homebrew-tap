@@ -3045,4 +3045,25 @@ suites in the same PR) remains for a workflows-capable lane.
   record's wired state from the tree (`run:`-line invocation of its
   script in its workflow, scoped past the paths-filter mentions that
   would mask an unwiring) and holds every doc surface to it.
+- `runbooks/scheduled-workflow-failure/README.md`'s dead-dedup-query
+  triage paragraph no longer binds the `Check for existing open issue`
+  step name to the canary: `alert-canary.yml` carries no step of that
+  name and never did, and since the #1091/#1095 re-points its dedup
+  runs inside the tested `file-alarm` mode each detector step invokes,
+  so the `gh issue list failed` diagnostic lands in the invoking
+  detector step's log. The paragraph's canary arm now names the
+  detector-step reality and the `CANARY_SUMMARY` record's `query_error`
+  legs (the #978 contract the canary section already teaches), while
+  the alert workflow and the patrol keep the named step (both still
+  carry it). Two new tests in
+  `scripts/test_alert_canary_dedup_read_doc_drift.py` hold the
+  paragraph to the canary's actual step inventory in both directions:
+  while the workflow holds no step of that name, the paragraph must
+  not present it as the canary's, and the paragraph must keep naming
+  where a red canary run's dedup diagnostic actually lives (a future
+  canary step that takes the name, or a paragraph that stops naming
+  steps for the canary, re-trips the pin and forces the doc along in
+  the same PR) - the #1055 pointer class on the dead-dedup contract's
+  runbook half, folded into the dedupe tracker (#1096) as the
+  alert-canary component finding.
 
