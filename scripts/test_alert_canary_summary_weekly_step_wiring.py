@@ -65,7 +65,16 @@ wired on main):
    ``weekly-stale-body`` on non-comment lines (the delegation this
    suite's export pin protects - an inline rewrite of either query
    has no regression coverage and re-opens the page-ceiling and
-   failed-query-fatal classes the modes close).
+   failed-query-fatal classes the modes close);
+5. the weekly-stale step carries the ``file-alarm`` mode's exit
+   status into the loop's error tally (issue #1100: the step runs
+   ``set -uo pipefail`` without ``-e``, so a bare invocation simply
+   discards a dead dedup query's exit 1 - a detected stale weekly
+   workflow would then file no tracker, land in no tally, and the
+   run exits green; the ``|| { failed=1; weekly_error=... }`` arm
+   that follows the invocation is the same read the verdict query
+   one branch up takes, and the summary step's WEEKLY_ERROR guard
+   reds the record when it fires).
 
 Standard-library ``unittest`` only; discovered through
 ``scripts/unittest_summary.sh``'s ``test_*.py`` glob from
@@ -97,6 +106,20 @@ _WEEKLY_STALE_MODE_RE = re.compile(
 _WEEKLY_BODY_MODE_RE = re.compile(
     r"^[^\n#]*scripts/workflow_failure_notify\.sh weekly-stale-body\b[^\n]*$",
     re.MULTILINE,
+)
+
+# Fact 5: the file-alarm filing in the weekly-stale loop must carry
+# the mode's exit into the error tally. The invocation itself must
+# sit on an executed line (a comment-only mention does not file), and
+# the `|| { failed=1; weekly_error=... }` arm must follow it - the
+# bare-invocation shape this suite was red against (issue #1100)
+# matched the invocation regex with no arm at all.
+_FILE_ALARM_MODE_RE = re.compile(
+    r"^[^\n#]*scripts/workflow_failure_notify\.sh file-alarm\b[^\n]*$",
+    re.MULTILINE,
+)
+_FILE_ALARM_ERROR_ARM_RE = re.compile(
+    r"file-alarm\b[^\n]*\|\|\s*\{(?:[^}]*\n)*?[^}]*failed=1[^}]*weekly_error=\$\(\(weekly_error \+ 1\)\)[^}]*\}"
 )
 
 
@@ -249,6 +272,35 @@ class AlertCanarySummaryWeeklyStepWiringTests(unittest.TestCase):
             "weekly-stale-body' on an executed line: an inline alarm "
             "body has no regression coverage and can silently drop "
             "the runbook link an on-call reader needs",
+        )
+
+    def test_weekly_step_carries_the_file_alarm_exit_into_the_error_tally(self):
+        # Fact 5, issue #1100: the loop runs under `set -uo pipefail`
+        # without `-e`, so a bare `scripts/workflow_failure_notify.sh
+        # file-alarm` discards the mode's exit 1 on a dead dedup query
+        # - a detected stale weekly workflow then files no tracker,
+        # lands in no tally, and the run exits green (the #447 class
+        # in miniature). The arm is the same read the verdict query
+        # one branch up takes.
+        invocation_match = _FILE_ALARM_MODE_RE.search(self.weekly_step)
+        self.assertIsNotNone(
+            invocation_match,
+            "the 'Check weekly workflows are not stale' step does not "
+            "invoke 'scripts/workflow_failure_notify.sh file-alarm' on "
+            "an executed line (see fact 4's test for the delegation "
+            "contract)",
+        )
+        self.assertRegex(
+            self.weekly_step,
+            _FILE_ALARM_ERROR_ARM_RE,
+            "the 'Check weekly workflows are not stale' step invokes "
+            "'scripts/workflow_failure_notify.sh file-alarm' without "
+            "carrying its exit into the error tally: the step runs "
+            "`set -uo pipefail` without `-e`, so a dead dedup query's "
+            "exit 1 is discarded - the stale weekly workflow is "
+            "detected and counted but never alarmed on, and no "
+            "tracker is filed (issue #1100, the run-48943069796 "
+            "guard's missing twin on the filing arm)",
         )
 
 

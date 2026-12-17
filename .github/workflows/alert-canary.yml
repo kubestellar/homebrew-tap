@@ -354,13 +354,23 @@ jobs:
                 # mode owns the dedup (failed-query-is-fatal), the
                 # label ensure, the frozen label set and the
                 # comment/create polarity. This step runs
-                # `set -uo pipefail` without `-e`, so the plain
-                # invocation does not abort the loop on a dead dedup -
-                # which is fine: the mode's failed-query-is-fatal
-                # contract prevents the duplicate filing the old
-                # inline shape allowed there (the pre-#972 class, and
-                # the exact surface the weekly tallies' error arm
-                # tracks). The body stays this step's own
+                # `set -uo pipefail` without `-e`, so the bare
+                # invocation's exit status would be discarded -
+                # which is NOT fine (#1100): the mode's
+                # failed-query-is-fatal contract prevents the
+                # duplicate filing the old inline shape allowed (the
+                # pre-#972 class), but on the dead-dedup side it
+                # means a detected stale weekly workflow files no
+                # tracker and lands in no tally (the #447 class in
+                # miniature: detected, counted, never alarmed on).
+                # The `|| { failed=1; weekly_error=... }` arm carries
+                # the mode's exit into the loop's error tally - the
+                # same read the verdict query one branch up takes -
+                # so a dead dedup reds the step, reds the summary
+                # record's WEEKLY_ERROR guard, and the canary's own
+                # detector chain files the canary tracker: the closed
+                # loop every other dead-query arm in this workflow
+                # already has. The body stays this step's own
                 # weekly-stale-body render (pinned by
                 # test_workflow_failure_notify_weekly_stale.sh),
                 # passed to the mode as the plain BODY env value.
@@ -372,7 +382,10 @@ jobs:
                 export WORKFLOW_NAME TITLE
                 BODY=$(scripts/workflow_failure_notify.sh weekly-stale-body)
                 export BODY
-                scripts/workflow_failure_notify.sh file-alarm
+                scripts/workflow_failure_notify.sh file-alarm || {
+                  failed=1
+                  weekly_error=$((weekly_error + 1))
+                }
                 ;;
             esac
           done
