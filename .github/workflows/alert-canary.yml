@@ -439,30 +439,37 @@ jobs:
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           # Dedup onto one stable title so a multi-day zombie comments
           # one issue instead of filing one per day: the same shape the
-          # liveness steps above use, through the tested
-          # check-existing-issue mode. The capture-then-strip read
-          # keeps the mode's exit 1 fatal under bash -e.
+          # liveness steps above use. The alarm-filing decision itself
+          # is delegated to the tested file-alarm mode of
+          # scripts/workflow_failure_notify.sh (issue #1084's workflow
+          # half): the mode owns the dedup (this script's own
+          # check-existing-issue invocation, failed-query-is-fatal),
+          # the label ensure, the frozen label set and the
+          # comment/create polarity, and prints action=comment|issue
+          # ahead of the gh call it describes (the #1028 write-ahead
+          # rule, now the mode's own tested contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's stuck_action output after the filing, so the
+          # record's vocabulary and the summary step's binding are
+          # unchanged. LABEL_DESCRIPTION carries this arm's own label
+          # description (the one inline copy that differed from the
+          # shared default).
           WORKFLOW_NAME="run stuck in queued and never started"
           TITLE="Workflow failure: $WORKFLOW_NAME"
-          export WORKFLOW_NAME
-          OUTPUT=$(scripts/workflow_failure_notify.sh check-existing-issue)
-          EXISTING=$(printf '%s\n' "$OUTPUT" | sed -n 's/^issue_number=//p')
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks and escaped quotes (the same string this step inlined verbatim before the file-alarm re-point); the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
           BODY="A workflow run has been \`queued\` with zero jobs for longer than the stuck threshold (${COUNT} run(s) currently match). A run that never starts has no conclusion, so no failure-based alert can see it; on a PR-gating workflow this silently blocks the merge with a pending check no gate can red. Find the stuck run(s): \`gh api \"repos/$REPOSITORY/actions/runs?status=queued&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .created_at] | @tsv'\`, then cancel each \`gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel\` (a maintainer step; agent tokens are denied the Actions write endpoints). See runbooks/scheduled-workflow-failure.md, the run-that-never-starts paragraph."
-          if [ -n "$EXISTING" ]; then
-            # The alarm branch's comment filing, written before the
-            # gh call it precedes (#1019's workflow half).
-            echo "stuck_action=comment" >> "$GITHUB_OUTPUT"
-            gh issue comment "$EXISTING" --repo "$REPOSITORY" --body "$BODY"
-          else
-            gh label create workflow-failure --repo "$REPOSITORY" \
-              --description "Automated: a workflow-failure class the alert gates cannot see" \
-              --color d93f0b 2>/dev/null || true
-            # The alarm branch's new-issue filing, written before the
-            # gh call it precedes (#1019's workflow half).
-            echo "stuck_action=issue" >> "$GITHUB_OUTPUT"
-            gh issue create --repo "$REPOSITORY" --title "$TITLE" \
-              --label "workflow-failure,kind/bug,lifecycle/frozen" --body "$BODY"
-          fi
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "stuck_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
       - name: Emit canary CI-observability summary

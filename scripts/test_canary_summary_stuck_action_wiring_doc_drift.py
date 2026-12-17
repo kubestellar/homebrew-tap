@@ -63,12 +63,32 @@ STUCK_ACTION_WIRED = True
 
 _STUCK_STEP_NAME = "- name: Check for stuck queued runs"
 
-# The stuck step's action write: echo "stuck_action=<vocab>" to
-# $GITHUB_OUTPUT. While unwired, no such line may exist in the step
-# (a write the summary step does not bind would be a dead hand-off
-# in the other direction).
+# The stuck step's action write: the write-ahead shape has two
+# landed forms. Before issue #1084's workflow half, the step wrote
+# the literal per-branch values inline (echo "stuck_action=comment"
+# / =issue before each gh filing call); since the re-point onto the
+# tested file-alarm mode, the step derives the leg from the mode's
+# own action= output line and writes it after the filing (the
+# write-ahead rule for the filing itself is now the mode's internal,
+# tested contract, pinned by
+# scripts/test_workflow_failure_notify_file_alarm.sh case 5). Both
+# the measured-clean literal (stuck_action=none before exit 0) and
+# the alarm-branch derived write count as the leg's write. While
+# unwired, no such line may exist in the step (a write the summary
+# step does not bind would be a dead hand-off in the other
+# direction).
 _STUCK_ACTION_WRITE_RE = re.compile(
-    r'echo "stuck_action=(none|issue|comment)" >> "\$GITHUB_OUTPUT"'
+    r'echo "stuck_action=(none|issue|comment|\$ALARM_ACTION)"'
+    r' >> "\$GITHUB_OUTPUT"'
+)
+
+# The alarm branch's derivation of the leg from the file-alarm mode's
+# output: the step strips the mode's action= line into ALARM_ACTION
+# before writing it, so a mode that stopped emitting the line writes
+# an empty leg (caught by the summary step's fail-fast vocabulary
+# guard) rather than a silently stale one.
+_STUCK_ACTION_DERIVATION_RE = re.compile(
+    r"s/\^action=//p"
 )
 
 # The summary step's env binding for the leg.
@@ -193,6 +213,28 @@ class CanarySummaryStuckActionWiringDocDriftTests(unittest.TestCase):
             "_STUCK_STEP_NAME in "
             "scripts/test_canary_summary_stuck_action_wiring_doc_drift.py "
             "in the same PR",
+        )
+
+    def test_alarm_action_comes_from_the_file_alarm_mode(self):
+        # Issue #1084's workflow half: the alarm branch's filing
+        # decision is delegated to the tested file-alarm mode, and the
+        # leg the record carries must be derived from the mode's own
+        # action= output line rather than a hand-copied per-branch
+        # literal - the #1082 class fired exactly there (a branch the
+        # hand-copy forgot to write read unknown forever). The
+        # derivation is pinned in the same direction: the strip of the
+        # mode's action= line must sit between the mode invocation and
+        # the stuck_action write.
+        if not STUCK_ACTION_WIRED:
+            self.skipTest("the leg is unwired; the derivation is vacuous")
+        text = self.stuck_step
+        self.assertRegex(
+            text,
+            _STUCK_ACTION_DERIVATION_RE,
+            "the stuck step's alarm branch no longer derives its "
+            "action leg from the file-alarm mode's action= output "
+            "line; a hand-copied per-branch literal re-opens the "
+            "#1082 write-coverage class the mode exists to close",
         )
 
 
