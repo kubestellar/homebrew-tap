@@ -51,7 +51,7 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1105 tests at the
+# "unit tests + drift check": all scripts/test_*.py (1110 tests at the
 # 2026-12-17 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
@@ -71,12 +71,20 @@ python3 -u scripts/validate_formulae.py Formula
 
 # "lint shell scripts" (actionlint.yml): same flags CI uses
 shellcheck -x -P scripts scripts/*.sh
+
+# "Verify PR Title" (pr-verifier.yml): same check the PR gate runs
+PR_TITLE='fix: correct typo' scripts/verify_pr_title.sh
 ```
 
 The two summary wrappers (`scripts/unittest_summary.sh`,
 `scripts/run_shell_tests.sh`) are the same entry points the workflow steps
 delegate to, so they print the same `UNITTEST_SUMMARY:` /
-`RUN_SHELL_TESTS_SUMMARY:` outcome records CI emits. The 100% coverage
+`RUN_SHELL_TESTS_SUMMARY:` outcome records CI emits, and
+`scripts/verify_pr_title.sh` prints the same
+`VERIFY_PR_TITLE_SUMMARY:` record the "Validate PR title" step emits
+(`status` `pass`/`fail` plus the bounded `title_length`) — the fixed
+command form is `PR_TITLE='<your title>' scripts/verify_pr_title.sh`,
+exiting 0 with the pass record on a title the gate accepts. The 100% coverage
 ratchet applies to `scripts/` as a whole — a new helper imported by a
 discovered test is included in the denominator, which is why the
 `requirements-dev.txt` install comes first.
