@@ -17,10 +17,13 @@
 # regression-tested scripts/startup_failure_patrol.sh (see
 # scripts/test_startup_failure_patrol.sh); only the orchestration - dedup
 # via workflow_failure_notify.sh check-existing-issue, the same mode the
-# alert workflow and alert-canary.yml already use - is inline here.
-# Labels on auto-filed issues mirror the alert workflow's:
-# `workflow-failure`, `kind/bug`, and `lifecycle/frozen` so stale.yml
-# cannot auto-close an unresolved burst-tracking issue.
+# alert workflow and alert-canary.yml already use - is inline here, with
+# the alarm-filing decision itself delegated to that script's tested
+# file-alarm mode (issue #1092's slice B, the same re-point the five
+# alert-canary.yml sites took). Labels on auto-filed issues mirror the
+# alert workflow's: `workflow-failure`, `kind/bug`, and
+# `lifecycle/frozen` so stale.yml cannot auto-close an unresolved
+# burst-tracking issue.
 #
 # Deliberately not gated on `conclusion == 'failure'`: the burst class's
 # runs conclude `startup_failure`, which the alert workflow's gate can
@@ -98,59 +101,44 @@ jobs:
             echo "Found existing issue #${EXISTING}"
           fi
 
-      - name: Comment on existing issue
-        if: steps.list.outputs.run_count != '0' && steps.check.outputs.exists == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ steps.check.outputs.issue_number }}
-          PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        # Body rendering delegated to scripts/startup_failure_patrol.sh
-        # patrol-body (regression-tested) rather than inlined here, so
-        # the markdown contract survives edits.
-        run: |
-          BODY_FILE="$GITHUB_WORKSPACE/startup-failure-patrol-comment.md"
-          scripts/startup_failure_patrol.sh patrol-body \
-            < "$GITHUB_WORKSPACE/patrol-runs.tsv" > "$BODY_FILE"
-
-          gh issue comment "$ISSUE_NUMBER" \
-            --repo "$REPOSITORY" \
-            --body-file "$BODY_FILE"
-
-          rm -f "$BODY_FILE"
-
-      - name: Ensure label exists
-        if: steps.list.outputs.run_count != '0' && steps.check.outputs.exists == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          gh label create "workflow-failure" \
-            --repo "$REPOSITORY" \
-            --description "Automated: scheduled or main-branch workflow failed" \
-            --color "d93f0b" \
-            2>/dev/null || true
-
-      - name: Open new issue
-        if: steps.list.outputs.run_count != '0' && steps.check.outputs.exists == 'false'
+      - name: File or comment on the burst-tracking issue
+        if: steps.list.outputs.run_count != '0'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           PATROL_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # The alarm-filing decision (issue #1092's slice B, the
+        # #1084/#1087/#1091/#1095 family): the former three steps
+        # (Comment on existing issue / Ensure label exists / Open new
+        # issue) hand-copied the same dedup-then-file block the seven
+        # alert-canary.yml sites carried inline, so the patrol is the
+        # last workflow in the repository with an untested
+        # comment-vs-create branch split across three steps keyed on
+        # steps.check.outputs.exists. The tested file-alarm mode of
+        # scripts/workflow_failure_notify.sh owns that whole decision:
+        # its own check-existing-issue invocation keeps a dead dedup
+        # query fatal (exit 1 with no action line, so under this
+        # step's bash -e a dead query still reds the job instead of
+        # filing a duplicate tracker), it ensures the label, applies
+        # the frozen label set, and prints action=comment|issue ahead
+        # of the gh call it describes (the #1028 write-ahead rule,
+        # pinned by scripts/test_workflow_failure_notify_file_alarm.sh).
+        # The body stays this step's own patrol-body render from the
+        # tsv (tested by scripts/test_startup_failure_patrol.sh),
+        # passed to the mode as the plain BODY env value; the TITLE is
+        # the tracker title the audit's search and
+        # scripts/lib_burst_close_rules.py's BURST_TRACKER_TITLE key
+        # on, identical on both branches. The summary step's
+        # PATROL_ACTION expression keeps deriving from
+        # steps.check.outputs.exists, so the `check` step above stays.
         run: |
-          BODY_FILE="$GITHUB_WORKSPACE/startup-failure-patrol-issue.md"
+          WORKFLOW_NAME="pull_request_target startup_failure burst"
           TITLE="Workflow failure: pull_request_target startup_failure burst"
-
-          scripts/startup_failure_patrol.sh patrol-body \
-            < "$GITHUB_WORKSPACE/patrol-runs.tsv" > "$BODY_FILE"
-
-          gh issue create \
-            --repo "$REPOSITORY" \
-            --title "$TITLE" \
-            --label "workflow-failure,kind/bug,lifecycle/frozen" \
-            --body-file "$BODY_FILE"
-
-          rm -f "$BODY_FILE"
+          export WORKFLOW_NAME TITLE
+          BODY="$(scripts/startup_failure_patrol.sh patrol-body \
+            < "$GITHUB_WORKSPACE/patrol-runs.tsv")"
+          export BODY
+          scripts/workflow_failure_notify.sh file-alarm
 
       - name: Comment resolution on existing issue for a clean window
         # The burst-tracking issue's own close condition ("closes when

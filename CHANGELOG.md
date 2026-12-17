@@ -2030,6 +2030,17 @@ alert-failure step suites gained derivation pins, and
 `docs/slo.md`/`runbooks/scheduled-workflow-failure/README.md` restate
 the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
 (three new derivation/delegation tests).
+- `startup-failure-patrol.yml`'s three burst-filing steps (`Comment on
+  existing issue`, `Ensure label exists`, `Open new issue`) are merged
+  into one `File or comment on the burst-tracking issue` step that
+  delegates the dedup-then-file decision to the tested `file-alarm`
+  mode of `scripts/workflow_failure_notify.sh` (issue #1092's slice B,
+  the #1084 workflow-half family): the mode owns the
+  failed-query-is-fatal dedup, the label ensure, the frozen label set
+  and the comment/create polarity, while the step keeps its own
+  `patrol-body` render and the tracker title the close audit keys on.
+  The `check` step stays (the clean-window resolution step and the
+  summary's `PATROL_ACTION` derivation read `steps.check.outputs.exists`).
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
