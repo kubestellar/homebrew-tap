@@ -250,6 +250,48 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   [#479](https://github.com/kubestellar/homebrew-tap/pull/479), closing the
   `workflows` permission gap previously tracked here and in
   [#425](https://github.com/kubestellar/homebrew-tap/issues/425).
+- **Formula CI health** also has a structured-summary record for the
+  `brew-audit-and-install` job's own namesake step, the one every later
+  per-step record in this section descends from:
+  `scripts/brew_audit_all.sh` (the "brew audit --strict (all formulae)"
+  step) emits a bounded `BREW_AUDIT_SUMMARY:` line
+  (status/formula_count/warned_count/failed_formula — no exporter, no
+  external data flow) on both the pass and fail paths, since
+  [#544](https://github.com/kubestellar/homebrew-tap/pull/544)
+  (2026-09-23; scripts-only, the step already ran the script). Reading
+  the record when triaging a red `Homebrew CI` run: `warned_count` is
+  the number of formulae absorbed by the known `redundant_version`
+  false-positive tolerance ([#515](https://github.com/kubestellar/homebrew-tap/pull/515)'s
+  ruling - a warning is not a failure), `failed_formula` names the
+  first stem that failed outside that tolerance, and
+  `failed_formula` `null` with a non-zero `warned_count` is the
+  all-absorbed pass shape. The line is the step's only aggregate
+  outcome record: everything above it in the log is per-formula
+  `::group::` blocks. Verified live on scheduled run
+  [49992296066](https://github.com/kubestellar/homebrew-tap/actions/runs/49992296066)
+  (one line per matrix OS).
+- **PR-gate health** (the merge-gate context `Verify PR Title` serves)
+  has the matching structured-summary record for its gate:
+  `scripts/verify_pr_title.sh` (the "Validate PR title" step of
+  `pr-verifier.yml`) emits a bounded `VERIFY_PR_TITLE_SUMMARY:` line
+  (status/title_length — no exporter, no external data flow) on both
+  the accept and reject exit paths, since
+  [#735](https://github.com/kubestellar/homebrew-tap/pull/735)
+  (2026-10-13; scripts-only, the step's `run: scripts/verify_pr_title.sh`
+  call site is unchanged, so the record needed no workflow half).
+  `title_length` is a bounded integer rather than the title text
+  (which may be arbitrary), so the record stays a fixed grep-able
+  shape. Reading the record when triaging a red `Verify PR Title`
+  check: `status` `fail` is the gate rejecting the title, and the
+  record line is that rejection's only fixed-shape observable — the
+  check's other output is the free-text `::error::` annotation and the
+  help block, so a grep across a fork PR's awaiting-approval runs
+  (where the red may have scrolled away) still finds every verdict.
+  Verified live on run
+  [50009565757](https://github.com/kubestellar/homebrew-tap/actions/runs/50009565757)
+  (pass leg) and rejected-title run
+  [49332752153](https://github.com/kubestellar/homebrew-tap/actions/runs/49332752153)
+  (fail leg).
 - **Formula fuzz health** has the matching structured-summary record:
   `fuzz.yml`'s "Emit CI-observability summary" step (`if: always()`, so it
   now runs even when an earlier step in the job fails) runs

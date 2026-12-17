@@ -2994,4 +2994,21 @@ suites in the same PR) remains for a workflows-capable lane.
   alert-health paragraph names the measured states in the same
   change, so the triage paragraph's `clean`/`failing` entries match
   what the step writes (issue #1082).
+- `docs/slo.md` + `CONTRIBUTING.md`: indexed the two live summary
+  records that had no documentation surface (issue #1097) -
+  `VERIFY_PR_TITLE_SUMMARY` (emitted by `scripts/verify_pr_title.sh`
+  on every `pr-verifier.yml` run since #735, 2026-10-13) and
+  `BREW_AUDIT_SUMMARY` (emitted by `scripts/brew_audit_all.sh` on
+  every `brew-ci.yml` run since #544, 2026-09-23). `docs/slo.md`
+  gains one structured-summary entry per record (the brew-audit
+  bullet names the `warned_count`/#515 tolerance and the
+  `failed_formula` triage legs; the PR-gate bullet names the
+  reject-path record as the failed title check's only fixed-shape
+  observable), `CONTRIBUTING.md`'s local-gates section gains the
+  title check's reproduction command and the record it prints, and
+  the new both-directions suite
+  `scripts/test_summary_record_doc_index_drift.py` derives each
+  record's wired state from the tree (`run:`-line invocation of its
+  script in its workflow, scoped past the paths-filter mentions that
+  would mask an unwiring) and holds every doc surface to it.
 
