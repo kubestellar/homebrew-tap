@@ -1996,6 +1996,29 @@ the inline block hand-copied. The dedup-read, wiring and step-output
 pinning suites were updated in the same change, and
 `docs/slo.md`/`runbooks/scheduled-workflow-failure/README.md` restate
 the action leg's landed shape.
+- The four remaining inline alarm-filing call sites of
+`alert-canary.yml` no longer hand-copy the alarm-filing decision:
+the alert-liveness step (`Check alert workflow ran in last 24h`), the
+alert-health step (`Check the alert workflow's runs are succeeding`),
+the patrol-liveness step (`Check startup-failure patrol ran in last
+24h`) and the weekly-stale loop's stale arm each re-point their
+`if [ -n "$EXISTING" ]; then gh issue comment ... else gh label create
+... gh issue create ... fi` block at the tested `file-alarm` mode of
+`scripts/workflow_failure_notify.sh` (issue #1084's workflow half,
+sites 2-5 of the 7 it tracks). Each step keeps what is step-specific -
+its own action-leg key (`action`, `alert_failure_action`,
+`patrol_liveness_action`, derived from the mode's `action=` output
+line; the weekly arm keeps only its tallies), its status/count
+writes, its exit polarity and its own body render - while the mode
+owns the dedup (failed-query-is-fatal), the label ensure, the frozen
+label set and the comment/create polarity. With all five
+alert-canary sites re-pointed, no `check-existing-issue` invocation
+remains in the workflow, so `test_alert_canary_dedup_read_doc_drift.py`
+now pins the `file-alarm` read; the runwide-action, patrol-action and
+alert-failure step suites gained derivation pins, and
+`docs/slo.md`/`runbooks/scheduled-workflow-failure/README.md` restate
+the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
+(three new derivation/delegation tests).
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and

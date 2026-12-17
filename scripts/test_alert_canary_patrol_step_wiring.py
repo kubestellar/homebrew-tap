@@ -44,14 +44,22 @@ Pinned facts (each enforced only once the step exists):
    not an inline rewrite;
 5. zero runs is fatal: the step keeps the ``exit 1`` so a dead patrol
    reds the canary job, not just files an issue;
-6. dedup goes through the tested ``check-existing-issue`` mode with
+6. dedup goes through the tested filing modes with
    ``WORKFLOW_NAME="Startup Failure Patrol"``: the same title the
    alert workflow's patrol arm files for a failing patrol run, so a
    dead patrol and a failing patrol share one tracker instead of
-   opening a second one;
-7. the issue/comment/label block carries the ``workflow-failure``,
+   opening a second one. Since issue #1084's workflow half re-pointed
+   the filing at the tested ``file-alarm`` mode, the dedup query
+   itself lives inside the mode (its own
+   ``check-existing-issue`` invocation, failed-query-is-fatal), so
+   the pin is the title the step exports ahead of the mode's
+   invocation plus the invocation itself;
+7. the alarm the step files carries the ``workflow-failure``,
    ``kind/bug`` and ``lifecycle/frozen`` labels the alert workflow's
    arm uses, so stale.yml cannot auto-close a dead-patrol alarm.
+   Since the re-point, the label literal lives in the mode's sourced
+   file (``scripts/notify-modes/file-alarm.sh``), so the pin reads
+   it there.
 
 Standard-library ``unittest`` only, matching the wiring-state suites;
 discovered by ``scripts/unittest_summary.sh``'s ``test_*.py`` glob from
@@ -66,6 +74,10 @@ from lib_alert_canary_step import step_body
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
+# The tested file-alarm mode's sourced file, where the label literal
+# lives since issue #1084's workflow half moved the filing decision
+# out of the step.
+_FILE_ALARM_MODE_FILE = REPO_ROOT / "scripts" / "notify-modes" / "file-alarm.sh"
 
 STEP_NAME = "- name: Check startup-failure patrol ran in last 24h"
 
@@ -86,8 +98,25 @@ _BODY_MODE_RE = re.compile(
 # Fact 6: the dedup call with the alert arm's patrol title.
 DEDUP_TITLE = 'WORKFLOW_NAME="Startup Failure Patrol"'
 
-# Fact 7: the label set on the alarm the step files.
+# Fact 7: the label set on the alarm the step files. Since issue
+# #1084's workflow half re-pointed the filing at the tested file-alarm
+# mode, the label set lives in the mode's own sourced file (whose
+# suite pins it), so the pin here walks the step through the mode: the
+# step must invoke file-alarm on an executed line, and the label set
+# is the mode's frozen contract.
 ALARM_LABELS = (
+    '--label "workflow-failure,kind/bug,lifecycle/frozen"'
+)
+
+# Issue #1084's workflow half: the filing invocation delegated to the
+# tested file-alarm mode on an executed line (a comment-only mention
+# counts for nothing).
+FILE_ALARM_MODE = "scripts/workflow_failure_notify.sh file-alarm"
+
+# The label set the file-alarm mode applies to every alarm it files
+# (the mode's own frozen contract; pinned here so fact 7 keeps its
+# meaning with the label literal no longer in the step).
+MODE_ALARM_LABELS = (
     '--label "workflow-failure,kind/bug,lifecycle/frozen"'
 )
 
@@ -209,7 +238,12 @@ class AlertCanaryPatrolStepWiringTests(unittest.TestCase):
         # Fact 6: WORKFLOW_NAME="Startup Failure Patrol" is the same
         # title the alert workflow's patrol arm files, so a dead patrol
         # dedups onto the tracker a failing patrol already opened
-        # rather than opening a second one.
+        # rather than opening a second one. Since issue #1084's
+        # workflow half re-pointed the filing at the tested file-alarm
+        # mode, the dedup itself lives inside the mode (its own
+        # check-existing-issue invocation, failed-query-is-fatal), so
+        # the pin here is the title the step exports ahead of the
+        # mode's invocation.
         self.assertIn(
             DEDUP_TITLE,
             self.step_text,
@@ -220,21 +254,29 @@ class AlertCanaryPatrolStepWiringTests(unittest.TestCase):
             "files for a failing run",
         )
         self.assertIn(
-            "check-existing-issue",
+            FILE_ALARM_MODE,
             self.step_text,
             "the patrol-liveness step does not call the tested "
-            "check-existing-issue mode for dedup: an inline query would "
-            "re-open the dead-dedup-query class that mode closes",
+            "file-alarm mode for its filing decision: an inline "
+            "dedup-and-file block would re-open both the "
+            "dead-dedup-query class and the #1082 write-coverage "
+            "class the mode closes",
         )
 
     def test_alarm_carries_the_frozen_labels(self):
         self._skip_while_unwired("labels")
         # Fact 7: the label set mirrors the alert workflow's arm, so
         # stale.yml cannot auto-close an unresolved dead-patrol alarm.
+        # Since issue #1084's workflow half re-pointed the filing at
+        # the tested file-alarm mode, the label literal lives in the
+        # mode's sourced file (scripts/notify-modes/file-alarm.sh),
+        # so the pin reads it there while the step's own invocation
+        # is pinned by fact 6 above.
+        mode_text = _FILE_ALARM_MODE_FILE.read_text(encoding="utf-8")
         self.assertIn(
-            ALARM_LABELS,
-            self.step_text,
-            "the patrol-liveness step does not label its issue "
+            MODE_ALARM_LABELS,
+            mode_text,
+            "the file-alarm mode no longer labels its issue "
             "workflow-failure,kind/bug,lifecycle/frozen: without "
             "lifecycle/frozen the stale bot can silently auto-close a "
             "dead-patrol alarm (the label set the alert workflow's own "
