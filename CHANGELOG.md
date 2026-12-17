@@ -1944,6 +1944,19 @@ to navigate all three concerns at once; the split gives a ruling
 change, a walk change and a CLI change separate files to land in.
 - Split `runbooks/scheduled-workflow-failure.md` (1515 lines, 18 touching PRs in one week) into a directory: an index page plus one page per section (`immediate_triage.md`, `incident_class_correlated.md`, `closing_the_loop.md`), every heading anchor reachable from the index, the old file left as a redirect stub. The doc-drift suites read the split pages through the new `scripts/lib_runbook_pages.py` so their needles keep matching wherever a section lives (#1047).
 - The six doc-drift suites that carried local `_reflow_safe` copies (two of them also local `_invocation_lines`) now import the shared `reflow_safe` / `invocation_lines` helpers from `scripts/lib_wiring_doc_drift.py`, the library extracted for exactly these helpers: `test_patrol_fix_verification_doc_drift.py`, `test_patrol_first_run_recurrence_doc_drift.py`, `test_stuck_alarm_runbook_target_doc_drift.py`, `test_stuck_alarm_stub_resolution_doc_drift.py`, `test_check_workflow_step_outputs_doc_drift.py`, `test_check_workflow_paths_pr_parity_wiring_doc_drift.py`. Every pinned constant keeps its name and value (issue #1085); the standalone-runnable docstring claim the local copies carried is dropped with them, verified falsified by the importing siblings.
+- The `Check for stuck queued runs` step of `alert-canary.yml` no longer
+hand-copies the alarm-filing decision inline: its `if [ -n "$EXISTING" ]`
+comment-or-create block is re-pointed at the tested `file-alarm` mode of
+`scripts/workflow_failure_notify.sh` (the first of the 7 call sites issue
+#1084 tracked). The step keeps its own action-leg key (`stuck_action`,
+derived from the mode's `action=` output line), its
+`LABEL_DESCRIPTION` override (the one label description that differed
+from the shared default) and its exit polarity; the mode now owns the
+dedup, the label ensure, the frozen label set and the write-ahead rule
+the inline block hand-copied. The dedup-read, wiring and step-output
+pinning suites were updated in the same change, and
+`docs/slo.md`/`runbooks/scheduled-workflow-failure/README.md` restate
+the action leg's landed shape.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and

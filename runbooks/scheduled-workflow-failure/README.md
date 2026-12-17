@@ -195,9 +195,12 @@ binding reads as unmeasured, not as a measured did-nothing; a
 missing binding, not a filed-nothing. **Both halves have landed: the
 stuck step writes `stuck_action=` to `$GITHUB_OUTPUT` on every
 non-error exit path — `stuck_action=none` on the measured-clean exit
-(before `exit 0`), `stuck_action=comment` before the alarm branch's
-comment on the existing tracker, `stuck_action=issue` before its
-new-issue branch — and the summary step's `env:` binds
+(before `exit 0`); on the alarm branch the filing itself is
+delegated to the tested `file-alarm` mode of
+`scripts/workflow_failure_notify.sh` (issue #1084's workflow half),
+whose own write-ahead contract prints `action=comment`/`action=issue`
+ahead of the gh call it describes and which the step derives its
+`stuck_action` leg from — and the summary step's `env:` binds
 `STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}`,
 so every wired canary run carries the arm's measured action in the one
 grep-able record line.** The dead-query arm writes no action (only

@@ -557,8 +557,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `stuck_action: unknown` is a missing binding, not a filed-nothing.
   Both halves have landed: the stuck step writes `stuck_action=` to
   `$GITHUB_OUTPUT` on every non-error exit path (`none` on the
-  measured-clean exit, `comment`/`issue` on the alarm branch's two
-  filings, each before the exit or gh call it precedes) and the
+  measured-clean exit; on the alarm branch the filing is delegated
+  to the tested `file-alarm` mode, whose own write-ahead contract
+  prints `action=comment`/`action=issue` ahead of the gh call it
+  describes, and the step derives its `stuck_action` leg from that
+  line) and the
   summary step binds `STUCK_ACTION` from it, so every wired canary
   run carries the arm's measured action in the one grep-able record
   line (a step that died before any branch ran still reads the
