@@ -104,43 +104,36 @@ jobs:
           FAILED_JOBS=$(scripts/workflow_failure_notify.sh failed-jobs)
           echo "failed_jobs=${FAILED_JOBS}" >> "$GITHUB_OUTPUT"
 
-      - name: Comment on existing issue
-        if: steps.check.outputs.exists == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ steps.check.outputs.issue_number }}
-          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
-          RUN_URL: ${{ github.event.workflow_run.html_url }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          FAILED_JOBS: ${{ steps.details.outputs.failed_jobs }}
-        # Body rendering is delegated to scripts/workflow_failure_notify.sh
-        # (regression-tested by scripts/test_workflow_failure_notify.sh)
-        # rather than inlined here, so the markdown contract survives edits.
-        run: |
-          BODY_FILE="$GITHUB_WORKSPACE/workflow-failure-comment.md"
-          scripts/workflow_failure_notify.sh comment-body > "$BODY_FILE"
-
-          gh issue comment "$ISSUE_NUMBER" \
-            --repo "$REPOSITORY" \
-            --body-file "$BODY_FILE"
-
-          rm -f "$BODY_FILE"
-
-      - name: Ensure label exists
-        if: steps.check.outputs.exists == 'false'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          gh label create "workflow-failure" \
-            --repo "$REPOSITORY" \
-            --description "Automated: scheduled or main-branch workflow failed" \
-            --color "d93f0b" \
-            2>/dev/null || true
-
-      - name: Open new issue
-        if: steps.check.outputs.exists == 'false'
+      - name: File or comment on the workflow-failure issue
+        # The alarm-filing decision (issue #1092's slice C, the
+        # #1084/#1087/#1091/#1095/#1102 family): the former three
+        # steps (Comment on existing issue / Ensure label exists /
+        # Open new issue) hand-copied the same dedup-then-file block
+        # the five alert-canary.yml sites and the patrol's burst arm
+        # carried inline. The tested file-alarm mode of
+        # scripts/workflow_failure_notify.sh owns that whole decision:
+        # its own check-existing-issue invocation keeps a dead dedup
+        # query fatal (exit 1 with no action line, so under this
+        # step's bash -e a dead query still reds the job instead of
+        # filing a duplicate tracker), it ensures the label, applies
+        # the frozen label set, and prints action=comment|issue ahead
+        # of the gh call it describes (the #1028 write-ahead rule,
+        # pinned by scripts/test_workflow_failure_notify_file_alarm.sh).
+        # This site's two branches render DIFFERENT bodies
+        # (comment-body vs issue-body), which is why the re-point
+        # waited for the mode's per-branch COMMENT_BODY/ISSUE_BODY
+        # overrides (PR #1101, the tracker's named script half): both
+        # bodies render here from the same tested modes (each pinned
+        # by scripts/test_workflow_failure_notify.sh) and pass to the
+        # mode as the branch's override, BODY stays the required
+        # shared default (the comment arm's body - the shorter of the
+        # two). The title is the dedup key the check step's
+        # search and the audit share, identical on both branches.
+        # The `check` step stays: its passthrough output feeds
+        # nothing else now, but the failed-jobs `details` step's
+        # output does, and the check step's own echo keeps the
+        # found-issue line in the job log; deleting it would only
+        # re-inline the dedup this delegation exists to remove.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -149,19 +142,13 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           WORKFLOW_FILE: ${{ github.event.workflow_run.path }}
           FAILED_JOBS: ${{ steps.details.outputs.failed_jobs }}
-        # Body rendering is delegated to scripts/workflow_failure_notify.sh
-        # (regression-tested by scripts/test_workflow_failure_notify.sh)
-        # rather than inlined here, so the markdown contract survives edits.
         run: |
-          BODY_FILE="$GITHUB_WORKSPACE/workflow-failure-issue.md"
           TITLE="Workflow failure: ${WORKFLOW_NAME}"
-
-          scripts/workflow_failure_notify.sh issue-body > "$BODY_FILE"
-
-          gh issue create \
-            --repo "$REPOSITORY" \
-            --title "$TITLE" \
-            --label "workflow-failure,kind/bug,lifecycle/frozen" \
-            --body-file "$BODY_FILE"
-
-          rm -f "$BODY_FILE"
+          export TITLE
+          COMMENT_BODY="$(scripts/workflow_failure_notify.sh comment-body)"
+          export COMMENT_BODY
+          ISSUE_BODY="$(scripts/workflow_failure_notify.sh issue-body)"
+          export ISSUE_BODY
+          BODY="$COMMENT_BODY"
+          export BODY
+          scripts/workflow_failure_notify.sh file-alarm

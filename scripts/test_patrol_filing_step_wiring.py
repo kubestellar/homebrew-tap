@@ -55,6 +55,7 @@ import unittest
 from pathlib import Path
 
 from lib_burst_close_rules import BURST_TRACKER_TITLE
+from lib_filing_step import step_body
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PATROL_WORKFLOW = (
@@ -63,22 +64,11 @@ PATROL_WORKFLOW = (
 
 STEP_NAME = "- name: File or comment on the burst-tracking issue"
 
-# The step's own step-slicing (the lib_alert_canary_step convention,
-# bound to this workflow's grammar): from the step's ``- name:`` line
-# to the next ``- name:`` bullet or job key at the same or lower
-# indentation.
-_STEP_END_RE = re.compile(r"\n(      - name: |    [a-zA-Z])")
-
 
 def _step_body(workflow_text: str) -> str:
-    start = workflow_text.find(STEP_NAME)
-    if start == -1:
-        return ""
-    tail = workflow_text[start:]
-    end = _STEP_END_RE.search(tail[1:])
-    if end:
-        return tail[: end.start() + 1]
-    return tail
+    """The shared step slicer (``lib_filing_step``), bound to this
+    suite's step name."""
+    return step_body(workflow_text, STEP_NAME)
 
 
 # Fact 2: the delegation, on an executed line (a comment-only mention

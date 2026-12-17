@@ -586,8 +586,10 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   plain-capture `check-existing-issue` invocation keeps the mode's
   exit 1 fatal, so a dead dedup query reds the canary instead of reading
   as *no open issue* and filing a duplicate `workflow-failure` issue —
-  the same contract the alert workflow and the patrol carry and the
-  runbook's dead-dedup-query paragraph describes.
+  the same contract the alert workflow and the patrol carry (all three
+  now delegate their filing decisions to the tested `file-alarm` mode,
+  issue #1084's workflow half complete across its 7 tracked sites) and
+  the runbook's dead-dedup-query paragraph describes.
   `scripts/test_alert_canary_dedup_read_doc_drift.py` pins this
   paragraph to the workflow's actual read shape in both directions,
   re-arming the pending wording if any future read reintroduces a
