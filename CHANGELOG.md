@@ -3066,4 +3066,16 @@ suites in the same PR) remains for a workflows-capable lane.
   the same PR) - the #1055 pointer class on the dead-dedup contract's
   runbook half, folded into the dedupe tracker (#1096) as the
   alert-canary component finding.
+- `alert-canary.yml`'s weekly-stale loop now carries the `file-alarm`
+  mode's exit status into the error tally (`|| { failed=1; weekly_error=...
+  }`, issue #1100): the step runs `set -uo pipefail` without `-e`, so the
+  bare invocation discarded a dead dedup query's exit 1 - a detected stale
+  weekly workflow filed no tracker and landed in no tally, and the run
+  exited green. The arm is the same read the verdict query one branch up
+  takes, so a dead filing reds the step, reds the summary record's
+  `WEEKLY_ERROR` guard, and the canary's own detector chain files the
+  canary tracker.
+- `scripts/test_alert_canary_summary_weekly_step_wiring.py` fact 5 pins
+  the arm (red-first: verified failing against the bare invocation), so
+  the discarded-exit shape cannot return unnoticed.
 

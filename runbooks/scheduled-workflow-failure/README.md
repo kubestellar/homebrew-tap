@@ -407,7 +407,15 @@ allows). The
 `scripts/test_workflow_failure_notify_weekly_stale.sh`) are the tested
 half the canary step calls: one `verdict=fresh|stale` line per
 weekly workflow, a failed query fatal, a workflow with no runs at all
-reported stale with `age_hours=unknown` — never fresh.
+reported stale with `age_hours=unknown` — never fresh. The per-file
+stale filing itself goes through the tested `file-alarm` mode, and
+its exit is carried into the loop's `weekly_error` tally (issue
+#1100: the step runs `set -uo pipefail` without `-e`, so the bare
+invocation once discarded a dead dedup query's exit 1 — a detected
+stale weekly workflow with no tracker filed and no red anywhere in
+the run). A dead filing dedup therefore aborts the filing *without*
+a duplicate tracker *and* lands in the tally, so the record's
+`WEEKLY_ERROR` guard reds the run.
 
 
 ## Known Recurring Failure Signatures
