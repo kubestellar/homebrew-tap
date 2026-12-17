@@ -198,7 +198,9 @@ assert_exit_code "dead-dedup files nothing" 0 "$filing_calls"
 # printed by a `printf` before the `"$gh_bin"` invocation on both
 # branches, and this suite pins the SOURCE ORDER, the same
 # source-pinning shape the doc-drift suites use for their contracts.
-source_text="$(cat "$SCRIPT")"
+# The per-mode split (issue #1077) moved the mode body into
+# scripts/notify-modes/file-alarm.sh; the pin follows the body.
+source_text="$(cat "$REPO_ROOT/scripts/notify-modes/file-alarm.sh")"
 comment_arm_order="$(printf '%s' "$source_text" | \
   awk '/printf .action=comment/{c=NR} /issue comment/{i=NR} END{print c" "i}')"
 comment_printf_line="${comment_arm_order%% *}"

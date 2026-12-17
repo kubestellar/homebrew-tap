@@ -188,13 +188,65 @@ def mode_requires(script_text: str) -> dict[str, list[str]]:
     return requires
 
 
+# A per-mode split dispatcher's delegation line, `. "${MODES_DIR}/<mode>.sh"`
+# (homebrew-tap #1077, the console-marketplace #1386 shape): the arm body
+# with its `require` calls lives in the sourced file.
+_DELEGATION_RE = re.compile(
+    r'^\s*\.\s+"\$\{MODES_DIR\}/([a-z0-9-]+)\.sh"', re.M
+)
+
+# The per-mode directory a split dispatcher's MODES_DIR points at, relative
+# to the dispatch script's own directory.
+_MODES_DIR_SUFFIX = "notify-modes"
+
+
+def _mode_file_requires(
+    root: Path, rel: str, script_text: str
+) -> dict[str, list[str]] | None:
+    """Required env vars per mode, read from a split's per-mode files.
+
+    Returns ``None`` when the dispatcher inlines mode bodies (no
+    ``${MODES_DIR}`` delegation lines), so the caller keeps the monolith
+    arm walk; a dispatcher that delegates to a missing mode file fails
+    loudly (the suites would fail too).
+    """
+    delegations = _DELEGATION_RE.findall(script_text)
+    if not delegations:
+        return None
+    modes_dir = root / Path(rel).parent / _MODES_DIR_SUFFIX
+    requires: dict[str, list[str]] = {}
+    for mode in delegations:
+        mode_file = modes_dir / f"{mode}.sh"
+        if not mode_file.is_file():
+            raise FileNotFoundError(
+                f"{rel} delegates mode '{mode}' to {mode_file}, which does "
+                "not exist (a mode file the dispatcher names must ship with "
+                "the dispatcher)"
+            )
+        body = mode_file.read_text(encoding="utf-8")
+        # A mode body is the arm's content de-indented one level: its
+        # `require VAR` lines belong to the mode, comment lines do not.
+        found: list[str] = []
+        for line in body.splitlines():
+            req = REQUIRE_RE.match(line)
+            if req:
+                found.append(req.group(1))
+        requires[mode] = found
+    return requires
+
+
 def script_requires(root: Path) -> dict[str, dict[str, list[str]]]:
     """Every mode script's mode -> required env vars, keyed by invocation path."""
     out: dict[str, dict[str, list[str]]] = {}
     for rel in MODE_SCRIPTS:
         path = root / rel
         if path.exists():
-            out[rel] = mode_requires(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            file_requires = _mode_file_requires(root, rel, text)
+            if file_requires is not None:
+                out[rel] = file_requires
+            else:
+                out[rel] = mode_requires(text)
     return out
 
 

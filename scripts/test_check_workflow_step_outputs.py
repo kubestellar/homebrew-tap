@@ -29,11 +29,13 @@ from __future__ import annotations
 
 import io
 import sys
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from shutil import copy as shutil_copy
+from shutil import copytree as shutil_copytree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -301,6 +303,30 @@ class CheckAllTests(unittest.TestCase):
 class RepoTests(unittest.TestCase):
     """The real tree: the gate's coverage statement, both directions."""
 
+    @staticmethod
+    def _copy_broken_tree(broken: str) -> Path:
+        """A temp tree: the real workflows, the run_count write removed.
+
+        The per-mode split (#1077) means the copy must also carry
+        scripts/notify-modes/, the per-mode files the dispatcher
+        delegates to.
+        """
+        import tempfile
+
+        td = tempfile.mkdtemp()
+        root = Path(td)
+        (root / ".github" / "workflows").mkdir(parents=True)
+        (root / "scripts").mkdir(parents=True)
+        (root / ".github" / "workflows" / "alert-canary.yml").write_text(
+            broken, encoding="utf-8"
+        )
+        for s in gate.MODE_SCRIPTS:
+            shutil_copy(REPO_ROOT / s, root / s)
+        notify_modes = REPO_ROOT / "scripts" / "notify-modes"
+        if notify_modes.is_dir():
+            shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+        return root
+
     def test_real_tree_reports_exactly_the_run_count_dead_read(self):
         # Flipped by #1034's workflow half: the pre-fix tree carried
         # exactly one dead hand-off - the #971 wiring's run_count
@@ -326,19 +352,43 @@ class RepoTests(unittest.TestCase):
         self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
         broken = text.replace(write_ahead, "", 1)
         self.assertNotEqual(broken, text, "the write removal must change the file")
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / ".github" / "workflows").mkdir(parents=True)
-            (root / "scripts").mkdir(parents=True)
-            (root / ".github" / "workflows" / "alert-canary.yml").write_text(broken, encoding="utf-8")
-            for s in gate.MODE_SCRIPTS:
-                shutil_copy(REPO_ROOT / s, root / s)
+        root = self._copy_broken_tree(broken)
+        try:
             violations = gate.check_all(root)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
         self.assertEqual(len(violations), 2, violations)
         self.assertTrue(
             all("steps.alert-liveness.outputs.run_count" in v for v in violations),
             violations,
         )
+
+    def test_delegated_mode_file_missing_fails_loudly(self):
+        # The per-mode split (#1077): a dispatcher that delegates to a mode
+        # file the tree does not carry fails loudly instead of crediting
+        # every mode with an empty key set (reads would resolve to nothing,
+        # the vacuous-pass shape the gates exist to prevent).
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "scripts").mkdir(parents=True)
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(
+                (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(
+                    encoding="utf-8"
+                ),
+                encoding="utf-8",
+            )
+            for s in gate.MODE_SCRIPTS:
+                shutil_copy(REPO_ROOT / s, root / s)
+            notify_modes = REPO_ROOT / "scripts" / "notify-modes"
+            if notify_modes.is_dir():
+                shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+            for p in (root / "scripts" / "notify-modes").glob("*.sh"):
+                p.unlink()
+            with self.assertRaises(FileNotFoundError):
+                gate.script_mode_keys(root)
 
     def test_main_ok_path_when_tree_is_clean(self):
         with redirect_stdout(io.StringIO()) as out:
@@ -353,15 +403,12 @@ class RepoTests(unittest.TestCase):
         write_ahead = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
         self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
         broken = text.replace(write_ahead, "", 1)
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            (root / ".github" / "workflows").mkdir(parents=True)
-            (root / "scripts").mkdir(parents=True)
-            (root / ".github" / "workflows" / "alert-canary.yml").write_text(broken, encoding="utf-8")
-            for s in gate.MODE_SCRIPTS:
-                shutil_copy(REPO_ROOT / s, root / s)
+        root = self._copy_broken_tree(broken)
+        try:
             with redirect_stderr(io.StringIO()) as err:
                 self.assertEqual(gate.main(["--root", str(root)]), 1)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
         self.assertIn("workflow step-output gate: FAIL", err.getvalue())
         self.assertIn("steps.alert-liveness.outputs.run_count", err.getvalue())
 

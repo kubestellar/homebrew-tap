@@ -205,7 +205,14 @@ def _mjs_import_deps(rel: str, specifiers: set[str]) -> set[str]:
 def transitive_deps(root: Path, rel: str) -> set[str]:
     """Direct helpers a referenced script pulls in (one level only)."""
     deps: set[str] = set()
-    body = (root / rel).read_text(encoding="utf-8", errors="replace")
+    target = root / rel
+    if target.is_dir():
+        # A referenced directory (a per-mode split's mode directory, #1077)
+        # is not a script: it has no helpers of its own to walk, and reading
+        # it as a file would crash the gate. Its contents are covered by the
+        # workflow's own paths filter as a directory probe.
+        return deps
+    body = target.read_text(encoding="utf-8", errors="replace")
     if rel.endswith(".sh"):
         deps.update(f"{SCRIPTS_DIR}/{name}" for name in LIB_SOURCE_RE.findall(body))
         # A shell-out like `"$PYTHON" "$REPO_ROOT/scripts/x.py"` (#830).

@@ -329,6 +329,21 @@ class RepoTests(unittest.TestCase):
             self.assertIn("WEEKLY_FILE", v)
             self.assertIn("weekly-stale", v)
 
+    def test_delegated_mode_file_missing_fails_loudly(self):
+        # The per-mode split (#1077): a dispatcher that delegates to a mode
+        # file the tree does not carry fails loudly instead of reading a
+        # vacuously empty require list (the vanished-corpus polarity the
+        # lockstep gate's empty-glob rule carries).
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _copy_tree(root)
+            for p in (root / "scripts" / "notify-modes").glob("*.sh"):
+                p.unlink()
+            with self.assertRaises(FileNotFoundError):
+                gate.script_requires(root)
+
     def test_main_ok_path_on_real_tree(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 0)
@@ -364,6 +379,12 @@ def _copy_tree(root: Path, workflow_override: dict[str, str] | None = None) -> N
         (root / ".github" / "workflows" / wf.name).write_text(body, encoding="utf-8")
     for s in gate.MODE_SCRIPTS:
         shutil_copy(REPO_ROOT / s, root / s)
+    # The per-mode split (#1077): the dispatcher delegates to
+    # scripts/notify-modes/<mode>.sh, so the copied tree needs the
+    # mode files the dispatcher names or _mode_file_requires fails.
+    notify_modes = REPO_ROOT / "scripts" / "notify-modes"
+    if notify_modes.is_dir():
+        shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
 
 
 class BranchCoverageTests(unittest.TestCase):
@@ -492,6 +513,12 @@ def shutil_copy(src: Path, dst: Path) -> None:
     import shutil
 
     shutil.copy(src, dst)
+
+
+def shutil_copytree(src: Path, dst: Path) -> None:
+    import shutil
+
+    shutil.copytree(src, dst)
 
 
 if __name__ == "__main__":
