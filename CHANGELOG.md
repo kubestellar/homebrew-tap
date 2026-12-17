@@ -1106,6 +1106,44 @@ suite count to 1048.
 - Added `docs/postmortems/README.md` index listing the tap's two postmortems (2026-08-31 P2 brew-ci Linux untrusted-tap outage; 2026-01-29 P3 nightly-clobber stable-channel defect) with date, severity, one-line summary, and status
 - Linked the postmortems index from the README Operations section so it is one hop from the front door
 - `scripts/workflow_failure_notify.sh` gained a tested `file-alarm` mode: the alarm-filing decision (dedup onto the existing tracker, or ensure the `workflow-failure` label and file a new issue) that 7 inline copies of the same `if [ -n "$EXISTING" ]; then gh issue comment ... else gh label create ... gh issue create ... fi` block carry across `alert-canary.yml`, `startup-failure-patrol.yml` and `scheduled-workflow-failure-issue.yml`. The mode prints `action=comment` or `action=issue` (plus `issue_number=` on the comment branch) ahead of the gh call it describes, so the write-ahead discipline issue #1082 found hand-copied per site is now assertable by a regression suite (`scripts/test_workflow_failure_notify_file_alarm.sh`). The workflow call sites are unchanged in this change; re-pointing them is the issue's follow-up half.
+- `scripts/test_postmortems_index_drift.py` (new, 9 checks): the
+  postmortems index (`docs/postmortems/README.md`) is now held to the
+  directory it indexes, in both directions. The suite derives the
+  postmortem set from `docs/postmortems/*.md` (excluding the README
+  itself) and fails when a postmortem has no table row (naming the
+  file), when a row's link target is not a postmortem in the
+  directory (naming the row), when a row covers via the index itself
+  or duplicates another row, when the index's completeness sentence
+  ("All N existing postmortems are `RESOLVED`") disagrees with the
+  table's count or its status cells, and when the one-hop surfaces a
+  responder follows (the repository README's link, the index's policy
+  and template links, each row's date and severity columns) drop or
+  degrade.
+- `docs/postmortems/README.md`: the completeness sentence now carries
+  the explicit count ("All 2 existing postmortems are `RESOLVED`")
+  instead of the hand-counted "Both", so the sentence is derivable
+  and the new gate can hold it to the table (the same
+  hand-copied-literal class the wiring suites' derivation pins
+  reject).
+- `CONTRIBUTING.md`: suite count carried 1090 -> 1101 (1092 after
+  the notify-mode split's two coverage tests landed mid-review; this
+  change's nine checks carry it the rest of the way).
+- Why: the index presents itself as the complete incident record for
+the directory and the repository README links it as "filed postmortems
+with date, severity, and one-line summaries", but nothing compared
+the table to the directory: no test named the index, and the 31
+existing doc-drift suites pin individual postmortems' claims without
+deriving the index's rows. A postmortem that landed without its index
+row would have shipped silently - the doc-lands-without-index-row
+class the console repository caught after seven hand-caught
+recurrences (console#25311's `docs-index-drift` suite), ruled on as
+accepted class kubestellar-mcp#1400 option A (source-driven drift
+gates for hand-maintained markdown inventories), whose cross-repo
+scope covers this repository. The severity policy routes every P1/P2
+incident, and every incident exceeding the 2-hour rollback budget, to
+a postmortem; this gate is what makes that routing visible to the
+responder the index is written for. Red-first verified in all eleven
+drift directions before landing.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
