@@ -1105,6 +1105,7 @@ suite count to 1048.
   landed tense in the same change.
 - Added `docs/postmortems/README.md` index listing the tap's two postmortems (2026-08-31 P2 brew-ci Linux untrusted-tap outage; 2026-01-29 P3 nightly-clobber stable-channel defect) with date, severity, one-line summary, and status
 - Linked the postmortems index from the README Operations section so it is one hop from the front door
+- `scripts/workflow_failure_notify.sh` gained a tested `file-alarm` mode: the alarm-filing decision (dedup onto the existing tracker, or ensure the `workflow-failure` label and file a new issue) that 7 inline copies of the same `if [ -n "$EXISTING" ]; then gh issue comment ... else gh label create ... gh issue create ... fi` block carry across `alert-canary.yml`, `startup-failure-patrol.yml` and `scheduled-workflow-failure-issue.yml`. The mode prints `action=comment` or `action=issue` (plus `issue_number=` on the comment branch) ahead of the gh call it describes, so the write-ahead discipline issue #1082 found hand-copied per site is now assertable by a regression suite (`scripts/test_workflow_failure_notify_file_alarm.sh`). The workflow call sites are unchanged in this change; re-pointing them is the issue's follow-up half.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

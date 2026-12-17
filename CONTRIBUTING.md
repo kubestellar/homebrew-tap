@@ -60,7 +60,7 @@ scripts/unittest_summary.sh
 coverage run --source=scripts -m unittest discover --buffer -s scripts -p 'test_*.py'
 python3 scripts/coverage_gate.py --min 100 --report-only
 
-# "unit tests + drift check": all scripts/test_*.sh (39 tests)
+# "unit tests + drift check": all scripts/test_*.sh (40 tests)
 bash scripts/run_shell_tests.sh
 
 # "unit tests + drift check": duplication ratchet (fails only above jscpd-baseline.json)
