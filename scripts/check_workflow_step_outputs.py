@@ -161,7 +161,6 @@ def _mode_arm_keys(script_text: str) -> dict[str, set[str]]:
     nested_open = re.compile(r"^\s+case\b")
     nested_close = re.compile(r"^\s+esac\b")
     arm_close = re.compile(r"^\s+;;")
-    emit = re.compile(r"""(?:printf|echo)\s+["']([A-Za-z0-9_-]+)=""")
     keys: dict[str, set[str]] = {}
     current: str | None = None
     depth = 0
@@ -183,9 +182,63 @@ def _mode_arm_keys(script_text: str) -> dict[str, set[str]]:
         if depth == 0 and arm_close.match(line):
             current = None
             continue
-        match = emit.search(line)
+        match = _EMIT_LINE_RE.search(line)
         if match:
             keys[current].add(match.group(1))
+    return keys
+
+
+# The literal key= emission line both walkers match (the monolith arm walk
+# and the per-mode file walk share it, so a mode's keys cannot differ by
+# which side of the split they were read from).
+_EMIT_LINE_RE = re.compile(r"""(?:printf|echo)\s+["']([A-Za-z0-9_-]+)=""")
+
+
+# A per-mode split dispatcher's delegation line, `. "${MODES_DIR}/<mode>.sh"`
+# (homebrew-tap #1077, the console-marketplace #1386 shape): the arm body
+# lives in the sourced file, so the emission lines must be read there.
+_DELEGATION_RE = re.compile(r'^\s*\.\s+"\$\{MODES_DIR\}/([a-z0-9-]+)\.sh"', re.M)
+
+# The per-mode directory a split dispatcher's MODES_DIR points at, relative
+# to the dispatch script's own directory (``$(dirname ...)/notify-modes``).
+_MODES_DIR_SUFFIX = "notify-modes"
+
+
+def _mode_file_keys(
+    root: Path, rel: str, script_text: str
+) -> dict[str, set[str]] | None:
+    """Keys emitted by a split dispatcher's per-mode files, by mode.
+
+    Returns ``None`` when the dispatcher inlines mode bodies (no
+    ``${MODES_DIR}`` delegation lines), so the caller keeps the
+    monolith arm walk; a tree whose dispatcher delegates but whose
+    mode file is missing fails loudly (it would fail the suites too).
+    """
+    delegations = _DELEGATION_RE.findall(script_text)
+    if not delegations:
+        return None
+    modes_dir = root / Path(rel).parent / _MODES_DIR_SUFFIX
+    keys: dict[str, set[str]] = {}
+    for mode in delegations:
+        mode_file = modes_dir / f"{mode}.sh"
+        if not mode_file.is_file():
+            raise FileNotFoundError(
+                f"{rel} delegates mode '{mode}' to {mode_file}, which does "
+                "not exist (a mode file the dispatcher names must ship with "
+                "the dispatcher)"
+            )
+        body = mode_file.read_text(encoding="utf-8")
+        # A mode body is the arm's content de-indented one level, with no
+        # arm header of its own: every literal key= emission line in the
+        # file belongs to the mode.
+        found = set()
+        for line in body.splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            match = _EMIT_LINE_RE.search(line)
+            if match:
+                found.add(match.group(1))
+        keys[mode] = found
     return keys
 
 
@@ -195,7 +248,12 @@ def script_mode_keys(root: Path) -> dict[str, dict[str, set[str]]]:
     for rel in MODE_SCRIPTS:
         path = root / rel
         if path.exists():
-            out[rel] = _mode_arm_keys(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            file_keys = _mode_file_keys(root, rel, text)
+            if file_keys is not None:
+                out[rel] = file_keys
+            else:
+                out[rel] = _mode_arm_keys(text)
     return out
 
 

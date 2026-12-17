@@ -364,6 +364,12 @@ def _copy_tree(root: Path, workflow_override: dict[str, str] | None = None) -> N
         (root / ".github" / "workflows" / wf.name).write_text(body, encoding="utf-8")
     for s in gate.MODE_SCRIPTS:
         shutil_copy(REPO_ROOT / s, root / s)
+    # The per-mode split (#1077): the dispatcher delegates to
+    # scripts/notify-modes/<mode>.sh, so the copied tree needs the
+    # mode files the dispatcher names or _mode_file_requires fails.
+    notify_modes = REPO_ROOT / "scripts" / "notify-modes"
+    if notify_modes.is_dir():
+        shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
 
 
 class BranchCoverageTests(unittest.TestCase):
@@ -492,6 +498,12 @@ def shutil_copy(src: Path, dst: Path) -> None:
     import shutil
 
     shutil.copy(src, dst)
+
+
+def shutil_copytree(src: Path, dst: Path) -> None:
+    import shutil
+
+    shutil.copytree(src, dst)
 
 
 if __name__ == "__main__":
