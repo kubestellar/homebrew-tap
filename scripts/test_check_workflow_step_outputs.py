@@ -363,6 +363,33 @@ class RepoTests(unittest.TestCase):
             violations,
         )
 
+    def test_delegated_mode_file_missing_fails_loudly(self):
+        # The per-mode split (#1077): a dispatcher that delegates to a mode
+        # file the tree does not carry fails loudly instead of crediting
+        # every mode with an empty key set (reads would resolve to nothing,
+        # the vacuous-pass shape the gates exist to prevent).
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / "scripts").mkdir(parents=True)
+            (root / ".github" / "workflows" / "alert-canary.yml").write_text(
+                (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(
+                    encoding="utf-8"
+                ),
+                encoding="utf-8",
+            )
+            for s in gate.MODE_SCRIPTS:
+                shutil_copy(REPO_ROOT / s, root / s)
+            notify_modes = REPO_ROOT / "scripts" / "notify-modes"
+            if notify_modes.is_dir():
+                shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+            for p in (root / "scripts" / "notify-modes").glob("*.sh"):
+                p.unlink()
+            with self.assertRaises(FileNotFoundError):
+                gate.script_mode_keys(root)
+
     def test_main_ok_path_when_tree_is_clean(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 0)

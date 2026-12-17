@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC1091  # the per-mode delegation targets live in the
+# directory the dispatcher resolves at run time (MODES_DIR); shellcheck
+# cannot follow a ${VAR} source path, and every mode file is shellcheck'd
+# directly by the actionlint shellcheck step's second invocation.
 # workflow_failure_notify.sh — render the markdown bodies used by
 # .github/workflows/scheduled-workflow-failure-issue.yml's "Comment on
 # existing issue" and "Open new issue" steps (applied in #441).

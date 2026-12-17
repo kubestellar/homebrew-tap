@@ -99,12 +99,12 @@ jobs:
         # -P scripts: resolve source paths relative to scripts/ so absolute-
         # from-repo-root and relative directives both resolve.
         # scripts/notify-modes/*.sh (the per-mode split, #1077) is sourced,
-        # never executed, so it carries no shebang: -S style keeps it honest
-        # without the executable-form findings a sourced file cannot satisfy.
+        # never executed, so it carries no shebang; the compgen guard keeps
+        # the step green on trees whose mode directory is absent.
         run: |
           shellcheck -x -P scripts scripts/*.sh
           if compgen -G "scripts/notify-modes/*.sh" > /dev/null; then
-            shellcheck -x -P scripts -S style scripts/notify-modes/*.sh
+            shellcheck -x -P scripts scripts/notify-modes/*.sh
           fi
 
       - name: Emit CI-observability summary

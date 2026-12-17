@@ -27,6 +27,10 @@
 # both directions, so the three lockstep sites stay held together
 # through the split.
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
+# shellcheck disable=SC1091  # the lib_emit_summary source path is resolved
+# from repo_root_notify at run time; the source= directive above names it
+# for readers, and lib_emit_summary.sh itself is shellcheck'd by the
+# actionlint step's first invocation.
 set -uo pipefail
 
 repo_root_notify="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

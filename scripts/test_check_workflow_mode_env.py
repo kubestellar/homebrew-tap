@@ -329,6 +329,21 @@ class RepoTests(unittest.TestCase):
             self.assertIn("WEEKLY_FILE", v)
             self.assertIn("weekly-stale", v)
 
+    def test_delegated_mode_file_missing_fails_loudly(self):
+        # The per-mode split (#1077): a dispatcher that delegates to a mode
+        # file the tree does not carry fails loudly instead of reading a
+        # vacuously empty require list (the vanished-corpus polarity the
+        # lockstep gate's empty-glob rule carries).
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _copy_tree(root)
+            for p in (root / "scripts" / "notify-modes").glob("*.sh"):
+                p.unlink()
+            with self.assertRaises(FileNotFoundError):
+                gate.script_requires(root)
+
     def test_main_ok_path_on_real_tree(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 0)
