@@ -46,7 +46,7 @@ The alert workflow itself is monitored by
 `Workflow failure: Open Issue on Scheduled Workflow Failure`. Check whether the
 workflow was disabled (60 days of inactivity) or its trigger list was broken.
 
-A red run of the alert workflow, the patrol, or the canary whose
+A red run of the alert workflow or the patrol whose
 `Check for existing open issue` step log says `gh issue list failed` is
 the **dead dedup query** mode: the dedup step's query itself failed
 (rate limit, API outage, expired token), and the step fails the job
@@ -54,7 +54,14 @@ instead of reporting `exists=false`. A dedup query that fails and reads
 as "no open issue" would have the workflow file a
 *duplicate* tracker/issue for something an open issue was already
 tracking, so the failed-query-is-fatal policy is deliberate — the same
-rule the canary's run-count query follows. Nothing was filed by that
+rule the canary's run-count query follows. The canary is in the same
+contract with no step of that name to open: its dedup runs inside the
+tested `file-alarm` mode each detector step invokes, so a red canary
+run's `gh issue list failed` diagnostic appears in the log of the
+detector step that invoked it, and the `CANARY_SUMMARY` record's
+`query_error` legs (`weekly_error` non-zero, `alert_failure_status:
+query_error`, `stuck_status: query_error` — the record-reading
+paragraph below) carry the dead-query state. Nothing was filed by that
 run; re-run the workflow (or wait for its next trigger) once the `gh`
 failure clears, and check whether the burst/failure it was about to
 dedup onto is still open before assuming it needs re-filing.
