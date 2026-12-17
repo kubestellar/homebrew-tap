@@ -24,6 +24,15 @@
 #   GH               - override the gh binary (used by tests)
 #   LABEL_DESCRIPTION - override the label's description (the one
 #                      inline copy that differed, the stuck arm's)
+#   COMMENT_BODY     - per-branch body override for the comment arm
+#                      (issue #1092 slice C's script half: a caller
+#                      whose two branches render DIFFERENT bodies -
+#                      scheduled-workflow-failure-issue.yml renders
+#                      comment-body vs issue-body - passes BODY as the
+#                      shared default plus these overrides instead of
+#                      pre-branching the call itself)
+#   ISSUE_BODY       - per-branch body override for the create arm
+#                      (same shape as COMMENT_BODY)
 # file-alarm performs the dedup (this script's own
 # check-existing-issue query, failed-query-is-fatal), then either
 # comments on the existing tracker or ensures the workflow-failure
@@ -55,6 +64,16 @@
   require WORKFLOW_NAME
   require TITLE
   require BODY
+  # Per-branch body overrides (issue #1092 slice C's script half):
+  # ${VAR:-"$BODY"} keeps BODY the required shared default - a caller
+  # that sets neither override keeps the pre-extension single-body
+  # behaviour byte-for-byte - while a caller whose branches render
+  # different bodies (the scheduled-workflow-failure-issue.yml shape)
+  # can delegate the branch choice instead of pre-branching the alarm
+  # call. Plain defaults, not require: the overrides are optional per
+  # the contract docs above.
+  comment_body="${COMMENT_BODY:-"$BODY"}"
+  issue_body="${ISSUE_BODY:-"$BODY"}"
   gh_bin="${GH:-gh}"
   # The dedup half is this script's own check-existing-issue mode
   # (its failed-query-is-fatal policy and its
@@ -77,7 +96,7 @@
     printf 'issue_number=%s\n' "$existing"
     "$gh_bin" issue comment "$existing" \
       --repo "$REPOSITORY" \
-      --body "$BODY"
+      --body "$comment_body"
   else
     printf 'action=issue\n'
     # The label-ensure half: idempotent (|| true), the shared
@@ -94,5 +113,5 @@
       --repo "$REPOSITORY" \
       --title "$TITLE" \
       --label "workflow-failure,kind/bug,lifecycle/frozen" \
-      --body "$BODY"
+      --body "$issue_body"
   fi
