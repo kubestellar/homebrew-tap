@@ -1144,6 +1144,16 @@ incident, and every incident exceeding the 2-hour rollback budget, to
 a postmortem; this gate is what makes that routing visible to the
 responder the index is written for. Red-first verified in all eleven
 drift directions before landing.
+- `scripts/test_workflow_failure_notify_alert_failure.sh` gained Cases
+  5b and 5c plus the `make_split_answer_stub_gh` helper: the
+  `alert-failure-count` mode's startup-query guards (the failed-query
+  arm and the unparsable `total_count` guard, both on the
+  `status=startup_failure` query) now have regression pins. The
+  kcov-merged report of run 50011579361 read both arms at zero
+  executions while their failure-side twins were covered - every
+  prior case answered both queries from one stub, so the first
+  query's arm always fired first. Red-first verified by mutation:
+  deadening either startup arm's exit fails exactly its new case.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
