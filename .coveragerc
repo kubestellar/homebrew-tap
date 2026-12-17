@@ -108,6 +108,15 @@ branch = True
 #     lib_wiring_doc_drift above. A silent regression here could let
 #     both suites' step-existence and step-shape pins drift while
 #     every suite keeps passing.
+#   * lib_filing_step.py - the shared filing-step slicer (the same
+#     one-step extraction, generic over the workflow) the two
+#     alarm-filing step-wiring suites import
+#     (test_patrol_filing_step_wiring.py for the patrol's burst arm,
+#     test_alert_workflow_filing_step_wiring.py for the alert
+#     workflow's filing arm, issue #1092's slices B and C), extracted
+#     when the second suite's inline copy of the first's 12-line
+#     helper tripped the jscpd ratchet (baseline 0). Same
+#     discovery-imported duty shape as lib_alert_canary_step above.
 #   * assemble_changelog.py - the changelog fold consumer (issue #1003,
 #     option A: complete the port of console's fragment convention with
 #     its consumer half). Invoked by .github/workflows/validate-formulae.yml
@@ -184,6 +193,7 @@ include =
     scripts/lib_wiring_doc_drift.py
     scripts/lib_gate_doc_drift.py
     scripts/lib_alert_canary_step.py
+    scripts/lib_filing_step.py
     scripts/check_workflow_mode_env.py
     scripts/assemble_changelog.py
     scripts/check_workflow_download_digests.py

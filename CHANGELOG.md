@@ -2041,6 +2041,18 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   `patrol-body` render and the tracker title the close audit keys on.
   The `check` step stays (the clean-window resolution step and the
   summary's `PATROL_ACTION` derivation read `steps.check.outputs.exists`).
+- `scheduled-workflow-failure-issue.yml`'s three filing steps
+  (`Comment on existing issue`, `Ensure label exists`, `Open new
+  issue`) are merged into one `File or comment on the
+  workflow-failure issue` step that delegates the dedup-then-file
+  decision to the tested `file-alarm` mode of
+  `scripts/workflow_failure_notify.sh` (issue #1092's slice C, the
+  last of the 7 tracked call sites): the two branch bodies render
+  from their tested `comment-body`/`issue-body` modes and pass as the
+  mode's per-branch `COMMENT_BODY`/`ISSUE_BODY` overrides (the
+  #1101 extension), `BODY` stays the required shared default, and the
+  mode owns the failed-query-is-fatal dedup, the label ensure, the
+  frozen label set and the comment/create polarity.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
