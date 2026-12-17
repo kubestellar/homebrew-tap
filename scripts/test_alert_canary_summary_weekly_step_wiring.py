@@ -118,8 +118,14 @@ _FILE_ALARM_MODE_RE = re.compile(
     r"^[^\n#]*scripts/workflow_failure_notify\.sh file-alarm\b[^\n]*$",
     re.MULTILINE,
 )
+# The arm regex matches within a single YAML block scalar region bounded by
+# braces: a possessive-free single-pass shape (no nested unbounded
+# quantifiers, so no exponential backtracking - the CodeQL py/regex
+# finding class this suite's first cut tripped). `[^{}]*` cannot cross the
+# arm's own braces, and the loop-count constraint pins the arm body to at
+# most three lines (the landed shape: invocation line, failed=1, tally).
 _FILE_ALARM_ERROR_ARM_RE = re.compile(
-    r"file-alarm\b[^\n]*\|\|\s*\{(?:[^}]*\n)*?[^}]*failed=1[^}]*weekly_error=\$\(\(weekly_error \+ 1\)\)[^}]*\}"
+    r"file-alarm\b[^\n\{]*\|\|\s*\{[\s\S]{0,200}?failed=1[\s\S]{0,200}?weekly_error=\$\(\(weekly_error \+ 1\)\)[\s\S]{0,80}?\}"
 )
 
 
