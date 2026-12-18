@@ -279,25 +279,19 @@
    mode; `scripts/test_event_caller_watch_table_doc_drift.py` pins
    the watch table to the five workflow files in both directions)
    counts the watch table's runs concluded `startup_failure` in a
-   26-hour window (`EVENT_CALLER_WINDOW_HOURS`, overridable). **No
-   workflow invokes the event-caller mode yet** — the workflow half
-   (one `Check for event-caller startup failures` step in
-   `startup-failure-patrol.yml` or `alert-canary.yml` reading the
-   count and filing on a detected window with the same dedup and
-   `file-alarm` shape the stuck step carries, plus the
-   `EVENT_CALLER_*` legs in the summary record) needs a
-   workflows-capable lane, because the wiring lives under
-   `.github/workflows/`. The record legs have landed record-side
-   first: `scripts/workflow_failure_notify.sh`'s `canary-summary`
-   mode reads `EVENT_CALLER_STATUS` / `EVENT_CALLER_RUN_COUNT` /
-   `EVENT_CALLER_ACTION` with the same absent-measurement polarity,
-   vocabulary and coherence guards the stuck legs carry (case 20 of
-   `scripts/test_workflow_failure_notify_canary_summary.sh`), and
-   `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
-   pins both halves to this recorded unwired state — the lane that
-   lands the step must bind the three legs and flip that suite's
-   constant in the same change. Until the step lands, the by-hand
-   backstop is the verbatim command:
+   26-hour window (`EVENT_CALLER_WINDOW_HOURS`, overridable). The
+   workflow half has landed: `alert-canary.yml`'s `Check for
+   event-caller startup failures` step reads the count and files on
+   a detected window with the same dedup and `file-alarm` shape the
+   stuck step carries, and the summary record binds the
+   `EVENT_CALLER_*` legs from the step's outputs (issue #1110's
+   wiring half; `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
+   pins both halves to the wired state in both directions). Read the
+   canary run's `CANARY_SUMMARY` record for the arm's legs when
+   triaging: `event_caller_status`/`event_caller_run_count` carry
+   the measurement (`clean`/`detected`/`query_error`), and
+   `event_caller_action` carries what the arm did. The by-hand
+   backstop command still works for a between-runs check:
 
    ```bash
    REPOSITORY=kubestellar/homebrew-tap bash scripts/startup_failure_patrol.sh event-caller-failure-count

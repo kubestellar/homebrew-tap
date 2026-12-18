@@ -508,6 +508,78 @@ jobs:
           echo "stuck_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Check for event-caller startup failures
+        # The event-caller leg (issue #1108's workflow half, the
+        # five event-triggered reusable-caller workflows the
+        # EVENT_CALLER_WATCH_TABLE enumerates): those workflows
+        # delegate their entire job body to kubestellar/infra
+        # reusables, so a stale pin, a callee contract change or a
+        # permissions reshape lands each triggering event as a
+        # zero-job startup_failure no detector in this repository
+        # can see - the alert's workflow_run arm never fires for a
+        # startup_failure source (console-kb#3980), list-runs is
+        # pull_request_target-only by design, the liveness table
+        # watches schedule:-bearing files only, and the stuck window
+        # holds runs that never concluded. The count comes from the
+        # tested event-caller-failure-count mode of
+        # scripts/startup_failure_patrol.sh (its 26-hour window is
+        # the mode's own default; EVENT_CALLER_WINDOW_HOURS
+        # overrides it), with the same capture-then-branch read and
+        # exit contract the stuck step carries: 0 on a successful
+        # query whether the count is zero or non-zero, 1 on a failed
+        # or unparsable query, which under this step's bash -e reds
+        # the canary instead of reading as a clean window.
+        # The status/count outputs are the record's event_caller
+        # legs (issue #1110's wiring half, the #1108 two-halves
+        # shape): written before the alarm branch so a detected or
+        # dead state still reaches the summary step below (the same
+        # write-ahead rule the stuck step's legs carry). The
+        # dead-query arm writes status=query_error before its exit 1
+        # and writes no action (only 'unknown' describes a query
+        # that died before any branch ran; the mode's coherence
+        # guard requires exactly that literal there).
+        # The event_caller_action output is the arm's action leg
+        # (#1019's record contract): 'none' on the measured-clean
+        # exit, 'comment'/'issue' before the alarm branch's two
+        # filings, each write ahead of the exit or gh call it
+        # precedes so it survives into steps.event-caller.outputs.
+        id: event-caller
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ! COUNT=$(scripts/startup_failure_patrol.sh event-caller-failure-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          COUNT=${COUNT#run_count=}
+          echo "Event-caller startup failures in the window: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "event_caller_action=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=detected" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          WORKFLOW_NAME="event-caller startup failure"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks; the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
+          BODY="A watched event-triggered workflow (one of add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) concluded \`startup_failure\` with zero jobs (${COUNT} run(s) in the 26-hour window). These workflows delegate their whole job body to kubestellar/infra reusables, so a stale pin, a callee contract change or a permissions reshape produces a run no failure-based alert can see. Find the runs: \`gh api \"repos/$REPOSITORY/actions/runs?status=startup_failure&per_page=100\" --jq '.workflow_runs[] | select(.name == \"Add Help Wanted Label\" or .name == \"Assignment Helper\" or .name == \"Copilot DCO\" or .name == \"Feedback Wanted\" or .name == \"Label Helper\") | [.id, .name, .created_at] | @tsv'\`, then confirm the zero-jobs signature on one (\`gh api repos/$REPOSITORY/actions/runs/RUN-ID/jobs --jq '.total_count'\` returns 0) and diff the workflow's \`uses:\` pin against kubestellar/infra. See runbooks/scheduled-workflow-failure.md, the event-caller class section."
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "event_caller_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
+          exit 1
+
       - name: Emit canary CI-observability summary
         # The canary's own outcome record (#839's wiring half, issue
         # #971): a bounded, stdout-only CANARY_SUMMARY line (the
@@ -583,6 +655,21 @@ jobs:
           # ran (the dead-query arm writes no action; the absent
           # measurement is not a measured did-nothing).
           STUCK_ACTION: ${{ steps.stuck.outputs.stuck_action || 'unknown' }}
+          # The event-caller arm's record legs (issue #1110's wiring
+          # half, the #1019 family's event-caller member, the record
+          # half #1111 landed first): what the event-caller step
+          # measured about the five event-triggered reusable-caller
+          # workflows' startup_failure window and DID about a
+          # detected one - the absent binding is the literal
+          # 'unknown', never a clean-looking value (the
+          # absent-measurement polarity every leg carries).
+          # Key-name mapping: the step writes status, count and
+          # event_caller_action, while the mode's env contract names
+          # are EVENT_CALLER_STATUS / EVENT_CALLER_RUN_COUNT /
+          # EVENT_CALLER_ACTION.
+          EVENT_CALLER_STATUS: ${{ steps.event-caller.outputs.status || 'unknown' }}
+          EVENT_CALLER_RUN_COUNT: ${{ steps.event-caller.outputs.count || 'unknown' }}
+          EVENT_CALLER_ACTION: ${{ steps.event-caller.outputs.event_caller_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the
