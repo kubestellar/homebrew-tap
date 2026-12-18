@@ -1238,11 +1238,17 @@ drift directions before landing.
   `none`, so the checked-nothing class stays distinguishable) and
   whose `watched_count` is derived at run time from the workflow's
   own watch list (never a pasted constant); the wiring doc-drift
-  suite holds the SLO row and the runbook paragraph to the unwired
-  state in both directions, so the workflow half's landing PR (one
-  `if: always()` summary step at the end of the `open-issue` job,
-  which needs a workflows-capable lane) must flip both wordings in
-  the same change.
+  suite holds the SLO row and the runbook paragraph to the actual
+  wiring state in both directions. The workflow half landed in the
+  same change as this entry: the filing step (`File or comment on the
+  workflow-failure issue`, now `id: file-alarm`) re-publishes the
+  `file-alarm` mode's write-ahead `action=` line to its
+  `$GITHUB_OUTPUT`, and one `if: always()` `Emit CI-observability
+  summary` step at the end of the `open-issue` job binds
+  `JOB_STATUS` from `job.status`, `JOB_NAME=alert-issue` and
+  `ALERT_ISSUE_ACTION` from that output, so every run of the dispatch
+  job — firing, failing or correctly gated out — leaves its record
+  line behind.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

@@ -761,19 +761,19 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   — so a gated-out job and a measured did-nothing stay
   distinguishable; `watched_count` is derived at run time from the
   workflow's own `on.workflow_run.workflows:` watch list (never a
-  pasted constant, the #810 lesson). **The record is not live yet**:
-  no `ALERT_ISSUE_SUMMARY:` record until the workflow half of #1113
-  lands — one `if: always()` summary step at the end of
-  `scheduled-workflow-failure-issue.yml`'s `open-issue` job (binding
-  `JOB_STATUS` from `job.status`, `JOB_NAME=alert-issue`, and
-  `ALERT_ISSUE_ACTION` from the filing step's re-published
-  `file-alarm` action line, the same #1019-family re-prefix every
-  canary detector step applies), which lives under
-  `.github/workflows/` and needs a workflows-capable lane or a
-  maintainer. `scripts/test_alert_issue_summary_wiring_doc_drift.py`
-  holds this entry to the unwired state in both directions: the
-  wiring PR that lands the step must drop this pending sentence in
-  the same change.
+  pasted constant, the #810 lesson). **The record is live**: the
+  `Emit CI-observability summary` step at the end of
+  `scheduled-workflow-failure-issue.yml`'s `open-issue` job (an
+  `if: always()` step binding `JOB_STATUS` from `job.status`,
+  `JOB_NAME=alert-issue`, and `ALERT_ISSUE_ACTION` from the filing
+  step's re-published `file-alarm` action line, the same
+  #1019-family re-prefix every canary detector step applies) invokes
+  the script on every run of the job, so a firing, failing or
+  correctly-gated-out run each leaves one grep-able record line
+  behind. `scripts/test_alert_issue_summary_wiring_doc_drift.py`
+  holds this entry to the wired state in both directions: a change
+  that unwires the step must restore the pending sentence in the
+  same change.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
