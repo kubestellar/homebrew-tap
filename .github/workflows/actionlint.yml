@@ -222,6 +222,19 @@ jobs:
         # dispatch-script pushes immediately.
         run: python3 scripts/check_mode_arm_lockstep.py
 
+      - name: Check canary-summary legs derived across all sites
+        # Gate for #1117 (applying the console-kb#4315 ruling): the
+        # CANARY_SUMMARY record's leg set was hand-assembled at four
+        # lockstep sites (the mode's ${LEG:-unknown} reads, the
+        # emit_ci_summary key list, the summary step's env map, the
+        # per-leg wiring drift suites), so a leg landing that missed a
+        # site passed every gate - the landed history's #1019/#1020,
+        # #1028/#1029, #978 and #1111/#1112 half-landings. Also runs
+        # from its regression suite's real-repo test in
+        # validate-formulae.yml; this step covers main-side
+        # script pushes immediately.
+        run: python3 scripts/check_canary_summary_legs.py
+
       - name: Emit CI-observability summary
         if: always()
         env:
