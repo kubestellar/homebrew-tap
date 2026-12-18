@@ -1193,6 +1193,31 @@ drift directions before landing.
   (the patrol/canary step filing on a detected window) needs a
   workflows-capable lane and is specced in that section.
 - The `CANARY_SUMMARY` record of `workflow_failure_notify.sh canary-summary` gained three `event_caller_*` legs (`status`, `run_count`, `action`) for the event-caller-failure-count detector window, each defaulting to `unknown` with the same vocabulary and coherence guards the stuck legs carry; the legs land record-side ahead of the workflow half, which is pinned unwired by a new drift suite.
+- `.github/workflows/alert-canary.yml`: the canary now carries the
+  `Check for event-caller startup failures` step (issue #1110's
+  wiring half, the #1108 two-halves shape), reading the tested
+  `event-caller-failure-count` mode of
+  `scripts/startup_failure_patrol.sh` over its 26-hour default
+  window and filing the deduplicated
+  `Workflow failure: event-caller startup failure` tracker through
+  the tested `file-alarm` mode on a detected window - the five
+  event-triggered reusable-caller workflows (add-help-wanted,
+  assignment-helper, copilot-dco, feedback, label-helper) that
+  delegate their whole job bodies to `kubestellar/infra` reusables
+  previously sat outside every automated startup-failure detector,
+  with only the runbook's by-hand backstop covering the class (the
+  recorded July 2026 four-run instance was found by a chance
+  Actions-API query, not a detector). The summary step's `env:`
+  binds the three `EVENT_CALLER_*` record legs from the step's
+  outputs (`EVENT_CALLER_STATUS`, `EVENT_CALLER_RUN_COUNT`,
+  `EVENT_CALLER_ACTION`, each falling back to the literal `unknown`),
+  so the one grep-able `CANARY_SUMMARY` line carries the arm's
+  measured window on every run; `EVENT_CALLER_LEGS_WIRED` flipped to
+  `True` in
+  `scripts/test_canary_summary_event_caller_wiring_doc_drift.py` and
+  the `docs/slo.md` / runbook manual-only caveats moved to the wired
+  tense in the same change, so the drift suite and the docs cannot
+  disagree about the state.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

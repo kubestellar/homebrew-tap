@@ -1190,33 +1190,27 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_event_caller_watch_table_doc_drift.py` pins the watch
   table to the five workflow files in both directions (a deleted
   file leaves a stale entry; a sixth event-triggered infra caller
-  lands un-enumerated). **No workflow invokes the mode yet**: the
-  workflow half (one `Check for event-caller startup failures` step
-  in `startup-failure-patrol.yml` or `alert-canary.yml` reading the
-  count and filing on a detected window with the same dedup and
-  `file-alarm` shape the stuck step carries, plus the `EVENT_CALLER_*`
-  legs in the summary record) needs a workflows-capable lane, because
-  the wiring lives under `.github/workflows/`. The record legs have
-  landed record-side first —
+  lands un-enumerated). The workflow half has landed too: the
+  `Check for event-caller startup failures` step of
+  `alert-canary.yml` reads the count and files on a detected window
+  with the same dedup and `file-alarm` shape the stuck step carries,
+  and the summary record binds the `EVENT_CALLER_*` legs from the
+  step's outputs (issue #1110's wiring half). The record legs carry
+  the same contract the script half established —
   `scripts/workflow_failure_notify.sh`'s `canary-summary` mode reads
   `EVENT_CALLER_STATUS` / `EVENT_CALLER_RUN_COUNT` /
   `EVENT_CALLER_ACTION` (each defaulting to the literal `unknown`,
   guarded by the vocabulary and status/count and status/action
   coherence checks the stuck legs established, case 20 of
-  `scripts/test_workflow_failure_notify_canary_summary.sh`), so the
-  binding the workflow half will supply is already held to the
-  contract; `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
-  pins both halves to the recorded unwired state. Until the step
-  lands, the
-  by-hand backstop and the manual triage shape are the runbook's 18th
-  numbered triage step
+  `scripts/test_workflow_failure_notify_canary_summary.sh`), and
+  `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
+  pins both halves to the wired state. The manual triage shape is
+  the runbook's 18th numbered triage step
   ([Immediate Triage](../runbooks/scheduled-workflow-failure/immediate_triage.md)),
-  and the coverage is exactly the by-hand command — grep a run's log
-  for `event-caller-failure-count` outside the test suite and you
-  find only this document and the runbook paragraph. This is the tap
-  port of console-kb#4311 / console#26039; the class is org-wide
-  because all five files are near-identical across the kubestellar
-  repositories.
+  and the by-hand command remains the between-runs backstop. This is
+  the tap port of console-kb#4311 / console#26039; the class is
+  org-wide because all five files are near-identical across the
+  kubestellar repositories.
 
 ## Recommendations (no backend configured)
 

@@ -46,14 +46,16 @@ REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 
-# The recorded wiring state (#25697 convention): False while the
-# workflow half is unlanded - no step invokes
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed (issue #1110's wiring, the #1108 two-halves
+# shape) - a step invokes
 # startup_failure_patrol.sh event-caller-failure-count and the
-# summary step binds none of the three EVENT_CALLER_* env vars from
-# an event-caller step's outputs. The lane that lands the workflow
-# half MUST flip this constant in the same change; a constant that
-# disagrees with the tree fails here in both directions.
-EVENT_CALLER_LEGS_WIRED = False
+# summary step binds all three EVENT_CALLER_* env vars from the
+# event-caller step's outputs. If the bindings are ever lost or a
+# leg renamed, this constant disagrees with the tree and the suite
+# fails here in both directions, so the recorded state cannot
+# silently rot.
+EVENT_CALLER_LEGS_WIRED = True
 
 _SUMMARY_STEP_NAME = "- name: Emit canary CI-observability summary"
 _EVENT_CALLER_STEP_NAME = "event-caller startup failures"
