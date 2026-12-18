@@ -3188,4 +3188,5 @@ suites in the same PR) remains for a workflows-capable lane.
   truncation-polarity refusal still fires on the single read. The
   step's 157 API calls drop to 137 and the verdict lines, summary
   records and exit codes are byte-identical (issue #1121).
+- The `ALERT_ISSUE_SUMMARY` record now lands on correctly-gated-out (skipped) alert dispatch runs too: the emit step moved from inside the gated `open-issue` job to a `needs`-based `if: always()` sibling job, because a step-level `if: always()` cannot cross a job-level gate and every green watched completion skipped the whole job (#1124).
 

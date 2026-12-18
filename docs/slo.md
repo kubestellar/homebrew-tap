@@ -767,13 +767,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   distinguishable; `watched_count` is derived at run time from the
   workflow's own `on.workflow_run.workflows:` watch list (never a
   pasted constant, the #810 lesson). **The record is live**: the
-  `Emit CI-observability summary` step at the end of
-  `scheduled-workflow-failure-issue.yml`'s `open-issue` job (an
-  `if: always()` step binding `JOB_STATUS` from `job.status`,
-  `JOB_NAME=alert-issue`, and `ALERT_ISSUE_ACTION` from the filing
-  step's re-published `file-alarm` action line, the same
-  #1019-family re-prefix every canary detector step applies) invokes
-  the script on every run of the job, so a firing, failing or
+  `alert-issue-summary` job of
+  `scheduled-workflow-failure-issue.yml` (a `needs: [open-issue]` +
+  `if: always()` sibling job — moved out of the `open-issue` job by
+  [#1124](https://github.com/kubestellar/homebrew-tap/issues/1124),
+  because a step-level `if: always()` cannot cross a job-level gate
+  and every green watched completion skipped the whole job, leaving
+  zero log lines — binding `JOB_STATUS` from
+  `needs.open-issue.result`, `JOB_NAME=alert-issue`, and
+  `ALERT_ISSUE_ACTION` from the `open-issue` job's re-published
+  `alert_issue_action` output, the same #1019-family re-prefix every
+  canary detector step applies) invokes the script on every
+  workflow_run completion, so a firing, failing or
   correctly-gated-out run each leaves one grep-able record line
   behind. `scripts/test_alert_issue_summary_wiring_doc_drift.py`
   holds this entry to the wired state in both directions: a change

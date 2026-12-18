@@ -30,14 +30,16 @@
 # measured did-nothing, the absent-measurement polarity every record
 # in this family carries).
 #
-# This script is invoked once per run from an "Emit CI-observability
-# summary" step of the workflow it records (JOB_NAME=alert-issue,
-# JOB_STATUS from job.status, ALERT_ISSUE_ACTION from the filing
-# step's re-published file-alarm action), analogous to
-# scan_summary.sh's usage in codeql.yml/scorecard.yml/stale.yml. The
-# wiring lives under .github/workflows/ and needs a workflows-capable
-# lane or a maintainer; scripts/test_alert_issue_summary_wiring_doc_drift.py
-# holds the unwired state in both directions until it lands.
+# This script is invoked once per run from the "Emit CI-observability
+# summary" step of the workflow's alert-issue-summary job (JOB_NAME=
+# alert-issue, JOB_STATUS from needs.open-issue.result, ALERT_ISSUE_
+# ACTION from the open-issue job's alert_issue_action output), the
+# needs + if: always() sibling-job shape #1124 moved the record to
+# after a step-level if: always() proved unable to cross the
+# job-level gate, analogous to scan_summary.sh's usage in
+# codeql.yml/scorecard.yml/stale.yml.
+# scripts/test_alert_issue_summary_wiring_doc_drift.py holds the
+# wired state in both directions.
 #
 # The summary line (and its $GITHUB_STEP_SUMMARY table) is emitted via
 # the shared scripts/lib_emit_summary.sh, which owns the JSON
@@ -52,10 +54,12 @@
 # Usage: JOB_STATUS=skipped JOB_NAME=alert-issue scripts/alert_issue_summary.sh
 #   Required inputs (fall back to "unknown" if unset, mirroring
 #   fuzz_summary.sh's outcome defaults):
-#     JOB_STATUS          - e.g. ${{ job.status }}: skipped (the gate
-#                           correctly rejected a green source run),
-#                           success (the job ran and every step
-#                           passed), failure (a step died)
+#     JOB_STATUS          - the dispatch job's result as the sibling
+#                           summary job binds it (needs.open-issue.result,
+#                           #1124): skipped (the gate correctly
+#                           rejected a green source run), success (the
+#                           job ran and every step passed), failure (a
+#                           step died), cancelled (a superseded run)
 #     JOB_NAME            - "alert-issue" (the one job this record
 #                           covers; the vocabulary guard refuses any
 #                           other value so a typo cannot emit a record
@@ -74,9 +78,10 @@
 #                           watched_count from the workflow's own
 #                           on.workflow_run.workflows: watch list.
 #
-# Exit status: 0 if JOB_STATUS is "success" or "skipped" (skipped is
-# this job's correct, by-design state for a green source run - the
-# record exists to name it, not to fail it), 1 otherwise.
+# Exit status: 0 if JOB_STATUS is "success", "skipped" (the dispatch
+# job's correct, by-design state for a green source run - the record
+# exists to name it, not to fail it) or "cancelled" (a superseded
+# dispatch), 1 otherwise.
 
 set -uo pipefail
 
@@ -177,10 +182,12 @@ emit_ci_summary ALERT_ISSUE_SUMMARY \
   action:str="$alert_issue_action" watched_count="$watched_count"
 
 # A skipped run is the job's correct state for a green source run (the
-# gate working as designed); only a failure reds the step. Any other
-# value (unknown included) also fails: an unmeasured status must never
-# read as a clean one.
+# gate working as designed) and a cancelled run is a superseded
+# dispatch, neither a summary failure - the #1114 family's exit
+# vocabulary (needs.<job>.result can carry either). Only a failure
+# reds the step. Any other value (unknown included) also fails: an
+# unmeasured status must never read as a clean one.
 case "$JOB_STATUS" in
-  success|skipped) exit 0 ;;
+  success|skipped|cancelled) exit 0 ;;
   *) exit 1 ;;
 esac
