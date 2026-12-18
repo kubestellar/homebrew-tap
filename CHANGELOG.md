@@ -1192,6 +1192,7 @@ drift directions before landing.
   its July instance, and the by-hand backstop; the workflow half
   (the patrol/canary step filing on a detected window) needs a
   workflows-capable lane and is specced in that section.
+- The `CANARY_SUMMARY` record of `workflow_failure_notify.sh canary-summary` gained three `event_caller_*` legs (`status`, `run_count`, `action`) for the event-caller-failure-count detector window, each defaulting to `unknown` with the same vocabulary and coherence guards the stuck legs carry; the legs land record-side ahead of the workflow half, which is pinned unwired by a new drift suite.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

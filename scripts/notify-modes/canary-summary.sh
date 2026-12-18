@@ -147,6 +147,36 @@
 #                       tracker records action "unknown" today (the
 #                       console #25766 class, this repository's 6th
 #                       sibling instance)
+#   EVENT_CALLER_STATUS - the event-caller step's status vocabulary
+#                       ("clean"/"detected"/"query_error"), or
+#                       "unknown" when not bound. The sixth detector
+#                       window: the event-caller-failure-count mode of
+#                       scripts/startup_failure_patrol.sh (the five
+#                       event-triggered reusable-caller workflows of
+#                       issue #1108's class), whose workflow half is
+#                       unwired today - the legs land record-side
+#                       first, the same order the stuck and
+#                       alert-health legs took, so the binding that
+#                       lands later is already held to the vocabulary.
+#   EVENT_CALLER_RUN_COUNT - the event-caller step's in-window
+#                       startup_failure count, or "unknown"
+#   EVENT_CALLER_ACTION - what the event-caller arm DID about its
+#                       window ("none" for a measured clean window it
+#                       filed nothing about, "comment" or "issue"
+#                       when it commented on or filed the event-caller
+#                       tracker), or "unknown" when not bound - never
+#                       "none": the absent binding is not a measured
+#                       did-nothing (the same polarity every action
+#                       leg carries). Guarded by
+#                       EVENT_CALLER_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "detected" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a
+#                       query that died before any branch ran). An
+#                       "unknown" action keeps every status, so the
+#                       guards are safe ahead of the workflow half
+#                       that will bind the env.
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -214,6 +244,24 @@
   # polarity the measurement legs carry: a dropped binding must
   # surface as unknown, not read as a measured did-nothing.
   stuck_action="${STUCK_ACTION:-unknown}"
+  # The event-caller window's legs (the #1019 family's event-caller
+  # member): the event-caller-failure-count mode of
+  # scripts/startup_failure_patrol.sh (issue #1108's five-workflow
+  # class) landed with no workflow invoking it, so no step writes
+  # these outputs yet - the legs land record-side first, exactly the
+  # order the stuck and alert-health legs took, so the binding that
+  # the workflow half will supply is already held to the vocabulary
+  # and coherence guards below. Each leg defaults to the literal
+  # "unknown" - never a clean-looking value - so an absent binding
+  # (today's every-run state until the workflow half lands) can
+  # never read as a measured clean window.
+  event_caller_status="${EVENT_CALLER_STATUS:-unknown}"
+  event_caller_run_count="${EVENT_CALLER_RUN_COUNT:-unknown}"
+  # The event-caller arm's action leg: the record must say what the
+  # arm DID, not only what it measured. The absent binding is the
+  # literal "unknown" - never "none" - the same polarity every
+  # action leg carries.
+  event_caller_action="${EVENT_CALLER_ACTION:-unknown}"
   # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
   # an out-of-vocabulary value is a caller bug, and the record must
   # not silently carry it as though it were measured. The guard fires
@@ -443,6 +491,94 @@
     echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_STATUS requires the STUCK_ACTION literal unknown (got '${stuck_action}')" >&2
     exit 1
   fi
+  # The event-caller window's guards, the same fail-fast contract the
+  # stuck legs carry: the legs read the step the workflow half
+  # (unwired today) will write, so a binding that half supplies must
+  # already be held to the vocabulary and the status/count and
+  # status/action coherence the stuck pair established - a typo'd or
+  # incoherent binding exits 1 without printing a record that reads
+  # as a run that happened.
+  case "$event_caller_status" in
+    clean|detected|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_STATUS '$event_caller_status' is not in the event-caller vocabulary (clean|detected|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The event-caller action leg's own vocabulary guard. The case
+  # spelling mirrors EVENT_CALLER_ACTION_VOCABULARY's members
+  # exactly.
+  case "$event_caller_action" in
+    none|issue|comment|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_ACTION must be one of ${EVENT_CALLER_ACTION_VOCABULARY} (got '${event_caller_action}')" >&2
+      exit 1
+      ;;
+  esac
+  # The count keeps the tallies' contract: a measured count is a
+  # non-negative integer, an absent one is the literal "unknown", and
+  # nothing else may parse as a count.
+  if [ "$event_caller_run_count" != "unknown" ]; then
+    case "$event_caller_run_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_RUN_COUNT must be a non-negative integer or 'unknown', got '$event_caller_run_count'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The status/count coherence, the same broken-hand-off class the
+  # stuck pair checks reject: a measured clean window has the count
+  # at zero, and a measured detected window has a non-zero count,
+  # because the step derives its status from the same count. A
+  # query_error status carries the literal "unknown" count (the
+  # query died before any count existed).
+  if [ "$event_caller_status" = "clean" ] && [ "$event_caller_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_STATUS 'clean' with EVENT_CALLER_RUN_COUNT '$event_caller_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$event_caller_status" = "detected" ] && [ "$event_caller_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_STATUS 'detected' with EVENT_CALLER_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$event_caller_status" = "query_error" ] && [ "$event_caller_run_count" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_STATUS 'query_error' with EVENT_CALLER_RUN_COUNT '$event_caller_run_count' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # every pair check above rejects): a measured event_caller_status
+  # pins what the arm's action leg may say, because the workflow
+  # half will write event_caller_action on the exit path its
+  # measurement selected - a clean window only reaches the arm that
+  # filed nothing (none), a detected window always reaches a filing
+  # arm (never none: the arm that measured a detected window and did
+  # nothing about it is the invisible-action shape this leg exists
+  # to prevent), and a query_error status never reached a filing
+  # branch (the arm died before acting, so only unknown can describe
+  # it). An unknown status keeps any action (the
+  # unbound-measurement case), the same one-sided rule every pair
+  # check carries.
+  if [ "$event_caller_status" = "clean" ]; then
+    case "$event_caller_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION none (got '${event_caller_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$event_caller_status" = "detected" ]; then
+    case "$event_caller_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a detected EVENT_CALLER_STATUS requires a filing EVENT_CALLER_ACTION, not none (got '${event_caller_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$event_caller_status" = "query_error" ] && [ "$event_caller_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error EVENT_CALLER_STATUS requires the EVENT_CALLER_ACTION literal unknown (got '${event_caller_action}')" >&2
+    exit 1
+  fi
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
@@ -522,6 +658,9 @@
     stuck_status:str="${stuck_status}" \
     stuck_run_count:str="${stuck_run_count}" \
     stuck_action:str="${stuck_action}" \
+    event_caller_status:str="${event_caller_status}" \
+    event_caller_run_count:str="${event_caller_run_count}" \
+    event_caller_action:str="${event_caller_action}" \
     window_hours="${WINDOW_HOURS:-24}" \
     action:str="${CANARY_ACTION:-unknown}"
   # A query_error (or an unexpected status value) must not read as a
@@ -547,6 +686,9 @@
     exit_code=1
   fi
   if [ "$stuck_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$event_caller_status" = "query_error" ]; then
     exit_code=1
   fi
   exit "$exit_code"

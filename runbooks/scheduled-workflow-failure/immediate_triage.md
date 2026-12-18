@@ -287,8 +287,17 @@
    `file-alarm` shape the stuck step carries, plus the
    `EVENT_CALLER_*` legs in the summary record) needs a
    workflows-capable lane, because the wiring lives under
-   `.github/workflows/`. Until it lands, the by-hand backstop is the
-   verbatim command:
+   `.github/workflows/`. The record legs have landed record-side
+   first: `scripts/workflow_failure_notify.sh`'s `canary-summary`
+   mode reads `EVENT_CALLER_STATUS` / `EVENT_CALLER_RUN_COUNT` /
+   `EVENT_CALLER_ACTION` with the same absent-measurement polarity,
+   vocabulary and coherence guards the stuck legs carry (case 20 of
+   `scripts/test_workflow_failure_notify_canary_summary.sh`), and
+   `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
+   pins both halves to this recorded unwired state — the lane that
+   lands the step must bind the three legs and flip that suite's
+   constant in the same change. Until the step lands, the by-hand
+   backstop is the verbatim command:
 
    ```bash
    REPOSITORY=kubestellar/homebrew-tap bash scripts/startup_failure_patrol.sh event-caller-failure-count

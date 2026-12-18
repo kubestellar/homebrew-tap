@@ -82,7 +82,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary clean exit" 0 "$code"
 assert_contains "canary-summary clean line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 line_count=$(printf '%s\n' "$output" | wc -l | tr -d ' ')
 if [ "$line_count" = "1" ]; then
   echo "OK (canary-summary clean single line)"
@@ -103,7 +103,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary stale exit" 0 "$code"
 assert_contains "canary-summary stale line" "$output" \
-  'CANARY_SUMMARY: {"status":"stale","run_count":"0","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"issue"}'
+  'CANARY_SUMMARY: {"status":"stale","run_count":"0","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"issue"}'
 
 output=$(env "${BASE_ENV[@]}" \
   CANARY_STATUS="stale" RUN_COUNT="0" CANARY_ACTION="comment" \
@@ -120,7 +120,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary query-error exit" 1 "$code"
 assert_contains "canary-summary query-error line" "$output" \
-  'CANARY_SUMMARY: {"status":"query_error","run_count":"unknown","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"skipped"}'
+  'CANARY_SUMMARY: {"status":"query_error","run_count":"unknown","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"skipped"}'
 
 # --- Case 4: unexpected status value — exit 1 ---
 output=$(env "${BASE_ENV[@]}" \
@@ -155,7 +155,7 @@ assert_contains "canary-summary step-summary heading" "$step_summary" \
 assert_contains "canary-summary step-summary status cell" "$step_summary" \
   "✅ pass"
 assert_contains "canary-summary step-summary keys row" "$step_summary" \
-  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Alert failure status | Alert failure count | Alert failure startup count | Alert failure action | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
+  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Alert failure status | Alert failure count | Alert failure startup count | Alert failure action | Stuck status | Stuck run count | Stuck action | Event caller status | Event caller run count | Event caller action | Window hours | Action |"
 # A failing status gets the ❌ icon, matching the shared table contract.
 : > "$summary_file"
 env "${BASE_ENV[@]}" \
@@ -237,7 +237,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary unbound-legs exit" 0 "$code"
 assert_contains "canary-summary unbound-legs line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"100","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 
 # --- Case 11 (#978): PATROL_LIVENESS is read — the dead hand-off
 # regression ---
@@ -384,7 +384,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs exit" 0 "$code"
 assert_contains "canary-summary all-legs line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"clean","stuck_run_count":"0","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 
 # --- Case 15 (#978): the step-summary table gains the new rows ---
 summary_file="$work_dir/step-summary-legs.md"
@@ -400,11 +400,11 @@ code=$?
 assert_exit_code "canary-summary step-summary legs exit" 0 "$code"
 step_summary="$(cat "$summary_file")"
 assert_contains "canary-summary step-summary legs keys row" "$step_summary" \
-  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Alert failure status | Alert failure count | Alert failure startup count | Alert failure action | Stuck status | Stuck run count | Stuck action | Window hours | Action |"
+  "| Status | Run count | Patrol liveness | Patrol liveness action | Weekly fresh | Weekly stale | Weekly error | Alert failure status | Alert failure count | Alert failure startup count | Alert failure action | Stuck status | Stuck run count | Stuck action | Event caller status | Event caller run count | Event caller action | Window hours | Action |"
 assert_contains "canary-summary step-summary legs patrol cell" "$step_summary" \
   "| success | unknown |"
 assert_contains "canary-summary step-summary legs stuck cell" "$step_summary" \
-  "| clean | 0 | unknown | 24 | none |"
+  "| clean | 0 | unknown | unknown | unknown | unknown | 24 | none |"
 
 # --- Case 16 (the stuck action leg, the console #25766 class): the
 # record says what the stuck arm DID, not only what it measured ---
@@ -505,7 +505,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs-plus-action exit" 0 "$code"
 assert_contains "canary-summary all-legs-plus-action line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"stuck","stuck_run_count":"2","stuck_action":"comment","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"stuck","stuck_run_count":"2","stuck_action":"comment","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 
 # --- Case 17 (the run-wide action leg's guards, issue #1028, the #1019
 # remainder): the CANARY_ACTION env has been in the mode's contract
@@ -688,7 +688,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs-plus-patrol-action exit" 0 "$code"
 assert_contains "canary-summary all-legs-plus-patrol-action line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"failure","patrol_liveness_action":"comment","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"failure","patrol_liveness_action":"comment","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 # --- 18f: the step-summary table gains the new column ---
 summary_file="$work_dir/step-summary-patrol-action.md"
 : > "$summary_file"
@@ -880,7 +880,7 @@ output=$(env "${BASE_ENV[@]}" \
 code=$?
 assert_exit_code "canary-summary all-legs-plus-alert-failure exit" 0 "$code"
 assert_contains "canary-summary all-legs-plus-alert-failure line" "$output" \
-  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"failing","alert_failure_count":"2","alert_failure_startup_count":"1","alert_failure_action":"comment","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","window_hours":24,"action":"none"}'
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"failing","alert_failure_count":"2","alert_failure_startup_count":"1","alert_failure_action":"comment","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","window_hours":24,"action":"none"}'
 # --- 19j: the step-summary table gains the four new columns ---
 summary_file="$work_dir/step-summary-alert-failure.md"
 : > "$summary_file"
@@ -896,7 +896,183 @@ step_summary="$(cat "$summary_file")"
 assert_contains "canary-summary step-summary alert-failure keys row" "$step_summary" \
   "| Weekly error | Alert failure status | Alert failure count | Alert failure startup count | Alert failure action | Stuck status |"
 assert_contains "canary-summary step-summary alert-failure cell" "$step_summary" \
-  "| failing | 2 | 1 | comment | unknown |"
+  "| failing | 2 | 1 | comment | unknown | unknown | unknown | unknown |"
+
+# --- Case 20 (the event-caller legs, the #1019 family's event-caller
+# member): the event-caller-failure-count mode of
+# scripts/startup_failure_patrol.sh (issue #1108's five-workflow
+# class) landed with no workflow invoking it, so these legs land
+# record-side first - exactly the order the stuck (case 13/16) and
+# alert-failure (case 19) legs took - so the binding the workflow
+# half will supply is already held to the vocabulary and the
+# coherence guards. The status vocabulary mirrors the patrol's own
+# detected-state reading: "clean" (count zero), "detected" (the
+# alarm state, a non-zero count - the count mode itself exits 0 on a
+# successful query whether the count is zero or non-zero, so the
+# step's status word carries the distinction), "query_error".
+# --- 20a: the absent binding reads unknown, never clean ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller absent exit" 0 "$code"
+assert_contains "canary-summary event-caller absent line" "$output" \
+  '"event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown"'
+# --- 20b: a measured clean window records the count and the
+# did-nothing ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="clean" EVENT_CALLER_RUN_COUNT="0" \
+  EVENT_CALLER_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller clean exit" 0 "$code"
+assert_contains "canary-summary event-caller clean line" "$output" \
+  '"event_caller_status":"clean","event_caller_run_count":"0","event_caller_action":"none"'
+# --- 20c: a detected window is the alarm state (the step that
+# measured it files and reds itself); the record marks it at info
+# level and exits 0 ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="4" \
+  EVENT_CALLER_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller detected exit" 0 "$code"
+assert_contains "canary-summary event-caller detected line" "$output" \
+  '"event_caller_status":"detected","event_caller_run_count":"4","event_caller_action":"issue"'
+# --- 20d: a dead event-caller query reds the record's step ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="unknown" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller dead-query exit" 1 "$code"
+assert_contains "canary-summary event-caller dead-query line" "$output" \
+  '"event_caller_status":"query_error"'
+# --- 20e: incoherent status/count bindings fail fast ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="clean" EVENT_CALLER_RUN_COUNT="4" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller incoherent clean exit" 1 "$code"
+assert_contains "canary-summary event-caller incoherent clean message" "$output" \
+  "EVENT_CALLER_STATUS 'clean' with EVENT_CALLER_RUN_COUNT '4'"
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="0" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller incoherent detected exit" 1 "$code"
+assert_contains "canary-summary event-caller incoherent detected message" "$output" \
+  "EVENT_CALLER_STATUS 'detected' with EVENT_CALLER_RUN_COUNT '0'"
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="0" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller incoherent query-error exit" 1 "$code"
+assert_contains "canary-summary event-caller incoherent query-error message" "$output" \
+  "EVENT_CALLER_STATUS 'query_error' with EVENT_CALLER_RUN_COUNT '0' (expected unknown)"
+# --- 20f: a non-integer count fails fast ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="four" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller non-integer count exit" 1 "$code"
+assert_contains "canary-summary event-caller non-integer count message" "$output" \
+  "EVENT_CALLER_RUN_COUNT must be a non-negative integer or 'unknown', got 'four'"
+assert_not_contains "canary-summary event-caller non-integer count no record" "$output" \
+  "CANARY_SUMMARY: {"
+# --- 20g: out-of-vocabulary status and action fail fast ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" EVENT_CALLER_STATUS="bogus" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller bogus status exit" 1 "$code"
+assert_contains "canary-summary event-caller bogus status message" "$output" \
+  "EVENT_CALLER_STATUS 'bogus' is not in the event-caller vocabulary"
+assert_not_contains "canary-summary event-caller bogus status no record" "$output" \
+  "CANARY_SUMMARY: {"
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" EVENT_CALLER_ACTION="cancel_clean" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller bogus action exit" 1 "$code"
+assert_contains "canary-summary event-caller bogus action message" "$output" \
+  "EVENT_CALLER_ACTION must be one of none|issue|comment|unknown (got 'cancel_clean')"
+assert_not_contains "canary-summary event-caller bogus action no record" "$output" \
+  "CANARY_SUMMARY: {"
+# --- 20h: status/action coherence, the broken-hand-off class ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="clean" EVENT_CALLER_RUN_COUNT="0" \
+  EVENT_CALLER_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller clean-issue exit" 1 "$code"
+assert_contains "canary-summary event-caller clean-issue message" "$output" \
+  "a clean EVENT_CALLER_STATUS requires EVENT_CALLER_ACTION none (got 'issue')"
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="4" \
+  EVENT_CALLER_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller detected-none exit" 1 "$code"
+assert_contains "canary-summary event-caller detected-none message" "$output" \
+  "a detected EVENT_CALLER_STATUS requires a filing EVENT_CALLER_ACTION, not none (got 'none')"
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" \
+  EVENT_CALLER_STATUS="query_error" EVENT_CALLER_RUN_COUNT="unknown" \
+  EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller query-error-comment exit" 1 "$code"
+assert_contains "canary-summary event-caller query-error-comment message" "$output" \
+  "a query_error EVENT_CALLER_STATUS requires the EVENT_CALLER_ACTION literal unknown (got 'comment')"
+# An unknown status keeps any action (the unbound-measurement case).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary event-caller unknown-status exit" 0 "$code"
+assert_contains "canary-summary event-caller unknown-status line" "$output" \
+  '"event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"comment"'
+# --- 20i: the fully-bound record, all six windows plus five action
+# legs ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="153" CANARY_ACTION="none" \
+  PATROL_LIVENESS="success" \
+  WEEKLY_FRESH="4" WEEKLY_STALE="0" WEEKLY_ERROR="0" \
+  ALERT_FAILURE_STATUS="failing" ALERT_FAILURE_COUNT="2" \
+  ALERT_FAILURE_STARTUP_COUNT="1" ALERT_FAILURE_ACTION="comment" \
+  STUCK_STATUS="clean" STUCK_RUN_COUNT="0" STUCK_ACTION="none" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="4" \
+  EVENT_CALLER_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary all-legs-plus-event-caller exit" 0 "$code"
+assert_contains "canary-summary all-legs-plus-event-caller line" "$output" \
+  'CANARY_SUMMARY: {"status":"pass","run_count":"153","patrol_liveness":"success","patrol_liveness_action":"unknown","weekly_fresh":"4","weekly_stale":"0","weekly_error":"0","alert_failure_status":"failing","alert_failure_count":"2","alert_failure_startup_count":"1","alert_failure_action":"comment","stuck_status":"clean","stuck_run_count":"0","stuck_action":"none","event_caller_status":"detected","event_caller_run_count":"4","event_caller_action":"comment","window_hours":24,"action":"none"}'
+# --- 20j: the step-summary table gains the three new columns ---
+summary_file="$work_dir/step-summary-event-caller.md"
+: > "$summary_file"
+env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  EVENT_CALLER_STATUS="detected" EVENT_CALLER_RUN_COUNT="4" \
+  EVENT_CALLER_ACTION="comment" \
+  GITHUB_STEP_SUMMARY="$summary_file" \
+  "$SCRIPT" canary-summary > /dev/null 2>&1
+code=$?
+assert_exit_code "canary-summary step-summary event-caller exit" 0 "$code"
+step_summary="$(cat "$summary_file")"
+assert_contains "canary-summary step-summary event-caller keys row" "$step_summary" \
+  "| Stuck action | Event caller status | Event caller run count | Event caller action | Window hours |"
+assert_contains "canary-summary step-summary event-caller cell" "$step_summary" \
+  "| detected | 4 | comment | 24 | none |"
 
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
