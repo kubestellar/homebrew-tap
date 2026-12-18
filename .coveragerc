@@ -169,6 +169,15 @@ branch = True
 #     onto it. Same discovery-imported duty shape as lib_gate_doc_drift
 #     above. A silent regression here could mis-slice a step for both
 #     gates at once while every suite keeps passing.
+#   * check_canary_summary_legs.py - the canary-summary leg-set
+#     derivation gate added for issue #1117 (applying the console-kb
+#     #4315 ruling: the record's leg set is hand-assembled at four
+#     lockstep sites - mode reads, record keys, workflow env map,
+#     wiring suites - and nothing derived them from each other; the
+#     landed history carries the half-landings the lockstep allowed,
+#     #1019/#1020, #1028/#1029, #978, #1111/#1112). A silent regression
+#     here could let the next leg landing miss a site and pass every
+#     gate again.
 #   * lib_runbook_pages.py - the split-runbook reader (issue #1047:
 #     runbooks/scheduled-workflow-failure.md became a directory, one
 #     page per section) that gives every doc-drift suite's RUNBOOK
@@ -201,6 +210,7 @@ include =
     scripts/lib_workflow_steps.py
     scripts/check_mode_arm_lockstep.py
     scripts/lib_runbook_pages.py
+    scripts/check_canary_summary_legs.py
 
 [report]
 show_missing = True

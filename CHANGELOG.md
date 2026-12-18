@@ -1249,6 +1249,7 @@ drift directions before landing.
   `ALERT_ISSUE_ACTION` from that output, so every run of the dispatch
   job — firing, failing or correctly gated out — leaves its record
   line behind.
+- Added `scripts/check_canary_summary_legs.py`, the canary-summary leg-set derivation gate (issue #1117, applying the kubestellar/console-kb#4315 ruling): the `CANARY_SUMMARY` record's leg set is now derived across the four hand-maintained sites - the mode's `${LEG:-unknown}` reads, the `emit_ci_summary` key list, the summary step's `env:` map in `alert-canary.yml`, and the per-leg wiring drift suite census - in both directions, with a committed ledger (`scripts/canary-summary-leg-ledger.json`) for deliberate exemptions. Regression-tested by `scripts/test_check_canary_summary_legs.py` (17 cases, 100% branch coverage) and wired into CONTRIBUTING's local-gates list and the actionlint workflow (a `Check canary-summary legs derived across all sites` step in the `workflow-paths` job, beside the mode-env gate).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
