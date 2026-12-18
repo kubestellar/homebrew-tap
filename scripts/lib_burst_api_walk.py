@@ -387,7 +387,29 @@ def list_failure_trackers(repository: str) -> list[dict]:
     return trackers
 
 
-def _resolve_workflow_file(repository: str, workflow_name: str) -> str | None:
+def _read_workflow_listing(repository: str) -> list[dict]:
+    """The repository's workflow listing, one read for a whole walk.
+
+    Issue #1121's read half: ``_resolve_workflow_file`` keys on this
+    listing, and a per-tracker loop over N trackers resolved the same
+    repository's identical listing N times. This helper is the single
+    read a walk passes down through ``_resolve_workflow_file``'s
+    ``listing`` parameter; the full-page truncation refusal stays in
+    the resolver, so whatever the caller passes is guarded the same
+    way the resolver's own read was.
+    """
+    return _gh_api(
+        "repos/{}/actions/workflows?per_page={}".format(
+            repository, WORKFLOW_LISTING_PAGE_SIZE
+        )
+    )
+
+
+def _resolve_workflow_file(
+    repository: str,
+    workflow_name: str,
+    listing: list[dict] | None = None,
+) -> str | None:
     """Resolve a workflow display name to its file name via the API.
 
     The runs endpoint keys on the file name (or id), while the tracker
@@ -396,8 +418,17 @@ def _resolve_workflow_file(repository: str, workflow_name: str) -> str | None:
     ``None`` - the caller reports the tracker as unresolvable rather
     than skipping it (a tracker whose workflow no longer exists may
     still have been keyword-closed unverified).
+
+    ``listing`` (issue #1121): a caller that resolves many names
+    against one repository may pass the workflow listing it already
+    read, so a per-tracker loop reuses one API read instead of
+    re-fetching the identical listing once per tracker (the all-titles
+    audit's 21 trackers were 21 identical listing reads of the same
+    response, ~60s of the patrol step's serial latency). The
+    truncation-polarity guard below still applies to whatever listing
+    the caller passes - the cache owns repetition, not the refusal.
     """
-    workflows = _gh_api(
+    workflows = listing if listing is not None else _gh_api(
         "repos/{}/actions/workflows?per_page={}".format(
             repository, WORKFLOW_LISTING_PAGE_SIZE
         )
@@ -542,8 +573,25 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
     which the events endpoint does not retain per event).
 
     Network reads only; nothing is written.
+
+    The workflow listing is read at most ONCE for the whole walk
+    (issue #1121): every tracker in the loop resolves its named
+    workflow against the same repository's listing, and the
+    pre-cache walk re-fetched that identical response once per
+    tracker - 21 identical reads for this repository's 21 trackers,
+    ~60s of the patrol step's serial API latency against its
+    5-minute job timeout. The read is lazy (on the first closed
+    tracker that needs a resolution, not before the loop) so a
+    walk whose trackers are all open - the steady state between
+    filing and verification - still performs no workflow reads at
+    all, the contract the open-tracker test pins. The listing's own
+    truncation-polarity refusal fires on the single read (inside
+    ``_resolve_workflow_file``, which the cached listing is passed
+    through to), so a full-page listing still fails loudly on the
+    first tracker rather than 21 times.
     """
     verdicts = []
+    workflow_listing: list[dict] | None = None
     for issue in list_failure_trackers(repository):
         workflow_name = workflow_name_from_title(issue.get("title", ""))
         if workflow_name is None:
@@ -638,8 +686,14 @@ def audit_failure_tracker_closes(repository: str) -> list[dict]:
         # with the resolution gap named (never silently skipped: the
         # two #993 closes were invisible precisely because no observer
         # existed, and an unresolvable workflow is a fact a responder
-        # needs, not a clean read).
-        workflow_file = _resolve_workflow_file(repository, workflow_name)
+        # needs, not a clean read). The listing read is lazy (#1121):
+        # the first closed tracker populates the cache every later
+        # tracker reuses, so an all-open walk reads no listing at all.
+        if workflow_listing is None:
+            workflow_listing = _read_workflow_listing(repository)
+        workflow_file = _resolve_workflow_file(
+            repository, workflow_name, workflow_listing
+        )
         if workflow_file is None:
             verdict = {
                 "compliant": False,

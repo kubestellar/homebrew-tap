@@ -1246,6 +1246,56 @@ class AuditAllTitlesTests(unittest.TestCase):
         trackers = walk.list_failure_trackers("demo/repo")
         self.assertEqual([t["number"] for t in trackers], [983, 985])
 
+    def test_workflow_listing_is_read_once_for_the_whole_walk(self):
+        # Issue #1121's cache half: every tracker in the loop resolves
+        # its named workflow against the SAME repository's listing, so
+        # the walk must fetch that listing once, not once per tracker.
+        # The pre-cache walk read it once per closed tracker - 21
+        # identical reads for this repository's 21 trackers, ~60s of
+        # the patrol step's serial API latency against its 5-minute
+        # job timeout - so the pin counts the listing reads the walk
+        # actually issues over the two-tracker fixture: more than one
+        # is the growth the cache exists to remove. The count is taken
+        # through the shared fake, so the pin fails red on the
+        # pre-cache walk (two reads) and stays green on the cached
+        # walk (one).
+        fixture = _fixture_all_titles_two_keyword_closes()
+        listing_path = "repos/demo/repo/actions/workflows?per_page=100"
+        listing_reads = [0]
+
+        self._patch_gh(
+            fixture,
+            counts={
+                "repos/demo/repo/actions/workflows/alert-canary.yml/runs?created=2026-12-12T12:40:43Z..*&status=completed&per_page=1": 0,
+                "repos/demo/repo/actions/workflows/startup-failure-patrol.yml/runs?created=2026-12-12T09:49:31Z..*&status=completed&per_page=1": 0,
+            },
+        )
+        # Wrap the installed fake to count listing reads without
+        # changing its behaviour: the fake is walk.subprocess.run
+        # after _patch_gh, and the wrapper re-dispatches to it.
+        installed_fake = walk.subprocess.run
+        real_run = walk.subprocess.run
+
+        def counting_run(argv, **kwargs):
+            if "--jq" not in argv and argv[-1] == listing_path:
+                listing_reads[0] += 1
+            return installed_fake(argv, **kwargs)
+
+        walk.subprocess.run = counting_run
+        self.addCleanup(setattr, walk.subprocess, "run", real_run)
+        verdicts = walk.audit_failure_tracker_closes("demo/repo")
+        self.assertEqual([v["number"] for v in verdicts], [983, 985])
+        self.assertEqual(
+            listing_reads[0],
+            1,
+            "the all-titles walk read the workflow listing {} times for "
+            "two trackers; the listing is repository-wide and must be "
+            "read once for the whole walk (issue #1121: the per-tracker "
+            "re-read was ~60s of the patrol step's 5-minute timeout)".format(
+                listing_reads[0]
+            ),
+        )
+
     def test_cli_reports_and_exits_zero_with_summary(self):
         fixture = _fixture_all_titles_two_keyword_closes()
         self._patch_gh(
