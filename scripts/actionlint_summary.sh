@@ -37,7 +37,10 @@
 #     SCRIPTS_DIR   - override the scripts/ directory (used by tests),
 #                     counted when JOB_NAME=shellcheck.
 #
-# Exit status: 0 if JOB_STATUS is "success", 1 otherwise.
+# Exit status: 0 if JOB_STATUS is "success", "cancelled" or "skipped"
+# (by-design non-failures: a cancelled run is the concurrency gate
+# superseding the head, a skipped run a filter/gate excluding the job);
+# 1 otherwise (failure, timed_out, unknown - never a clean read).
 
 set -uo pipefail
 
@@ -90,6 +93,17 @@ esac
 emit_ci_summary ACTIONLINT_SUMMARY \
   status="$JOB_STATUS" job:str="$JOB_NAME" file_count="$file_count"
 
-if [ "$JOB_STATUS" != "success" ]; then
-  exit 1
-fi
+# A cancelled run is the concurrency gate working as designed (the
+# push-burst group this repository mandates, #869/#870): the run was
+# superseded by a newer head, not broken, so it must not red the
+# summary step the record lives in - the status leg above is the
+# observable, and it still carries "cancelled" verbatim. A skipped
+# run is the same by-design class for these jobs (a path filter
+# correctly excluding the run). Only a failure reds the step. Any
+# other value (unknown included) also fails: an unmeasured status
+# must never read as a clean one - the same vocabulary case
+# scripts/alert_issue_summary.sh established (#1113).
+case "$JOB_STATUS" in
+  success|cancelled|skipped) exit 0 ;;
+  *) exit 1 ;;
+esac

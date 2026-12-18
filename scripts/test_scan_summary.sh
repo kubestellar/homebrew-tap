@@ -56,6 +56,17 @@ assert_case "scorecard-failure" "scorecard" "failure" 0 1
 assert_case "stale-success" "stale" "success" 0 0
 assert_case "stale-failure" "stale" "failure" 0 1
 
+# The by-design non-failure statuses (#1114): a cancelled run is the
+# concurrency gate superseding the head (the push-burst group this
+# repository mandates), a skipped run a filter/gate excluding the job.
+# The record must still emit with the status verbatim, and the exit
+# must be 0 so the if:always() summary job the record lives in stays
+# green - the status leg is the observable, not the job conclusion.
+assert_case "codeql-cancelled" "codeql" "cancelled" 3 0
+assert_case "scorecard-cancelled" "scorecard" "cancelled" 0 0
+assert_case "stale-cancelled" "stale" "cancelled" 0 0
+assert_case "codeql-skipped" "codeql" "skipped" 3 0
+
 # The derivation guard: a matrix edit (one language dropped) must flow
 # into the count leg with no script edit - the #810 lesson. A pasted
 # constant would keep reporting the stale count here.

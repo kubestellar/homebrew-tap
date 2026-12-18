@@ -43,6 +43,15 @@ assert_case "success-both-installed" "success" "ubuntu-latest" "$(printf 'foo\nb
 assert_case "success-one-installed" "success" "macos-latest" "foo" 0 1
 assert_case "failure-none-installed" "failure" "ubuntu-latest" "" 1 0
 
+# The by-design non-failure statuses (#1114): a cancelled run is the
+# concurrency gate superseding the head, a skipped run the Formula
+# path filter or the pull_request-only gate excluding the job. The
+# record still emits (status verbatim) and the exit is 0 so the
+# if:always() summary step stays green - the status leg is the
+# observable, not the step conclusion.
+assert_case "cancelled" "cancelled" "ubuntu-latest" "$(printf 'foo\nbar')" 0 2
+assert_case "skipped" "skipped" "macos-latest" "foo" 0 1
+
 # The summary line must still appear, with its own distinct "unknown"
 # fallback, when JOB_STATUS/MATRIX_OS are unset (never silently omitted).
 output=$(FORMULA_DIR="$work_dir/Formula" INSTALLED_FORMULAE="" "$SCRIPT" 2>&1)

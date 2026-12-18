@@ -38,6 +38,14 @@ assert_case() {
 assert_case "success" "success" 0
 assert_case "failure" "failure" 1
 
+# The by-design non-failure statuses (#1114): a cancelled run is the
+# concurrency gate superseding the head, a skipped run the Formula
+# path filter excluding the job. The record still emits (status
+# verbatim) and the exit is 0 so the if:always() summary step stays
+# green - the status leg is the observable, not the step conclusion.
+assert_case "cancelled" "cancelled" 0
+assert_case "skipped" "skipped" 0
+
 # FORMULA_DIR pointing at a nonexistent path must not error under
 # `set -uo pipefail`; formula_count should fall back to 0.
 output=$(FORMULA_DIR="$work_dir/does-not-exist" JOB_STATUS="success" "$SCRIPT" 2>&1)
