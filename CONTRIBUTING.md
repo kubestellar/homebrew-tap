@@ -51,7 +51,7 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1144 tests at the
+# "unit tests + drift check": all scripts/test_*.py (1156 tests at the
 # 2026-12-18 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
@@ -71,6 +71,12 @@ python3 -u scripts/validate_formulae.py Formula
 
 # "lint shell scripts" (actionlint.yml): same flags CI uses
 shellcheck -x -P scripts scripts/*.sh
+
+# "lint shell scripts" (actionlint.yml): canary-summary leg-set derivation
+# (issue #1117, the console-kb#4315 ruling): the record's leg set is derived
+# across the mode reads, the emit key list, the summary step's env map, and
+# the wiring-suite census, in both directions
+python3 scripts/check_canary_summary_legs.py
 
 # "Verify PR Title" (pr-verifier.yml): same check the PR gate runs
 PR_TITLE='fix: correct typo' scripts/verify_pr_title.sh
