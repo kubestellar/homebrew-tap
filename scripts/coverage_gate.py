@@ -131,7 +131,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             "scripts/lib_workflow_steps.py,"
             "scripts/check_mode_arm_lockstep.py,"
             "scripts/lib_runbook_pages.py,"
-            "scripts/check_canary_summary_legs.py"
+            "scripts/check_canary_summary_legs.py,"
+            "scripts/check_formula_currency.py"
         ),
         help=(
             "Comma-separated glob(s) to include in the coverage report "

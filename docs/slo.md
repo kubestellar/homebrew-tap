@@ -85,6 +85,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
 | **Weekly security-scan health** | Fraction of scheduled `CodeQL Analysis` (`0 4 * * 1`) and `Scorecard analysis` (`0 6 * * 1`) runs that complete successfully | [codeql.yml](../.github/workflows/codeql.yml) / [scorecard.yml](../.github/workflows/scorecard.yml) run history; every run's `summary` job emits a `SCAN_SUMMARY:` record (status, job, language_count) via `scripts/scan_summary.sh` (dedupe checklist 1049, landed) |
 | **Formula fuzz health** | Fraction of `Fuzzing` (`fuzz.yml`: syntax, structure, URL/checksum checks) runs that succeed | [fuzz.yml](../.github/workflows/fuzz.yml) run history |
 | **Stale-triage health** | Fraction of scheduled `Stale Issues` (`stale.yml`, daily `0 0 * * *`) runs that complete successfully | [stale.yml](../.github/workflows/stale.yml) run history; every run's `summary` job emits a `SCAN_SUMMARY:` record (status, job) via `scripts/scan_summary.sh` (dedupe checklist 1049, landed) |
+| **Formula currency** | Time from an upstream stable release (`kubestellar/kubestellar-mcp` for `kubestellar-ops`/`kubestellar-deploy`, `kubestellar/console` for `kc-agent`) to the corresponding formula commit on `main` — the missed-update direction of channel integrity, the postmortem's other half | `scripts/check_formula_currency.py` (issue [#1128](https://github.com/kubestellar/homebrew-tap/issues/1128)), run by hand or from the `validate-formulae.yml` daily schedule once its workflow half lands; every run emits a `FORMULA_CURRENCY_SUMMARY:` record (status, formula_count, stale_count, max_behind, stale_list) |
 
 ## SLOs (Service Level Objectives)
 
@@ -1205,6 +1206,52 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and files or comments on a deduplicated per-file tracker when the
   verdict is stale, so a canary run's log carries all four
   `verdict=` lines.
+- **Formula currency** (the missed-update direction of channel
+  integrity, issue
+  [#1128](https://github.com/kubestellar/homebrew-tap/issues/1128)) has
+  its detector script half:
+  `scripts/check_formula_currency.py` (regression-tested in
+  `scripts/test_check_formula_currency.py`, 37 cases) compares every
+  formula's pinned `version` - read through
+  `scripts/formula_parser.py`, the single `.rb` parsing owner this
+  repository mandates - against its upstream repository's newest
+  stable (non-prerelease, non-nightly) releases, queried through the
+  read-only GitHub API with the same `subprocess.run` touchpoint
+  `scripts/lib_burst_api_walk.py`'s `_gh_api` established, one query
+  per distinct upstream repository. A formula more than one stable
+  release behind (the threshold absorbing the same-day publish lag
+  the git history shows; `BEHIND_THRESHOLD`, default 1) is the stale
+  verdict: the release exists, the artifacts exist, and the
+  brew-publish leg that should have landed the formula commit
+  silently did not - the direction the nightly-clobber postmortem's
+  detection findings name for the channel that never even had the
+  WARN ("wrong content lands" is `validate_formulae.py`'s
+  non-fatal nightly-channel WARN; "update never lands" is this
+  check). Every run emits one bounded `FORMULA_CURRENCY_SUMMARY:`
+  line (status/formula_count/stale_count/max_behind/stale_list - no
+  exporter, no external data flow) via `scripts/lib_emit_summary.py`,
+  the Python owner of the shared `'<PREFIX>: {json}'` contract, and
+  the exit polarity is the failed-query-is-fatal rule every detector
+  here carries: `ok` exits 0, `stale` exits 1 (a detected state, the
+  WARN the issue's detect-and-record-first discipline asks for, not
+  a gate regression), and a dead or unparsable query, a truncated
+  stable list, a formula from an unmapped upstream or an unmeasurable
+  gap exits 1 with `status: query_error` and every count the literal
+  `unknown` - never 0 - so an unmeasured window can never read as a
+  current one. `scripts/test_formula_currency_doc_drift.py` pins the
+  SLI row above to the script and its record in both directions.
+  **The workflow half is unwired** (issue #1128's item 2): the
+  intended home is a step in `validate-formulae.yml`'s daily
+  schedule - the workflow already runs daily for exactly this class
+  of time-passing drift, and its `permissions: read-all` covers the
+  releases read - but this repository's lanes cannot push
+  `.github/workflows/**`, so until a workflows-capable lane or a
+  maintainer lands the step, the by-hand form is the
+  between-schedules backstop:
+  `python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap`
+  (verified live 2026-12-18: `status:"ok"`, `formula_count:3`,
+  `max_behind:0` - all three formulae current against
+  `v0.9.27`/`v0.4.2`).
 - **Alert-coverage gap for the five event-triggered reusable-caller
   workflows (script half landed, unwired):** `add-help-wanted.yml`
   ("Add Help Wanted Label", `issues: labeled`), `assignment-helper.yml`

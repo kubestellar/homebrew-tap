@@ -51,7 +51,7 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1163 tests at the
+# "unit tests + drift check": all scripts/test_*.py (1209 tests at the
 # 2026-12-18 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
@@ -71,6 +71,12 @@ python3 -u scripts/validate_formulae.py Formula
 
 # "lint shell scripts" (actionlint.yml): same flags CI uses
 shellcheck -x -P scripts scripts/*.sh
+
+# Formula currency (issue #1128, script half; the workflow half - a step in
+# validate-formulae.yml's daily schedule - needs a workflows-capable lane):
+# every formula's pinned version vs its upstream's newest stable releases,
+# emitting the FORMULA_CURRENCY_SUMMARY record. ok exits 0, stale/query_error 1.
+python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 
 # "lint shell scripts" (actionlint.yml): canary-summary leg-set derivation
 # (issue #1117, the console-kb#4315 ruling): the record's leg set is derived
