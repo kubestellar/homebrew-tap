@@ -64,6 +64,15 @@ jobs:
       (github.event.workflow_run.event == 'schedule' ||
        github.event.workflow_run.event == 'workflow_dispatch' ||
        github.event.workflow_run.head_branch == 'main')
+    outputs:
+      # The filing arm's write-ahead action line (comment|issue), the
+      # one observable that says what this job did, re-published as a
+      # job output so the alert-issue-summary job below can bind it
+      # into the ALERT_ISSUE_SUMMARY record. Empty when this job is
+      # gated out (the gate rejects green watched completions), which
+      # the record's action leg reads as the literal `unknown` - the
+      # unmeasured polarity, never `none`.
+      alert_issue_action: ${{ steps.file-alarm.outputs.alert_issue_action }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,27 +172,53 @@ jobs:
           ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
           echo "alert_issue_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
 
+  alert-issue-summary:
+    # The dispatch workflow's own outcome record (issue #1113's
+    # workflow half, the record #1113's script half -
+    # scripts/alert_issue_summary.sh, regression-tested in
+    # scripts/test_alert_issue_summary.sh - emits): a bounded,
+    # stdout-only ALERT_ISSUE_SUMMARY line so a firing run, a failing
+    # run and a correctly-gated-out (skipped) run each leave a
+    # grep-able record behind, and the action leg names what the
+    # filing arm did (comment/issue, re-published through the
+    # open-issue job's alert_issue_action output) instead of dying in
+    # its step log.
+    #
+    # Why a sibling job and not a step at the end of open-issue
+    # (#1124): a step-level `if: always()` cannot override a
+    # job-level gate. When open-issue's `if:` evaluates false (every
+    # green watched completion - the newest 600 runs' unanimous
+    # state), GitHub skips the whole job and no step inside it runs,
+    # so the record existed only on runs where the job actually ran
+    # and every correctly-gated-out run still left zero log lines -
+    # the exact gap #1113 was filed to close, still open after the
+    # #1115 wiring merged. `needs: [open-issue]` plus this job's own
+    # `if: always()` is the canonical shape: the job runs after
+    # open-issue on every workflow_run completion, gated-out or not,
+    # and `needs.open-issue.result` carries the dispatch outcome
+    # (success | failure | cancelled | skipped) the record's status
+    # leg wants, while the job output carries the filing action
+    # (empty on a gated-out run, which the script reads as the
+    # literal `unknown` - the unmeasured polarity, never `none`).
+    # The script's exit polarity keeps a failed dispatch red while a
+    # skipped run is the dispatch's correct by-design state (the
+    # record exists to name it, not to fail it). Delegated to the
+    # tested script, the same one-script-per-record convention every
+    # sibling (scan_summary.sh, canary-summary, the patrol's records)
+    # follows; scripts/test_alert_issue_summary_wiring_doc_drift.py
+    # holds the docs to this wired state in both directions.
+    needs: [open-issue]
+    if: always()
+    permissions:
+      contents: read  # checkout the repository the script reads the watch list from
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Emit CI-observability summary
-        # The dispatch workflow's own outcome record (issue #1113's
-        # workflow half, the record #1113's script half -
-        # scripts/alert_issue_summary.sh, regression-tested in
-        # scripts/test_alert_issue_summary.sh - emits): a bounded,
-        # stdout-only ALERT_ISSUE_SUMMARY line so a firing run, a
-        # failing run and a correctly-gated-out (skipped) run each
-        # leave a grep-able record behind, and the action leg names
-        # what the filing arm did (comment/issue, re-published by the
-        # filing step above) instead of dying in its step log.
-        # JOB_STATUS keys on job.status, and the script's exit
-        # polarity keeps a failed job red while a skipped run is
-        # this job's correct by-design state (the record exists to
-        # name it, not to fail it). Delegated to the tested script,
-        # the same one-script-per-record convention every sibling
-        # (scan_summary.sh, canary-summary, the patrol's records)
-        # follows; scripts/test_alert_issue_summary_wiring_doc_drift.py
-        # holds the docs to this wired state in both directions.
-        if: always()
         env:
-          JOB_STATUS: ${{ job.status }}
+          JOB_STATUS: ${{ needs.open-issue.result }}
           JOB_NAME: alert-issue
-          ALERT_ISSUE_ACTION: ${{ steps.file-alarm.outputs.alert_issue_action || 'unknown' }}
+          ALERT_ISSUE_ACTION: ${{ needs.open-issue.outputs.alert_issue_action || 'unknown' }}
         run: scripts/alert_issue_summary.sh

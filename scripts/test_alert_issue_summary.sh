@@ -80,6 +80,10 @@ write_watch_fixture 2
 # step - a skipped run is the canary's liveness query answering yes,
 # not an error.
 assert_case "skipped-default-unknown" "skipped" "-" "unknown" 0
+# cancelled: needs.<job>.result can carry it (#1124's sibling-job
+# binding); a superseded dispatch is not a summary failure - the
+# #1114 exit vocabulary this suite's family adopted.
+assert_case "cancelled-default-unknown" "cancelled" "-" "unknown" 0
 assert_case "success-action-comment" "success" "comment" "comment" 0
 assert_case "success-action-issue" "success" "issue" "issue" 0
 assert_case "success-action-none" "success" "none" "none" 0

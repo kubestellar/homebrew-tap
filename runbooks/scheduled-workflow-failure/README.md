@@ -185,11 +185,15 @@ did-nothing, the literal `unknown` when unmeasured, never `none`, so
 a gated-out job and a measured did-nothing stay distinguishable —
 and whose `watched_count` is derived at run time from the workflow's
 own `on.workflow_run.workflows:` watch list (never a pasted
-constant). **The workflow half has landed: one `if: always()` `Emit
-CI-observability summary` step at the end of the `open-issue` job,
-binding `JOB_STATUS` from `job.status`, `JOB_NAME=alert-issue` and
-`ALERT_ISSUE_ACTION` from the filing step's re-published `file-alarm`
-action line. To read what a dispatch run did, grep its log for
+constant). **The workflow half has landed: the `alert-issue-summary` job, a
+`needs: [open-issue]` + `if: always()` sibling of the gated
+`open-issue` job (moved out of the job itself by
+[#1124](https://github.com/kubestellar/homebrew-tap/issues/1124) — a
+step-level `if: always()` cannot cross the job-level gate, so every
+green watched completion skipped the whole job and left zero record
+lines), binding `JOB_STATUS` from `needs.open-issue.result`,
+`JOB_NAME=alert-issue` and `ALERT_ISSUE_ACTION` from the job's
+re-published `alert_issue_action` output. To read what a dispatch run did, grep its log for
 `ALERT_ISSUE_SUMMARY:`; the by-hand form still answers the same
 question from any checkout:
 `JOB_STATUS=skipped JOB_NAME=alert-issue scripts/alert_issue_summary.sh`
