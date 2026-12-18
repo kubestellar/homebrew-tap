@@ -3174,4 +3174,17 @@ suites in the same PR) remains for a workflows-capable lane.
   the arm (red-first: verified failing against the bare invocation), so
   the discarded-exit shape cannot return unnoticed.
 - The four wired CI summary scripts (`scan_summary.sh`, `actionlint_summary.sh`, `fuzz_summary.sh`, `brew_ci_summary.sh`) exited 1 for every `JOB_STATUS` except `success`, so the `if: always()` summary steps and jobs went red on each run the push-burst concurrency gate cancels (five main-push runs on 2026-12-17 alone) and on skipped runs. Their exit tails now use the `alert_issue_summary.sh` vocabulary case: `success`, `cancelled` and `skipped` exit 0 (a cancelled run is the concurrency gate superseding the head, not a failure), everything else still exits 1. The record still emits with the status verbatim, so `SCAN_SUMMARY: {"status":"cancelled",...}` remains the observable. Regression arms added to all four suites (issue #1114).
+- `scripts/lib_burst_api_walk.py`: the all-titles close audit
+  (`check_burst_tracker_closes.py --audit-all-titles`, the patrol's
+  "Audit closed burst trackers" step) read the repository's workflow
+  listing once per tracker - 21 identical API reads for the 21
+  `Workflow failure:` trackers on 2026-12-18, ~60s of the patrol
+  step's serial latency against its 5-minute job timeout, growing
+  ~12s with every auto-filed tracker. The listing is now read once
+  for the whole walk (lazily, on the first closed tracker, so an
+  all-open walk still performs no workflow reads) and every tracker
+  resolves against the cached listing; the full-page
+  truncation-polarity refusal still fires on the single read. The
+  step's 157 API calls drop to 137 and the verdict lines, summary
+  records and exit codes are byte-identical (issue #1121).
 
