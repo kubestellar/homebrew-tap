@@ -50,6 +50,15 @@ assert_case "actionlint-failure" "actionlint" "failure" 2 1
 assert_case "shellcheck-success" "shellcheck" "success" 1 0
 assert_case "shellcheck-failure" "shellcheck" "failure" 1 1
 
+# The by-design non-failure statuses (#1114): a cancelled run is the
+# concurrency gate superseding the head, a skipped run a path filter
+# excluding the job. The record still emits (status verbatim) and the
+# exit is 0 so the if:always() summary step stays green - the status
+# leg is the observable, not the step conclusion.
+assert_case "actionlint-cancelled" "actionlint" "cancelled" 2 0
+assert_case "shellcheck-cancelled" "shellcheck" "cancelled" 1 0
+assert_case "actionlint-skipped" "actionlint" "skipped" 2 0
+
 # The workflow-paths job (added in #793) reuses this script; without a
 # matching case arm its summary reported a literal file_count:0 on every
 # run (#810). It counts the same workflow files the gate iterates.

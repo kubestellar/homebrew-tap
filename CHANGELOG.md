@@ -3141,4 +3141,5 @@ suites in the same PR) remains for a workflows-capable lane.
 - `scripts/test_alert_canary_summary_weekly_step_wiring.py` fact 5 pins
   the arm (red-first: verified failing against the bare invocation), so
   the discarded-exit shape cannot return unnoticed.
+- The four wired CI summary scripts (`scan_summary.sh`, `actionlint_summary.sh`, `fuzz_summary.sh`, `brew_ci_summary.sh`) exited 1 for every `JOB_STATUS` except `success`, so the `if: always()` summary steps and jobs went red on each run the push-burst concurrency gate cancels (five main-push runs on 2026-12-17 alone) and on skipped runs. Their exit tails now use the `alert_issue_summary.sh` vocabulary case: `success`, `cancelled` and `skipped` exit 0 (a cancelled run is the concurrency gate superseding the head, not a failure), everything else still exits 1. The record still emits with the status verbatim, so `SCAN_SUMMARY: {"status":"cancelled",...}` remains the observable. Regression arms added to all four suites (issue #1114).
 
