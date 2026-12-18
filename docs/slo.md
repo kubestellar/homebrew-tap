@@ -528,20 +528,23 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all five detector windows** (issue
+  line. **The record carries all six detector windows** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
   patrol): one canary run measures the alert-liveness window
   (`status`/`run_count`), the patrol-liveness step's outcome
   (`patrol_liveness` - the env the summary step has bound since #972
   landed; before #978 the mode never read it, a dead hand-off), the
-  four weekly-cron liveness verdicts (`weekly_fresh`/`weekly_stale`/
+  three weekly-cron liveness verdicts (`weekly_fresh`/`weekly_stale`/
   `weekly_error`), the alert-health window
   (`alert_failure_status`/`alert_failure_count`/
   `alert_failure_startup_count`/`alert_failure_action`, the #1067
-  record half whose workflow binding landed with #1076), and the
+  record half whose workflow binding landed with #1076), the
   run-that-never-starts window
-  (`stuck_status`/`stuck_run_count`, the console #25737 shape), each
+  (`stuck_status`/`stuck_run_count`, the console #25737 shape), and
+  the event-caller window (`event_caller_status`/
+  `event_caller_run_count`/`event_caller_action`, the #1111 record
+  half whose workflow binding landed with #1112), each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
@@ -552,19 +555,21 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `stuck_status: query_error` - the summary step re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
-  fifteen detector legs** (the workflow half of #978 and its
+  eighteen detector legs** (the workflow half of #978 and its
   successors: the weekly step writes its `$GITHUB_OUTPUT` tally, the
   stuck step captures `status=`/`count=` before its alarm branch,
   and the summary step's `env:` binds
   `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids, plus
   the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
-  `CANARY_ACTION` and the alert-health legs `ALERT_FAILURE_*`
-  wired by #1066, #1030/#1039 and #1076), so a
+  `CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*`
+  wired by #1066, #1030/#1039 and #1076, and the event-caller legs
+  `EVENT_CALLER_*` wired by #1112), so a
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
-  The canary's three detector steps (alert-liveness,
-  patrol-liveness, weekly-stale) each carry `if: always()` themselves
+  The canary's detector steps (alert-liveness, alert-failure,
+  patrol-liveness, weekly-stale, stuck, event-caller) each carry
+  `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the
   measurement of a later one - each detector's verdict is independent
