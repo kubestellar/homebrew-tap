@@ -3189,5 +3189,25 @@ suites in the same PR) remains for a workflows-capable lane.
   step's 157 API calls drop to 137 and the verdict lines, summary
   records and exit codes are byte-identical (issue #1121).
 - The `ALERT_ISSUE_SUMMARY` record now lands on correctly-gated-out (skipped) alert dispatch runs too: the emit step moved from inside the gated `open-issue` job to a `needs`-based `if: always()` sibling job, because a step-level `if: always()` cannot cross a job-level gate and every green watched completion skipped the whole job (#1124).
-- `scripts/test_coverage_gate.py`'s `MainGuardTests` now pops and restores `COVERAGE_MIN` and `COVERAGE_GATE_REPORT_ONLY` around every test (a shared mixin), so the gate's own documented `COVERAGE_MIN=100` invocation no longer reddens three default-threshold assertions with ambient-environment overrides (#1126).
+- `scripts/test_coverage_gate.py`: `MainGuardTests` now scrubs the
+  gate's env-var knobs (`COVERAGE_MIN`,
+  `COVERAGE_GATE_REPORT_ONLY`) around every test, the same
+  per-test hygiene `ParseArgsTests` has carried since #747 fixed the
+  intra-suite leak. Without it, the gate's own documented
+  invocation - `COVERAGE_MIN=100 python3
+  scripts/coverage_gate.py` (its docstring) - failed its own suite:
+  `main()` runs the unittest discovery as a subprocess that
+  inherits the environment, so the ambient var reddened the class's
+  three default-threshold assertions with `threshold: 100` where 95
+  was expected (`FAILED (failures=3)`, reproduced three-for-three on
+  main `8953a0c`). CI was unaffected only because
+  `validate-formulae.yml` scopes `COVERAGE_MIN` to the gate step,
+  after the unittest step. A subprocess-shaped regression arm
+  re-creates the ambient shape (the child runs the three
+  default-threshold tests with `COVERAGE_MIN=100` in its inherited
+  environment) and fails without the scrub, so the isolation cannot
+  silently regress; the class also covers
+  `COVERAGE_GATE_REPORT_ONLY`, whose truthy default makes
+  `main([])` skip `_run_tests_under_coverage` entirely (issue
+  #1126, the ambient-environment complement of #747).
 

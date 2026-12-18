@@ -16,6 +16,7 @@ import sys
 import types
 import unittest
 from contextlib import redirect_stderr
+from pathlib import Path
 from unittest import mock
 
 # The helper lives alongside this test file under scripts/.
@@ -120,19 +121,27 @@ class ImportCoverageTests(unittest.TestCase):
 class _GateEnvIsolationMixin:
     """Pop the gate's env-var knobs before each test and restore them after.
 
-    The ambient-environment complement of #747's fix: ParseArgsTests
-    clears COVERAGE_MIN against intra-suite pollution, but MainGuardTests
-    calls main([]) and asserts the default-threshold record, so an ambient
-    COVERAGE_MIN (the gate's own documented invocation,
-    ``COVERAGE_MIN=100 python3 scripts/coverage_gate.py``) overrides the
-    threshold under test (#1126). COVERAGE_GATE_REPORT_ONLY rides the same
-    class: main([]) with it set never reaches _run_tests_under_coverage.
+    The ambient-environment complement of #747's fix (which closed the
+    intra-suite leak: ParseArgsTests methods writing COVERAGE_MIN and
+    polluting these tests in the same interpreter). MainGuardTests calls
+    ``coverage_gate.main([])`` with no flags and asserts the
+    default-threshold record, so an ambient ``COVERAGE_MIN`` - the gate's
+    own documented invocation is ``COVERAGE_MIN=100 python3
+    scripts/coverage_gate.py`` (its docstring) - overrides the threshold
+    under test before the assertion runs (issue #1126:
+    ``COVERAGE_MIN=100`` reddens three MainGuardTests with
+    ``threshold: 100`` where 95 is expected, so the gate's documented
+    invocation fails its own suite: the subprocess inherits the var).
+    ``COVERAGE_GATE_REPORT_ONLY`` rides the same class: ``main([])`` with
+    it truthy never reaches ``_run_tests_under_coverage``.
     """
+
+    _GATE_ENV_VARS = ("COVERAGE_MIN", "COVERAGE_GATE_REPORT_ONLY")
 
     def setUp(self):
         super().setUp()
         self._saved_gate_env = {}
-        for var in ("COVERAGE_MIN", "COVERAGE_GATE_REPORT_ONLY"):
+        for var in self._GATE_ENV_VARS:
             self._saved_gate_env[var] = os.environ.pop(var, None)
 
     def tearDown(self):
@@ -187,6 +196,54 @@ class MainGuardTests(_GateEnvIsolationMixin, unittest.TestCase):
         emit.assert_called_once_with(
             "COVERAGE_GATE_SUMMARY",
             {"status": "fail", "threshold": coverage_gate.DEFAULT_THRESHOLD, "percent_covered": None},
+        )
+
+    def test_ambient_coverage_min_cannot_redden_the_gate_suite(self):
+        # Issue #1126's regression arm: the gate's own docstring documents
+        # `COVERAGE_MIN=100 python3 scripts/coverage_gate.py` as an
+        # invocation, and main() runs the unittest suite as a subprocess
+        # that inherits the environment, so that documented invocation
+        # used to fail this class's three default-threshold assertions
+        # inside the gate's own run (reproduced on main: `FAILED
+        # (failures=3)` with threshold 100 where 95 was expected). The
+        # mixin's per-test scrub is what keeps the class green under an
+        # ambient var; this arm re-creates the ambient shape - a
+        # subprocess running the suite with COVERAGE_MIN in its inherited
+        # environment, the same reproduction that reddened main - and
+        # pins that every MainGuardTests test passes in it. Without the
+        # mixin's setUp scrub the three threshold assertions fail here
+        # (verified red-first), so the isolation cannot silently regress.
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
+        env["COVERAGE_MIN"] = "100"
+        # Only the three default-threshold assertions, not this arm itself:
+        # the child inherits COVERAGE_MIN, so re-entering this test would
+        # recurse (a subprocess spawning the same subprocess).
+        child_tests = [
+            "test_missing_coverage_returns_exit_code_3",
+            "test_missing_scripts_dir_returns_1",
+            "test_tests_failure_returns_1_without_reaching_report",
+        ]
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "unittest",
+                *[f"test_coverage_gate.MainGuardTests.{name}" for name in child_tests],
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=str(Path(__file__).resolve().parent),
+            env=env,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=(
+                "MainGuardTests' default-threshold assertions must stay green "
+                "with an ambient COVERAGE_MIN (the gate's documented "
+                f"invocation); stderr:\n{result.stderr}"
+            ),
         )
 
     def test_tests_pass_delegates_to_report(self):
@@ -264,22 +321,6 @@ class MainGuardTests(_GateEnvIsolationMixin, unittest.TestCase):
             rc = coverage_gate.main([])
         self.assertEqual(rc, 0)
         run.assert_called_once()
-
-    def test_ambient_coverage_min_does_not_override_default_threshold(self):
-        # Red-first regression arm for #1126's hygiene: with COVERAGE_MIN
-        # set in the environment (the gate's own documented invocation),
-        # main([]) still emits the DEFAULT_THRESHOLD record, because the
-        # mixin popped the ambient var before the call. Without the
-        # mixin this test fails with threshold 100 vs the expected 95 —
-        # the same three failures the ambient var reddened on main.
-        with mock.patch.dict(os.environ, {"COVERAGE_MIN": "100"}, clear=False), \
-             mock.patch.object(coverage_gate, "_import_coverage", return_value=False), \
-             mock.patch.object(coverage_gate, "emit_ci_summary") as emit:
-            self.assertEqual(coverage_gate.main([]), 3)
-        emit.assert_called_once_with(
-            "COVERAGE_GATE_SUMMARY",
-            {"status": "error", "threshold": coverage_gate.DEFAULT_THRESHOLD, "percent_covered": None},
-        )
 
 
 class RunTestsUnderCoverageTests(unittest.TestCase):
