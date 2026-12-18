@@ -734,6 +734,46 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `scripts/test_canary_summary_alert_failure_wiring_doc_drift.py`,
   whose `ALERT_FAILURE_LEGS_WIRED` constant flipped in the same
   change that landed the bindings).
+- **Alert-dispatch health** (the alert layer's dispatch workflow
+  itself) has the matching structured-summary record, script-side:
+  `scripts/alert_issue_summary.sh` (issue
+  [#1113](https://github.com/kubestellar/homebrew-tap/issues/1113),
+  the console-marketplace #1428 class's tap instance, regression-
+  tested in `scripts/test_alert_issue_summary.sh`) emits one bounded
+  `ALERT_ISSUE_SUMMARY:` line (status/job/action/watched_count — no
+  exporter, no external data flow) via
+  `scripts/lib_emit_summary.sh`, the bash owner of the shared
+  `'<PREFIX>: {json}'` contract. The `action` leg is the record's
+  reason to exist: the dispatch job already delegates its whole
+  filing decision to the tested `file-alarm` mode, whose write-ahead
+  `action=comment|issue` line (#1028's rule) the step captures into a
+  shell variable and never republishes — so on a firing run (verified
+  live 2026-12-18 on run 49088667281, which commented on tracker
+  #1001: zero `SUMMARY: {` lines in the whole run log) the one
+  observable that says what the run did dies in the step log. The
+  record also names the checked-nothing class: the workflow's
+  lifetime runs are overwhelmingly `skipped` (the newest 600 all are
+  — the `if:` gate correctly rejects green watched completions), and
+  a skipped run produces zero log lines, so "the alert saw a green
+  run and correctly did nothing" and "the gate drifted so far it
+  admits nothing" read identically from the Actions tab. The
+  `action` leg's absent word is the literal `unknown` — never `none`
+  — so a gated-out job and a measured did-nothing stay
+  distinguishable; `watched_count` is derived at run time from the
+  workflow's own `on.workflow_run.workflows:` watch list (never a
+  pasted constant, the #810 lesson). **The record is live**: the
+  `Emit CI-observability summary` step at the end of
+  `scheduled-workflow-failure-issue.yml`'s `open-issue` job (an
+  `if: always()` step binding `JOB_STATUS` from `job.status`,
+  `JOB_NAME=alert-issue`, and `ALERT_ISSUE_ACTION` from the filing
+  step's re-published `file-alarm` action line, the same
+  #1019-family re-prefix every canary detector step applies) invokes
+  the script on every run of the job, so a firing, failing or
+  correctly-gated-out run each leaves one grep-able record line
+  behind. `scripts/test_alert_issue_summary_wiring_doc_drift.py`
+  holds this entry to the wired state in both directions: a change
+  that unwires the step must restore the pending sentence in the
+  same change.
 - **Failure-signal drift health** has a derivation gate for the
   alerting layer's coverage lists:
   `scripts/test_scheduled_workflow_failure_signal_drift.py` (issue #932,
