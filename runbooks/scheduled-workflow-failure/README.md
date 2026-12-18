@@ -158,6 +158,49 @@ answers the health question from any checkout:
 (prints `failure_count=<N>` and `startup_failure_count=<M>`; both
 zero on a healthy window; a dead query exits 1 with a diagnostic).
 
+**The alert dispatch workflow's own runs leave no structured record
+yet** (issue
+[#1113](https://github.com/kubestellar/homebrew-tap/issues/1113),
+the console-marketplace #1428 class): the workflow this runbook
+documents files every `Workflow failure:` tracker the records above
+justify, but its own runs — firing, failing or correctly gated out —
+leave nothing grep-able behind (verified live 2026-12-18 on firing
+run 49088667281, which commented on tracker #1001: zero
+`SUMMARY: {` lines in the whole run log; the job's filing decision is
+delegated to the tested `file-alarm` mode, whose write-ahead
+`action=comment|issue` line the step captures into a shell variable
+and never republishes). The skipped majority is the sharper half:
+the newest 600 runs are all `skipped` (the `if:` gate correctly
+rejects green watched completions), and a skipped run produces zero
+log lines, so "the alert saw a green run and correctly did nothing"
+and "the gate drifted so far it admits nothing" read identically
+from the Actions tab. The script half has landed:
+`scripts/alert_issue_summary.sh` (regression-tested in
+`scripts/test_alert_issue_summary.sh`) emits one bounded
+`ALERT_ISSUE_SUMMARY:` line (status/job/action/watched_count) whose
+`action` leg names what the filing arm did — `comment`/`issue`, the
+`file-alarm` mode's two write-ahead words, `none` for a measured
+did-nothing, the literal `unknown` when unmeasured, never `none`, so
+a gated-out job and a measured did-nothing stay distinguishable —
+and whose `watched_count` is derived at run time from the workflow's
+own `on.workflow_run.workflows:` watch list (never a pasted
+constant). **The workflow half — one `if: always()` `Emit
+CI-observability summary` step at the end of the `open-issue` job,
+binding `JOB_STATUS` from `job.status`, `JOB_NAME=alert-issue` and
+`ALERT_ISSUE_ACTION` from the filing step's re-published `file-alarm`
+action line — lives under `.github/workflows/` and needs a
+workflows-capable lane or a maintainer; until it lands, grep a
+dispatch run's log for `ALERT_ISSUE_SUMMARY:` and you find only the
+test suite, and the by-hand form answers "what did this dispatch run
+do" from any checkout:
+`JOB_STATUS=skipped JOB_NAME=alert-issue scripts/alert_issue_summary.sh`
+(prints the record line; `skipped` exits 0 because it is this job's
+correct state for a green source run).**
+`scripts/test_alert_issue_summary_wiring_doc_drift.py` holds this
+paragraph's pending wording to the workflow's actual wiring state in
+both directions: the wiring PR that lands the step must flip this
+paragraph in the same change.
+
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
 carries all five detector windows the run measured (issue

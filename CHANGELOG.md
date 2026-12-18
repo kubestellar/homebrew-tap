@@ -1218,6 +1218,31 @@ drift directions before landing.
   the `docs/slo.md` / runbook manual-only caveats moved to the wired
   tense in the same change, so the drift suite and the docs cannot
   disagree about the state.
+- `scripts/alert_issue_summary.sh` + `scripts/test_alert_issue_summary.sh`
+  + `scripts/test_alert_issue_summary_wiring_doc_drift.py`: the
+  `ALERT_ISSUE_SUMMARY:` record for the alert dispatch workflow itself
+  (issue #1113, the console-marketplace #1428 class's tap instance) —
+  the last workflow in the alert layer whose runs leave no structured
+  per-run outcome. Of the dispatch workflow's 4518 lifetime runs the
+  newest 600 are all `skipped` (the `if:` gate correctly rejecting
+  green watched completions), and a skipped run produces zero log
+  lines, so "the alert saw a green run and correctly did nothing" and
+  "the gate drifted so far it admits nothing" read identically from
+  the Actions tab; a firing run's only evidence of what it did is the
+  `Found existing issue #N` echo, because the tested `file-alarm`
+  mode's write-ahead `action=comment|issue` line is captured into a
+  shell variable and never republished. The script half emits one
+  bounded line (status/job/action/watched_count) whose `action` leg
+  names what the filing arm did (`comment`/`issue`, `none` for a
+  measured did-nothing, the literal `unknown` when unmeasured — never
+  `none`, so the checked-nothing class stays distinguishable) and
+  whose `watched_count` is derived at run time from the workflow's
+  own watch list (never a pasted constant); the wiring doc-drift
+  suite holds the SLO row and the runbook paragraph to the unwired
+  state in both directions, so the workflow half's landing PR (one
+  `if: always()` summary step at the end of the `open-issue` job,
+  which needs a workflows-capable lane) must flip both wordings in
+  the same change.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
