@@ -202,32 +202,39 @@ wording in the same change.
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all five detector windows the run measured (issue
+carries all six detector windows the run measured (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
 (`weekly_fresh`/`weekly_stale`/`weekly_error`), the alert-health legs
 (`alert_failure_status`/`alert_failure_count`/
-`alert_failure_startup_count`/`alert_failure_action`) and the stuck
-legs (`stuck_status`/`stuck_run_count`), each leg `unknown` when its
+`alert_failure_startup_count`/`alert_failure_action`), the stuck
+legs (`stuck_status`/`stuck_run_count`) and the event-caller legs
+(`event_caller_status`/`event_caller_run_count`/
+`event_caller_action`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
-`alert_failure_status: query_error` or
-`stuck_status: query_error` is a dead query on that leg (the record's
+`alert_failure_status: query_error`,
+`stuck_status: query_error` or
+`event_caller_status: query_error` is a dead query on that leg (the
+record's
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero,
-`alert_failure_status: failing` or
-`stuck_status: stuck` on a green job is the canary working — the
+`alert_failure_status: failing`,
+`stuck_status: stuck` or
+`event_caller_status: detected` on a green job is the canary
+working — the
 tracker the detected step filed is the alarm. **The summary step binds
-all fifteen detector legs** (the workflow half of #978 and its
+all eighteen detector legs** (the workflow half of #978 and its
 successors: the weekly step writes its
 `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
 before its alarm branch, and the summary step's `env:` binds
 `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids, plus
 the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
-`CANARY_ACTION` and the alert-health legs `ALERT_FAILURE_*` wired
-by #1066, #1030/#1039 and #1076), so a leg
+`CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*` wired
+by #1066, #1030/#1039 and #1076, and the event-caller legs
+`EVENT_CALLER_*` wired by #1112), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
 
