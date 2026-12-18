@@ -3189,4 +3189,5 @@ suites in the same PR) remains for a workflows-capable lane.
   step's 157 API calls drop to 137 and the verdict lines, summary
   records and exit codes are byte-identical (issue #1121).
 - The `ALERT_ISSUE_SUMMARY` record now lands on correctly-gated-out (skipped) alert dispatch runs too: the emit step moved from inside the gated `open-issue` job to a `needs`-based `if: always()` sibling job, because a step-level `if: always()` cannot cross a job-level gate and every green watched completion skipped the whole job (#1124).
+- `scripts/test_coverage_gate.py`'s `MainGuardTests` now pops and restores `COVERAGE_MIN` and `COVERAGE_GATE_REPORT_ONLY` around every test (a shared mixin), so the gate's own documented `COVERAGE_MIN=100` invocation no longer reddens three default-threshold assertions with ambient-environment overrides (#1126).
 

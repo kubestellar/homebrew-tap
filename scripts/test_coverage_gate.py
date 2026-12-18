@@ -117,7 +117,34 @@ class ImportCoverageTests(unittest.TestCase):
         self.assertIn("pip install coverage", stderr.getvalue())
 
 
-class MainGuardTests(unittest.TestCase):
+class _GateEnvIsolationMixin:
+    """Pop the gate's env-var knobs before each test and restore them after.
+
+    The ambient-environment complement of #747's fix: ParseArgsTests
+    clears COVERAGE_MIN against intra-suite pollution, but MainGuardTests
+    calls main([]) and asserts the default-threshold record, so an ambient
+    COVERAGE_MIN (the gate's own documented invocation,
+    ``COVERAGE_MIN=100 python3 scripts/coverage_gate.py``) overrides the
+    threshold under test (#1126). COVERAGE_GATE_REPORT_ONLY rides the same
+    class: main([]) with it set never reaches _run_tests_under_coverage.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._saved_gate_env = {}
+        for var in ("COVERAGE_MIN", "COVERAGE_GATE_REPORT_ONLY"):
+            self._saved_gate_env[var] = os.environ.pop(var, None)
+
+    def tearDown(self):
+        for var, value in self._saved_gate_env.items():
+            if value is not None:
+                os.environ[var] = value
+            else:
+                os.environ.pop(var, None)
+        super().tearDown()
+
+
+class MainGuardTests(_GateEnvIsolationMixin, unittest.TestCase):
     def test_missing_coverage_returns_exit_code_3(self):
         with mock.patch.object(coverage_gate, "_import_coverage", return_value=False), \
              mock.patch.object(coverage_gate, "emit_ci_summary") as emit:
@@ -237,6 +264,22 @@ class MainGuardTests(unittest.TestCase):
             rc = coverage_gate.main([])
         self.assertEqual(rc, 0)
         run.assert_called_once()
+
+    def test_ambient_coverage_min_does_not_override_default_threshold(self):
+        # Red-first regression arm for #1126's hygiene: with COVERAGE_MIN
+        # set in the environment (the gate's own documented invocation),
+        # main([]) still emits the DEFAULT_THRESHOLD record, because the
+        # mixin popped the ambient var before the call. Without the
+        # mixin this test fails with threshold 100 vs the expected 95 —
+        # the same three failures the ambient var reddened on main.
+        with mock.patch.dict(os.environ, {"COVERAGE_MIN": "100"}, clear=False), \
+             mock.patch.object(coverage_gate, "_import_coverage", return_value=False), \
+             mock.patch.object(coverage_gate, "emit_ci_summary") as emit:
+            self.assertEqual(coverage_gate.main([]), 3)
+        emit.assert_called_once_with(
+            "COVERAGE_GATE_SUMMARY",
+            {"status": "error", "threshold": coverage_gate.DEFAULT_THRESHOLD, "percent_covered": None},
+        )
 
 
 class RunTestsUnderCoverageTests(unittest.TestCase):
