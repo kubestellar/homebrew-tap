@@ -1196,7 +1196,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   count and filing on a detected window with the same dedup and
   `file-alarm` shape the stuck step carries, plus the `EVENT_CALLER_*`
   legs in the summary record) needs a workflows-capable lane, because
-  the wiring lives under `.github/workflows/`. Until it lands, the
+  the wiring lives under `.github/workflows/`. The record legs have
+  landed record-side first —
+  `scripts/workflow_failure_notify.sh`'s `canary-summary` mode reads
+  `EVENT_CALLER_STATUS` / `EVENT_CALLER_RUN_COUNT` /
+  `EVENT_CALLER_ACTION` (each defaulting to the literal `unknown`,
+  guarded by the vocabulary and status/count and status/action
+  coherence checks the stuck legs established, case 20 of
+  `scripts/test_workflow_failure_notify_canary_summary.sh`), so the
+  binding the workflow half will supply is already held to the
+  contract; `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
+  pins both halves to the recorded unwired state. Until the step
+  lands, the
   by-hand backstop and the manual triage shape are the runbook's 18th
   numbered triage step
   ([Immediate Triage](../runbooks/scheduled-workflow-failure/immediate_triage.md)),

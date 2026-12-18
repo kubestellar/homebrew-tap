@@ -99,6 +99,20 @@ PATROL_LIVENESS_ACTION_VOCABULARY='none|issue|comment|unknown'
 # STUCK_ACTION_VOCABULARY follows).
 ALERT_FAILURE_ACTION_VOCABULARY='none|issue|comment|unknown'
 
+# The event-caller arm's action vocabulary (canary-summary's
+# EVENT_CALLER_ACTION leg, the #1019 family's event-caller member,
+# the record half of the event-caller-failure-count mode's future
+# step outputs): the arm's two measured actions plus the absent
+# binding. "none" is a MEASURED clean event-caller window the arm
+# filed nothing about (the step's exit 0 path); "unknown" is the
+# absent binding; never the other way round. No "skipped" member:
+# like the stuck and alert-health arms, the event-caller step's
+# capture-then-branch read writes the status before any fatal exit,
+# so there is no skipped-alarm state to record. One shared constant
+# so the mode's case spelling and the tests cannot drift apart (the
+# same rule STUCK_ACTION_VOCABULARY follows).
+EVENT_CALLER_ACTION_VOCABULARY='none|issue|comment|unknown'
+
 require() {
   local var_name="$1"
   if [ -z "${!var_name:-}" ]; then
