@@ -2228,6 +2228,20 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   frozen label set and the comment/create polarity.
 
 ### Fixed
+- `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
+  the formula-currency detector: the comment above the by-hand command
+  still said the workflow half - a step in `validate-formulae.yml`'s daily
+  schedule - "needs a workflows-capable lane", which stopped being true the
+  moment #1140 landed the `Check formula currency against upstream releases`
+  step and flipped `docs/slo.md` to the wired voice in the same diff. The
+  comment now states the wired reality (the command reproduces the
+  `unit tests + drift check` job's step, the same framing every other
+  local-gates entry carries); the command itself and its exit contract are
+  unchanged, and no drift suite pins CONTRIBUTING's wiring prose (the
+  count-drift gate covers suite counts only,
+  `scripts/test_formula_currency_doc_drift.py` pins `docs/slo.md` only),
+  which is how the stale claim survived #1140's own both-direction checks
+  (issue #1141).
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
   `scripts/test_weekly_stale_wiring_doc_drift.py` anchored all four
   pending-wording pins (two per suite) to their own entry's subject on

@@ -72,10 +72,11 @@ python3 -u scripts/validate_formulae.py Formula
 # "lint shell scripts" (actionlint.yml): same flags CI uses
 shellcheck -x -P scripts scripts/*.sh
 
-# Formula currency (issue #1128, script half; the workflow half - a step in
-# validate-formulae.yml's daily schedule - needs a workflows-capable lane):
-# every formula's pinned version vs its upstream's newest stable releases,
-# emitting the FORMULA_CURRENCY_SUMMARY record. ok exits 0, stale/query_error 1.
+# "unit tests + drift check" (validate-formulae.yml): formula currency
+# (issue #1128, wired as the Check formula currency against upstream
+# releases step, issue #1139): every formula's pinned version vs its
+# upstream's newest stable releases, emitting the FORMULA_CURRENCY_SUMMARY
+# record. ok exits 0, stale/query_error 1.
 python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 
 # "lint shell scripts" (actionlint.yml): canary-summary leg-set derivation
