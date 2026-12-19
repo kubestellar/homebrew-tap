@@ -1286,6 +1286,28 @@ drift directions before landing.
   between-schedules backstop - verified live 2026-12-18:
   `status:"ok"`, all three formulae current.
 - Added the `canary-liveness-count` and `canary-liveness-body` modes of `scripts/workflow_failure_notify.sh` (issue #1136): the mirror of the #837 patrol-canary pair with the watched file bound to `alert-canary.yml`, so a canary that stops triggering entirely (Actions-UI disable, a dropped `schedule:` block, GitHub's 60-day inactivity auto-disable) is detectable instead of silently taking all six of its detector windows quiet. Regression-tested in `scripts/test_workflow_failure_notify_canary_liveness.sh`; the workflow half (a `Check alert canary ran in last 24h` step in `startup-failure-patrol.yml`) rides the issue for a workflows-capable lane.
+- `scripts/test_canary_liveness_wiring_doc_drift.py` (new, issue #1136's
+  orphaned wiring half): pins the canary-liveness coverage claim to
+  `startup-failure-patrol.yml`'s actual wiring state, in both directions -
+  while the patrol invokes no `canary-liveness-count` mode, `docs/slo.md`
+  and the runbook must keep their "workflow half is unwired / not yet
+  wired" wording and name the by-hand backstop command; once a step
+  invokes the mode, the pending wording must flip to the wired statement
+  naming the host step, in the same PR as the step. The suite exists
+  because PR #1137's squash merge (COMMIT_MESSAGES setting) carried
+  commit `f6b7835`'s `Closes #1136` footer onto `main` and closed the
+  issue that held the `Check alert canary ran in last 24h` step's
+  exact-replacement spec (2026-12-19 13:30:46Z, one minute after the
+  merge), while the step landed nowhere - not on `main`, not on any
+  branch - so the tested `canary-liveness-count` /
+  `canary-liveness-body` modes are invoked by nothing and the spec no
+  longer lives on any open tracker. `scripts/lib_wiring_doc_drift.py`
+  gained `read_patrol_wiring_state` (the fifth wiring-state family
+  reader; the patrol is the wiring host, not the canary), applying the
+  same comment-does-not-wire rule every sibling applies. Red-first
+  verified in both directions: the step injected without the doc flip
+  fails 2 tests; the docs flipped to the wired voice without the step
+  fails 2 tests; the pristine tree passes all 5.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
