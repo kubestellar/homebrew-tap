@@ -92,7 +92,8 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/lib_workflow_steps.py,"
             "scripts/check_mode_arm_lockstep.py,"
             "scripts/lib_runbook_pages.py,"
-            "scripts/check_canary_summary_legs.py",
+            "scripts/check_canary_summary_legs.py,"
+            "scripts/check_formula_currency.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -275,7 +276,8 @@ class MainGuardTests(_GateEnvIsolationMixin, unittest.TestCase):
             "scripts/lib_workflow_steps.py,"
             "scripts/check_mode_arm_lockstep.py,"
             "scripts/lib_runbook_pages.py,"
-            "scripts/check_canary_summary_legs.py",
+            "scripts/check_canary_summary_legs.py,"
+            "scripts/check_formula_currency.py",
             True,
         )
 

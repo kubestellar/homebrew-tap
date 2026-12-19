@@ -1251,6 +1251,40 @@ drift directions before landing.
   line behind.
 - Added `scripts/check_canary_summary_legs.py`, the canary-summary leg-set derivation gate (issue #1117, applying the kubestellar/console-kb#4315 ruling): the `CANARY_SUMMARY` record's leg set is now derived across the four hand-maintained sites - the mode's `${LEG:-unknown}` reads, the `emit_ci_summary` key list, the summary step's `env:` map in `alert-canary.yml`, and the per-leg wiring drift suite census - in both directions, with a committed ledger (`scripts/canary-summary-leg-ledger.json`) for deliberate exemptions. Regression-tested by `scripts/test_check_canary_summary_legs.py` (17 cases, 100% branch coverage) and wired into CONTRIBUTING's local-gates list and the actionlint workflow (a `Check canary-summary legs derived across all sites` step in the `workflow-paths` job, beside the mode-env gate).
 - `docs/slo.md` and the failure runbook's canary section caught up with the `CANARY_SUMMARY` record's post-#1112 shape: both documents' "all five detector windows" aggregate now says six and enumerates the event-caller window (`event_caller_status`/`event_caller_run_count`/`event_caller_action`), and both "the summary step binds all fifteen detector legs" sentences now say eighteen and name the three `EVENT_CALLER_*` legs #1112 bound. The dead-query and detected-state triage clauses name the event-caller legs beside their stuck and alert-health siblings, and slo.md's stale "four weekly-cron liveness verdicts" phrase names the three tallies the loop actually counts. The counts are derived from the summary step's `env:` map (18 detector legs on main `e17ed05`: 20 bindings minus `REPOSITORY`/`ALERT_FILE`), not hand-maintained prose integers, the same shape as the #1078 recount (issue #1119).
+- `scripts/check_formula_currency.py` (issue #1128, script half): the
+  missed-update direction of channel integrity now has its detector.
+  The tap's monitoring was one-directional - the nightly-clobber
+  postmortem's "wrong content lands" direction has its non-fatal WARN
+  in `validate_formulae.py`, while "an upstream stable release
+  publishes and the formula update never lands" (a failed brew-publish
+  leg: expired `HOMEBREW_TAP_TOKEN`, a GoReleaser error, a
+  withheld-publish misfire) reddened nothing anywhere. The script
+  compares every formula's pinned `version` (read through
+  `formula_parser.py`, the single `.rb` parsing owner) against its
+  upstream repository's newest stable (non-prerelease, non-nightly)
+  releases - one read-only GitHub API query per distinct upstream,
+  the `lib_burst_api_walk.py` subprocess touchpoint - and a formula
+  more than one stable release behind (the threshold absorbing the
+  same-day publish lag) is the stale verdict. Every run emits one
+  bounded `FORMULA_CURRENCY_SUMMARY:` line
+  (status/formula_count/stale_count/max_behind/stale_list) through
+  `lib_emit_summary.py`, with the failed-query-is-fatal polarity
+  every detector here carries: a dead query, a truncated stable
+  list, a formula from an unmapped upstream or an unmeasurable gap
+  exits 1 with `status: query_error` and every count the literal
+  `unknown` - never 0. Regression-tested in
+  `scripts/test_check_formula_currency.py` (37 cases, red-first on
+  the import), 100% branch coverage, on the coverage ratchet;
+  `scripts/test_formula_currency_doc_drift.py` (9 cases) pins the new
+  **Formula currency** SLI row in `docs/slo.md` to the script and its
+  record in both directions. The workflow half (a step in
+  `validate-formulae.yml`'s daily schedule, whose `permissions:
+  read-all` covers the releases read) needs a workflows-capable lane
+  or a maintainer; until it lands, the by-hand form
+  `python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap`
+  (now in CONTRIBUTING.md's local-gates list) is the
+  between-schedules backstop - verified live 2026-12-18:
+  `status:"ok"`, all three formulae current.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
