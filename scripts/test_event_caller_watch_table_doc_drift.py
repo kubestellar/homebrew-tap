@@ -57,7 +57,9 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = REPO_ROOT / "scripts" / "startup_failure_patrol.sh"
+# The per-mode split moved the watch table into
+# scripts/patrol-modes/patrol_lib.sh; the extractor follows the table.
+SCRIPT = REPO_ROOT / "scripts" / "patrol-modes" / "patrol_lib.sh"
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 RUNBOOK_STUB = REPO_ROOT / "runbooks" / "scheduled-workflow-failure.md"
 

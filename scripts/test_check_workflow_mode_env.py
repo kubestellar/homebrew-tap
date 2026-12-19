@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_workflow_mode_env as gate
+from lib_workflow_steps import resolve_modes_dir
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -379,12 +380,14 @@ def _copy_tree(root: Path, workflow_override: dict[str, str] | None = None) -> N
         (root / ".github" / "workflows" / wf.name).write_text(body, encoding="utf-8")
     for s in gate.MODE_SCRIPTS:
         shutil_copy(REPO_ROOT / s, root / s)
-    # The per-mode split (#1077): the dispatcher delegates to
-    # scripts/notify-modes/<mode>.sh, so the copied tree needs the
-    # mode files the dispatcher names or _mode_file_requires fails.
-    notify_modes = REPO_ROOT / "scripts" / "notify-modes"
-    if notify_modes.is_dir():
-        shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+    # The per-mode splits (#1077 notify, the patrol port): each
+    # dispatcher delegates to its scripts/<name>-modes/<mode>.sh, so
+    # the copied tree needs the mode files the dispatchers name or
+    # _mode_file_requires fails.
+    for modes_name in ("notify-modes", "patrol-modes"):
+        modes_dir = REPO_ROOT / "scripts" / modes_name
+        if modes_dir.is_dir():
+            shutil_copytree(modes_dir, root / "scripts" / modes_name)
 
 
 class BranchCoverageTests(unittest.TestCase):
@@ -523,3 +526,45 @@ def shutil_copytree(src: Path, dst: Path) -> None:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResolveModesDirTests(unittest.TestCase):
+    """The shared MODES_DIR resolution helper (the patrol-modes port's
+    generalization of the gate's former notify-modes-only suffix)."""
+
+    def test_monolith_dispatcher_resolves_to_none(self):
+        # A dispatcher with no delegation lines keeps the monolith arm
+        # walk: the helper must read as None, not as a directory.
+        monolith = "case \"$mode\" in\n  one)\n    echo hi\n    ;;\nesac\n"
+        self.assertIsNone(resolve_modes_dir(monolith, "scripts/x.sh"))
+
+    def test_delegating_dispatcher_without_assignment_fails_loudly(self):
+        # A dispatcher that delegates via ${MODES_DIR} but declares no
+        # resolvable MODES_DIR assignment cannot be followed; reading it
+        # as a vacuous pass would credit modes with nothing.
+        delegating = (
+            'case "$mode" in\n'
+            '  one)\n'
+            '    . "${MODES_DIR}/one.sh"\n'
+            '    ;;\n'
+            'esac\n'
+        )
+        with self.assertRaises(FileNotFoundError):
+            resolve_modes_dir(delegating, "scripts/x.sh")
+
+    def test_delegating_dispatcher_resolves_its_own_directory(self):
+        # The directory name comes from the dispatcher's own MODES_DIR
+        # assignment literal, so a second split (patrol-modes) needs no
+        # gate edit.
+        delegating = (
+            'MODES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/patrol-modes"\n'
+            'case "$mode" in\n'
+            '  one)\n'
+            '    . "${MODES_DIR}/one.sh"\n'
+            '    ;;\n'
+            'esac\n'
+        )
+        self.assertEqual(
+            resolve_modes_dir(delegating, "scripts/x.sh"),
+            Path("scripts") / "patrol-modes",
+        )

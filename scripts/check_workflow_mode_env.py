@@ -50,7 +50,7 @@ import re
 import sys
 from pathlib import Path
 
-from lib_workflow_steps import iter_workflow_steps
+from lib_workflow_steps import iter_workflow_steps, resolve_modes_dir, _DELEGATION_RE
 
 # The two mode-dispatched scripts whose modes declare env contracts through
 # `require <VAR>`. Any future mode-dispatched script joins this list and its
@@ -188,16 +188,6 @@ def mode_requires(script_text: str) -> dict[str, list[str]]:
     return requires
 
 
-# A per-mode split dispatcher's delegation line, `. "${MODES_DIR}/<mode>.sh"`
-# (homebrew-tap #1077, the console-marketplace #1386 shape): the arm body
-# with its `require` calls lives in the sourced file.
-_DELEGATION_RE = re.compile(
-    r'^\s*\.\s+"\$\{MODES_DIR\}/([a-z0-9-]+)\.sh"', re.M
-)
-
-# The per-mode directory a split dispatcher's MODES_DIR points at, relative
-# to the dispatch script's own directory.
-_MODES_DIR_SUFFIX = "notify-modes"
 
 
 def _mode_file_requires(
@@ -213,7 +203,7 @@ def _mode_file_requires(
     delegations = _DELEGATION_RE.findall(script_text)
     if not delegations:
         return None
-    modes_dir = root / Path(rel).parent / _MODES_DIR_SUFFIX
+    modes_dir = root / resolve_modes_dir(script_text, rel)
     requires: dict[str, list[str]] = {}
     for mode in delegations:
         mode_file = modes_dir / f"{mode}.sh"

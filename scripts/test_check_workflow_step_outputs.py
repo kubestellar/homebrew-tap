@@ -69,6 +69,13 @@ case "$1" in
     require REPOSITORY
     echo "nothing with an equals key here"
     ;;
+  nested-mode)
+    case "$status" in
+      pass)
+        printf 'count=%s\\n' "$n"
+        ;;
+    esac
+    ;;
   *)
     echo "unknown mode" >&2
     exit 1
@@ -158,6 +165,12 @@ class ParseTests(unittest.TestCase):
         keys = gate._mode_arm_keys(MODE_SCRIPT)
         self.assertEqual(keys["check-existing-issue"], {"exists", "issue_number"})
         self.assertEqual(keys["silent-mode"], set())
+        # The nested-mode arm pins the walker's depth tracking: the
+        # emission inside the nested case credits the mode, and the
+        # arm's own `;;` (at depth 0, after the nested case closed)
+        # still closes the arm rather than leaking later arms' keys
+        # into it.
+        self.assertEqual(keys["nested-mode"], {"count"})
 
     def test_passthrough_write_credits_the_modes_keys(self):
         mode_keys = {"scripts/workflow_failure_notify.sh": gate._mode_arm_keys(MODE_SCRIPT)}
@@ -322,9 +335,10 @@ class RepoTests(unittest.TestCase):
         )
         for s in gate.MODE_SCRIPTS:
             shutil_copy(REPO_ROOT / s, root / s)
-        notify_modes = REPO_ROOT / "scripts" / "notify-modes"
-        if notify_modes.is_dir():
-            shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+        for modes_name in ("notify-modes", "patrol-modes"):
+            modes_dir = REPO_ROOT / "scripts" / modes_name
+            if modes_dir.is_dir():
+                shutil_copytree(modes_dir, root / "scripts" / modes_name)
         return root
 
     def test_real_tree_reports_exactly_the_run_count_dead_read(self):
@@ -382,9 +396,10 @@ class RepoTests(unittest.TestCase):
             )
             for s in gate.MODE_SCRIPTS:
                 shutil_copy(REPO_ROOT / s, root / s)
-            notify_modes = REPO_ROOT / "scripts" / "notify-modes"
-            if notify_modes.is_dir():
-                shutil_copytree(notify_modes, root / "scripts" / "notify-modes")
+            for modes_name in ("notify-modes", "patrol-modes"):
+                modes_dir = REPO_ROOT / "scripts" / modes_name
+                if modes_dir.is_dir():
+                    shutil_copytree(modes_dir, root / "scripts" / modes_name)
             for p in (root / "scripts" / "notify-modes").glob("*.sh"):
                 p.unlink()
             with self.assertRaises(FileNotFoundError):

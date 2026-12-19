@@ -79,7 +79,7 @@ import re
 import sys
 from pathlib import Path
 
-from lib_workflow_steps import iter_workflow_steps
+from lib_workflow_steps import iter_workflow_steps, resolve_modes_dir, _DELEGATION_RE
 
 # The mode-dispatched scripts whose stdout a step can passthrough to
 # $GITHUB_OUTPUT. The same tuple check_workflow_mode_env.py walks for
@@ -194,14 +194,6 @@ def _mode_arm_keys(script_text: str) -> dict[str, set[str]]:
 _EMIT_LINE_RE = re.compile(r"""(?:printf|echo)\s+["']([A-Za-z0-9_-]+)=""")
 
 
-# A per-mode split dispatcher's delegation line, `. "${MODES_DIR}/<mode>.sh"`
-# (homebrew-tap #1077, the console-marketplace #1386 shape): the arm body
-# lives in the sourced file, so the emission lines must be read there.
-_DELEGATION_RE = re.compile(r'^\s*\.\s+"\$\{MODES_DIR\}/([a-z0-9-]+)\.sh"', re.M)
-
-# The per-mode directory a split dispatcher's MODES_DIR points at, relative
-# to the dispatch script's own directory (``$(dirname ...)/notify-modes``).
-_MODES_DIR_SUFFIX = "notify-modes"
 
 
 def _mode_file_keys(
@@ -217,7 +209,7 @@ def _mode_file_keys(
     delegations = _DELEGATION_RE.findall(script_text)
     if not delegations:
         return None
-    modes_dir = root / Path(rel).parent / _MODES_DIR_SUFFIX
+    modes_dir = root / resolve_modes_dir(script_text, rel)
     keys: dict[str, set[str]] = {}
     for mode in delegations:
         mode_file = modes_dir / f"{mode}.sh"
