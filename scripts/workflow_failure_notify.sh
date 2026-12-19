@@ -27,6 +27,8 @@
 #   workflow_failure_notify.sh canary-summary
 #   workflow_failure_notify.sh patrol-canary-run-count
 #   workflow_failure_notify.sh patrol-canary-body
+#   workflow_failure_notify.sh canary-liveness-count
+#   workflow_failure_notify.sh canary-liveness-body
 #   workflow_failure_notify.sh weekly-stale
 #   workflow_failure_notify.sh weekly-stale-body
 #   workflow_failure_notify.sh file-alarm
@@ -83,6 +85,12 @@ case "$mode" in
   patrol-canary-body)
     . "${MODES_DIR}/patrol-canary-body.sh"
     ;;
+  canary-liveness-count)
+    . "${MODES_DIR}/canary-liveness-count.sh"
+    ;;
+  canary-liveness-body)
+    . "${MODES_DIR}/canary-liveness-body.sh"
+    ;;
   weekly-stale)
     . "${MODES_DIR}/weekly-stale.sh"
     ;;
@@ -96,7 +104,7 @@ case "$mode" in
     . "${MODES_DIR}/canary-summary.sh"
     ;;
   *)
-    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|alert-failure-count|alert-failure-body|canary-summary|patrol-canary-run-count|patrol-canary-body|weekly-stale|weekly-stale-body|file-alarm)" >&2
+    echo "workflow_failure_notify.sh: unknown mode '$mode' (expected comment-body|issue-body|failed-jobs|check-existing-issue|canary-run-count|canary-body|alert-failure-count|alert-failure-body|canary-summary|patrol-canary-run-count|patrol-canary-body|canary-liveness-count|canary-liveness-body|weekly-stale|weekly-stale-body|file-alarm)" >&2
     exit 1
     ;;
 esac
