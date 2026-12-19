@@ -47,6 +47,7 @@ ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 ALERT_ISSUE_WORKFLOW = (
     REPO_ROOT / ".github" / "workflows" / "scheduled-workflow-failure-issue.yml"
 )
+PATROL_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "startup-failure-patrol.yml"
 
 
 def invocation_lines(workflow_text: str, mode_re: re.Pattern[str]) -> list[str]:
@@ -116,4 +117,38 @@ def read_watch_list_state(workflow_name_re: re.Pattern[str]) -> dict:
         "runbook_text": RUNBOOK.read_text(encoding="utf-8"),
         "canary_text": alert_issue_text,
         "wired": bool(invocation_lines(alert_issue_text, workflow_name_re)),
+    }
+
+
+def read_patrol_wiring_state(mode_re: "re.Pattern[str]") -> dict:
+    """Read both docs and the patrol, and decide the wiring state.
+
+    The fifth wiring-state family member (#1136's wiring half, the
+    orphaned-step finding) reads the wiring host the same way the
+    canary-side suites read ``alert-canary.yml`` - but its host is
+    ``startup-failure-patrol.yml`` (the patrol, the daily scheduled
+    workflow that observes the canary, loop-free by construction):
+    the #1137 script-half merge landed the tested
+    ``canary-liveness-count`` / ``canary-liveness-body`` modes while
+    their wiring step (``Check alert canary ran in last 24h``) landed
+    nowhere, and the squash-carried ``Closes #1136`` keyword closed
+    the issue that held the step's spec, so the wiring state cannot
+    be read from the canary or the alert-issue workflow - the patrol
+    is where the step belongs. The wiring act is the same
+    comment-does-not-wire rule every sibling applies: a non-comment
+    line of the patrol naming ``mode_re`` (the step's
+    ``workflow_failure_notify.sh canary-liveness-count`` invocation,
+    wherever a future refactor moves it inside the file).
+
+    Returns the same shape as :func:`read_wiring_state` (keys
+    ``slo_text``, ``runbook_text``, ``canary_text``, ``wired``), with
+    ``canary_text`` carrying the patrol workflow's text - the file
+    whose steps decide the state.
+    """
+    patrol_text = PATROL_WORKFLOW.read_text(encoding="utf-8")
+    return {
+        "slo_text": SLO_DOC.read_text(encoding="utf-8"),
+        "runbook_text": RUNBOOK.read_text(encoding="utf-8"),
+        "canary_text": patrol_text,
+        "wired": bool(invocation_lines(patrol_text, mode_re)),
     }
