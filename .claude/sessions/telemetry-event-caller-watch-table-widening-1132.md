@@ -157,3 +157,19 @@ green without them.
 - The head commit carries "Closes #1132" so the merge closes the
   issue; if the filed-for-help marker blocks the auto-close, the
   verify-and-close flow (or a maintainer) finishes it.
+
+## Review follow-up (scanner, 2026-12-19, commit on PR #1134)
+
+The delta review at head `5d33db4` flagged one non-blocking
+inconsistency this PR's own workflow-half landing made worse: three
+comment sites in `scripts/notify-modes/canary-summary.sh` (the
+`EVENT_CALLER_STATUS` doc-comment at ~line 152, the leg-assignment
+comment at ~line 249, and the guards comment at ~line 497) still
+described the event-caller legs as unwired ("no step writes these
+outputs yet", "the workflow half is unwired today"), while this same
+PR's `alert-canary.yml` invokes the mode and binds all three
+`EVENT_CALLER_*` env vars. Comment-only fix, reworded to the wired
+state (issue #1110's wiring, named at each site). No suite pins those
+comment texts (verified by grep across scripts/ before editing);
+`bash -n` parse check passes; CI's shellcheck and suites are
+authoritative.
