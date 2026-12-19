@@ -9,6 +9,7 @@ on:
       - 'scripts/__init__.py'
       - 'scripts/validate_formulae.py'
       - 'scripts/formula_parser.py'
+      - 'scripts/check_formula_currency.py'
       - 'scripts/formula_test_fixtures.py'
       - 'scripts/coverage_gate.py'
       - 'scripts/check_workflow_paths.py'
@@ -69,6 +70,7 @@ jobs:
               - 'scripts/__init__.py'
               - 'scripts/validate_formulae.py'
               - 'scripts/formula_parser.py'
+              - 'scripts/check_formula_currency.py'
               - 'scripts/formula_test_fixtures.py'
               - 'scripts/coverage_gate.py'
               - 'scripts/check_workflow_paths.py'
@@ -258,3 +260,20 @@ jobs:
         # checks sha256 + archive contents for all 4 Hardware::CPU branches, not
         # just the 2 brew-ci.yml's matrix (macos-arm64, linux-amd64) reaches.
         run: bash scripts/verify_release_artifacts.sh
+
+      - name: Check formula currency against upstream releases
+        # Issue #1128's item 2, the detector's live half: the script's
+        # --check mode compares every Formula/*.rb pinned version
+        # against its upstream repository's newest stable release
+        # (kubestellar/kubestellar-mcp for kubestellar-ops and
+        # kubestellar-deploy, kubestellar/console for kc-agent), one
+        # gh api read per distinct upstream. Exit polarity is the
+        # failed-query-is-fatal rule every detector here carries:
+        # ok exits 0, stale and query_error exit 1 (a detected state
+        # must redden the run, and an unmeasured window must never
+        # read as a current one - the record's counts go 'unknown',
+        # never 0). GH_TOKEN: the job's contents: read token covers
+        # the public releases reads of the upstream repositories.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
