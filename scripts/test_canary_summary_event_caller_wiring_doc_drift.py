@@ -11,8 +11,9 @@ the ``event_caller_status`` / ``event_caller_run_count`` /
 ``startup_failure`` count, or ``query_error``), each defaulting to the
 literal ``unknown``, never a clean-looking value. The
 ``event-caller-failure-count`` mode of
-``scripts/startup_failure_patrol.sh`` (issue #1108's five-workflow
-class) landed with no workflow invoking it, so no step writes these
+``scripts/startup_failure_patrol.sh`` (issue #1108's class, seven
+workflows after the #1132 widening keyed membership on the event)
+landed with no workflow invoking it, so no step writes these
 outputs yet; the legs land record-side first - exactly the order the
 stuck and alert-failure legs took - and this suite holds the workflow
 half to its recorded unwired state until the binding lands, the

@@ -1322,8 +1322,9 @@ if [ "$stdout_only" != "run_count=2" ]; then
 fi
 
 # --- event-caller-failure-count: the event-triggered reusable-caller
-# class (the tap port of console-kb#4311 / console#26039; the five
-# watch-table workflows) ---
+# class (the tap port of console-kb#4311 / console#26039; the seven
+# watch-table workflows after the #1132 widening added the two
+# dual-trigger callers) ---
 #
 # make_event_caller_stub_gh <dir> <page_files...>
 # Writes a fake `gh` that records its argv to $dir/gh.argv, counts
@@ -1390,6 +1391,13 @@ assert_contains "event-caller argv both window bounds server-side" "$ec_argv" \
 assert_contains "event-caller argv page size" "$ec_argv" "per_page=100"
 assert_contains "event-caller argv watch-table name filter rides the projection" "$ec_argv" \
   '.name == "Label Helper"'
+# The #1132 widening's projection pin: a dual-trigger member's name
+# rides the same membership set (the table is derived, so this trips
+# if the widening is reverted while the table keeps its rows).
+assert_contains "event-caller argv carries the dual-trigger members' names" "$ec_argv" \
+  '.name == "Greetings"'
+assert_contains "event-caller argv carries ai-fix's name" "$ec_argv" \
+  '.name == "AI Fix with Copilot"'
 assert_contains "event-caller argv raw-count marker" "$ec_argv" '# page_runs'
 assert_contains "event-caller argv id projection" "$ec_argv" '(.id | tostring)'
 ec_calls="$(cat "$ec_dir/gh.calls")"
@@ -1548,13 +1556,15 @@ assert_contains "event-caller page-cap diagnostic names the cap" "$output" \
   "raise EVENT_CALLER_MAX_PAGES (currently 10 pages x 100 runs)"
 assert_not_contains "event-caller page-cap prints no count line" "$output" "run_count="
 
-# --- e11: the watch table carries exactly the five event-triggered
-# infra callers, file and name both (the projection keys on names, the
-# drift suite keys on files; both must stay present per entry) ---
+# --- e11: the watch table carries exactly the seven event-triggered
+# infra callers (five pure event callers plus the two dual-trigger
+# callers the #1132 widening added), file and name both (the
+# projection keys on names, the drift suite keys on files; both must
+# stay present per entry) ---
 ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$SCRIPT" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
-if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 5 ]; then
-  fail "event-caller watch table carries five entries" \
-    "the class is the five event-triggered reusable callers; found $(printf '%s\n' "$ec_table" | grep -c .)"
+if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 7 ]; then
+  fail "event-caller watch table carries seven entries" \
+    "the class is the seven event-triggered reusable callers (five pure event callers plus greetings and ai-fix); found $(printf '%s\n' "$ec_table" | grep -c .)"
 fi
 while IFS='|' read -r ec_file ec_name; do
   [ -n "$ec_file" ] || continue

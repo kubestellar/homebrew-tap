@@ -151,9 +151,11 @@
 #                       ("clean"/"detected"/"query_error"), or
 #                       "unknown" when not bound. The sixth detector
 #                       window: the event-caller-failure-count mode of
-#                       scripts/startup_failure_patrol.sh (the five
+#                       scripts/startup_failure_patrol.sh (the seven
 #                       event-triggered reusable-caller workflows of
-#                       issue #1108's class), whose workflow half is
+#                       issue #1108's class after the #1132 widening
+#                       keyed membership on the event), whose workflow
+#                       half is
 #                       unwired today - the legs land record-side
 #                       first, the same order the stuck and
 #                       alert-health legs took, so the binding that
@@ -246,8 +248,9 @@
   stuck_action="${STUCK_ACTION:-unknown}"
   # The event-caller window's legs (the #1019 family's event-caller
   # member): the event-caller-failure-count mode of
-  # scripts/startup_failure_patrol.sh (issue #1108's five-workflow
-  # class) landed with no workflow invoking it, so no step writes
+  # scripts/startup_failure_patrol.sh (issue #1108's class, seven
+  # workflows after the #1132 widening) landed with no workflow
+  # invoking it, so no step writes
   # these outputs yet - the legs land record-side first, exactly the
   # order the stuck and alert-health legs took, so the binding that
   # the workflow half will supply is already held to the vocabulary

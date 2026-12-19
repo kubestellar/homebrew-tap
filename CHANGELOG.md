@@ -2183,6 +2183,43 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   #1101 extension), `BODY` stays the required shared default, and the
   mode owns the failed-query-is-fatal dedup, the label ensure, the
   frozen label set and the comment/create polarity.
+- `scripts/startup_failure_patrol.sh` (issue #1132, the mcp
+  kubestellar/kubestellar-mcp#1716 / marketplace
+  kubestellar/console-marketplace#1440 sibling fix): the
+  `event-caller-failure-count` watch table widens from five to seven
+  members, adding `greetings.yml|Greetings` and
+  `ai-fix.yml|AI Fix with Copilot`. The pre-widening boundary excluded
+  any workflow carrying a `pull_request_target` trigger as
+  "burst-covered", but the burst projection's cover is event-scoped -
+  `list-runs` selects `.event == "pull_request_target"` inside its
+  `--jq` projection - so a dual-trigger caller's `issues`-event runs
+  were dropped exactly like a pure event caller's runs. This
+  repository's own record shows the blind spot: four Greetings
+  `issues`-event `startup_failure` runs (2026-06-30T05:12:25Z through
+  2026-07-01T21:59:07Z, run ids 28421904595, 28470488157, 28484478197,
+  28550492997, each verified zero-job) sat in the same June-30..July-3
+  window the July-3 four-run burst rode, and the five-member table
+  counted them as zero. The class rule is now keyed on the event: a
+  workflow is excluded only when `pull_request_target` is its sole
+  event trigger, so the two dual-trigger callers are in class for
+  their `issues` runs and a future dual-trigger infra-delegating
+  caller lands enumerated instead of silently excluded. The widened
+  table counts a dual-trigger workflow's `pull_request_target` runs
+  in both this mode and the burst arm - the double-count both sibling
+  merges accepted (the mode's count is the per-class incident signal,
+  not a dedup global). `scripts/test_event_caller_watch_table_doc_drift.py`
+  narrows its exclusion to the prt-only rule, pins the seven-entry
+  count, and adds a both-directions pin holding the two dual-trigger
+  members in the table against a re-application of the old
+  file-scoped exclusion; `scripts/test_startup_failure_patrol.sh`'s
+  e1 projection assert names the two added members and e11 pins
+  seven; the runbook's 18th triage step and `docs/slo.md`'s
+  alert-coverage-gap entry enumerate the seven-member class and
+  record the boundary correction. The workflow-file half landed in
+  the same change: all three text sites in `alert-canary.yml` (the
+  event-caller step's comment block, the alarm body's member list
+  with its `--jq` name array, and the summary step's env comment)
+  now enumerate the seven-member class.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
