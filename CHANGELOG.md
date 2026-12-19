@@ -2238,11 +2238,11 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   e1 projection assert names the two added members and e11 pins
   seven; the runbook's 18th triage step and `docs/slo.md`'s
   alert-coverage-gap entry enumerate the seven-member class and
-  record the boundary correction. The workflow-file half (the
-  event-caller step's comment and the alarm body's member list in
-  `alert-canary.yml`, both comment/text-only) needs a
-  workflows-capable lane or a maintainer; the issue body carries the
-  exact replacement text.
+  record the boundary correction. The workflow-file half landed in
+  the same change: all three text sites in `alert-canary.yml` (the
+  event-caller step's comment block, the alarm body's member list
+  with its `--jq` name array, and the summary step's env comment)
+  now enumerate the seven-member class.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and
