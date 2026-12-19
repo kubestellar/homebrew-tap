@@ -158,6 +158,42 @@ answers the health question from any checkout:
 (prints `failure_count=<N>` and `startup_failure_count=<M>`; both
 zero on a healthy window; a dead query exits 1 with a diagnostic).
 
+**The canary that never runs at all** is the fourth shape, and the
+one the #926 watch cannot see by construction: a red canary run is an
+event (the watch fires on it), but a canary that stops triggering
+entirely - disabled in the Actions UI, a `schedule:` block dropped in
+a refactor, GitHub's 60-day scheduled-workflow inactivity
+auto-disable - completes nothing, files nothing and reddens nothing,
+and all six of its detector windows (alert-liveness, alert-failure,
+patrol-liveness, weekly-stale, stuck-queued, event-caller) go quiet
+together. The canary cannot watch itself for this class (a dead
+canary runs no step), and the alert workflow's `workflow_run` arm
+needs a completed run to fire. The tested script half has landed
+(issue [#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
+the `canary-liveness-count` and `canary-liveness-body` modes of
+`scripts/workflow_failure_notify.sh` (regression-tested in
+`scripts/test_workflow_failure_notify_canary_liveness.sh`) are the
+mirror of the patrol-canary pair the canary itself runs (#837), with
+the watched file bound to `alert-canary.yml`: the count mode reads
+the canary's 24h run count through the Actions API's
+server-computed `total_count` (failed-query-is-fatal, so a dead
+query never reads as a quiet canary), and the body mode renders the
+alarm naming all six windows that die with the canary, deduping onto
+the same `Workflow failure: Alert Workflow Canary` title the #926
+watch files. The intended wiring host is a `Check alert canary ran
+in last 24h` step in `startup-failure-patrol.yml` - the patrol, a
+different daily scheduled workflow, so the mutual-watch pair is
+loop-free by construction (an Actions-API query triggers no
+`workflow_run` event; neither workflow lists the other). **The
+workflow half is not yet wired** (this repository's lanes cannot push
+`.github/workflows/**`; the exact step replacement rides the issue),
+so the between-schedules backstop is the by-hand form:
+`REPOSITORY=kubestellar/homebrew-tap CANARY_FILE=alert-canary.yml
+scripts/workflow_failure_notify.sh canary-liveness-count` - a zero
+count means every window the canary checks is unwatched, and the
+Actions page for `alert-canary.yml` is the first place to look (a
+disabled schedule re-enables from its "Enable workflow" button).
+
 **The alert dispatch workflow's own runs leave a structured record**
 (issue
 [#1113](https://github.com/kubestellar/homebrew-tap/issues/1113),
