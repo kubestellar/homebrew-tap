@@ -2263,6 +2263,19 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   event-caller step's comment block, the alarm body's member list
   with its `--jq` name array, and the summary step's env comment)
   now enumerate the seven-member class.
+- `scripts/startup_failure_patrol.sh` split into a per-mode dispatcher plus
+  `scripts/patrol-modes/` (the #1077 notify-modes shape ported): the
+  dispatcher keeps the public 6-mode contract with one delegation line per
+  arm, every mode body and contract doc moved verbatim into
+  `scripts/patrol-modes/<mode>.sh`, and the shared environment
+  (vocabularies, watch tables, helpers, env-contract docs) lives in
+  `scripts/patrol-modes/patrol_lib.sh`. The mode-env and step-output gates
+  now read each dispatcher's own `MODES_DIR` assignment instead of the
+  hardcoded notify-modes suffix, so a third split needs no gate edit. The
+  watch-table widening that landed on `main` after the branch diverged
+  (#1134: greetings and ai-fix added, seven members) is carried into
+  `patrol_lib.sh` with the e11 pin following the table, so the split loses
+  none of it.
 
 ### Fixed
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
