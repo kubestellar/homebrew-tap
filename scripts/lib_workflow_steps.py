@@ -29,6 +29,23 @@ WORKFLOW_DIR = ".github/workflows"
 STEP_SPLIT_RE = re.compile(r"\n(      - name: )")
 
 
+# A per-mode split dispatcher's delegation line, `. "${MODES_DIR}/<mode>.sh"`
+# (homebrew-tap #1077, the console-marketplace #1386 shape): the arm body
+# with its `require` calls lives in the sourced file.
+_DELEGATION_RE = re.compile(
+    r'^\s*\.\s+"\$\{MODES_DIR\}/([a-z0-9-]+)\.sh"', re.M
+)
+
+# A dispatcher's MODES_DIR assignment: the value is resolved from the
+# dispatch script's own directory at run time, and its literal ends with
+# the per-mode directory name (notify-modes, patrol-modes, ...). The
+# suffix is read per script so a second split dispatcher can point at
+# its own directory without editing the gates that follow it.
+_MODES_DIR_ASSIGN_RE = re.compile(
+    r'^MODES_DIR="\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)" && pwd\)/([a-z0-9-]+)"',
+    re.M,
+)
+
 def iter_workflow_steps(root: Path):
     """Yield ``(workflow_path, step_name, step_body)`` for every step.
 
@@ -47,3 +64,27 @@ def iter_workflow_steps(root: Path):
             first_body_line = body.splitlines()[0].strip() if body.splitlines() else ""
             step_name = f"{header.strip()} {first_body_line}".strip()
             yield path, step_name, body
+
+def resolve_modes_dir(script_text: str, rel: str) -> Path | None:
+    """The per-mode directory a split dispatcher's MODES_DIR points at.
+
+    A split dispatcher (the notify-modes shape, #1077) delegates each mode
+    arm to ``. "${MODES_DIR}/<mode>.sh"`` and resolves MODES_DIR from its
+    own directory at run time; the assignment literal ends with the
+    directory name (``notify-modes``, ``patrol-modes``, ...). Returns
+    ``None`` when the dispatcher has no delegation lines (the monolith
+    arm walk); raises FileNotFoundError when it delegates but declares no
+    resolvable MODES_DIR assignment, so a renamed directory cannot read
+    as a vacuous pass.
+    """
+    if not _DELEGATION_RE.search(script_text):
+        return None
+    assign = _MODES_DIR_ASSIGN_RE.search(script_text)
+    if assign is None:
+        raise FileNotFoundError(
+            f"{rel} delegates via ${{MODES_DIR}} but declares no "
+            "resolvable MODES_DIR assignment (the literal "
+            '`MODES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/<name>"` '
+            "shape this gate follows)"
+        )
+    return Path(rel).parent / assign.group(1)
