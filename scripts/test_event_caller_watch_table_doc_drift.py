@@ -182,7 +182,7 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
         self.assertIsNotNone(
             self.table,
             "EVENT_CALLER_WATCH_TABLE not found in "
-            "scripts/startup_failure_patrol.sh; if the constant was "
+            "scripts/patrol-modes/patrol_lib.sh; if the constant was "
             "renamed or reformatted, update "
             "scripts/test_event_caller_watch_table_doc_drift.py in "
             "the same PR",
@@ -302,7 +302,7 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
             "invisible to the event-caller-failure-count mode exactly "
             "as they were before the mode existed; add them to "
             "EVENT_CALLER_WATCH_TABLE in "
-            "scripts/startup_failure_patrol.sh in the same change "
+            "scripts/patrol-modes/patrol_lib.sh in the same change "
             "that lands them. Un-enumerated: "
             f"{', '.join(unenumerated)}",
         )

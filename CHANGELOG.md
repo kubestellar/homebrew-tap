@@ -2275,7 +2275,11 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   watch-table widening that landed on `main` after the branch diverged
   (#1134: greetings and ai-fix added, seven members) is carried into
   `patrol_lib.sh` with the e11 pin following the table, so the split loses
-  none of it.
+  none of it. The actionlint shellcheck step's second invocation gains the
+  same `compgen`-guarded `scripts/patrol-modes/*.sh` glob it already
+  carries for `notify-modes` (issue #1132's workflow half, landed with
+  this split so the sourced mode files stay shellcheck'd after they leave
+  the dispatcher).
 
 ### Fixed
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
