@@ -246,14 +246,17 @@
    not a tap defect; corroborate across sibling repositories before
    assuming a repo-local cause (the same rule the correlated-burst
    section carries).
-18. For the event-triggered reusable-caller class — the five
+18. For the event-triggered reusable-caller class — the seven
    workflows that delegate their entire job body to a
    `kubestellar/infra` reusable at a pinned SHA (`add-help-wanted.yml`
    "Add Help Wanted Label", `issues: labeled`; `assignment-helper.yml`
    "Assignment Helper", `issue_comment: created`; `copilot-dco.yml`
    "Copilot DCO", `pull_request`; `feedback.yml` "Feedback Wanted",
    `pull_request: closed`; `label-helper.yml` "Label Helper",
-   `issue_comment: created` — the `EVENT_CALLER_WATCH_TABLE` of
+   `issue_comment: created`; `greetings.yml` "Greetings",
+   `issues` + `pull_request_target`; `ai-fix.yml` "AI Fix with Copilot",
+   `issues` + `pull_request_target` + `workflow_dispatch` — the
+   `EVENT_CALLER_WATCH_TABLE` of
    `scripts/startup_failure_patrol.sh`): when one of them cannot even
    start (a stale infra pin, a callee contract change, a permissions
    reshape that blocks the reusable call), every triggering event
@@ -263,21 +266,35 @@
    source (GitHub does not start the downstream run — the
    [console-kb#3980](https://github.com/kubestellar/console-kb/issues/3980)
    constraint the burst class already cites), `list-runs` filters to
-   `pull_request_target` by design, the liveness table watches
-   `schedule:`-bearing files only, and the stuck-queued window holds
-   runs that never concluded. The class hit this tap on **2026-07-03
-   01:40–03:15 UTC** (four runs: `add-help-wanted` ×2,
+   `pull_request_target` by design (**an event-scoped filter**: the
+   projection selects `.event == "pull_request_target"`, so a
+   dual-trigger caller's `issues`-event runs are dropped exactly like
+   a pure event caller's runs — the boundary the
+   [#1132](https://github.com/kubestellar/homebrew-tap/issues/1132)
+   widening corrected by keying class membership on the event, not
+   the workflow's whole trigger set; a workflow is excluded only when
+   `pull_request_target` is its SOLE event trigger), the liveness
+   table watches `schedule:`-bearing files only, and the stuck-queued
+   window holds runs that never concluded. The class hit this tap on
+   **2026-07-03 01:40–03:15 UTC** (four runs: `add-help-wanted` ×2,
    `assignment-helper` ×2, each with zero jobs — run ids 28632807156,
    28634872723, 28635957169, 28635994692), the org-wide
    permissions-reshape window console records as its
    [#20190](https://github.com/kubestellar/console/issues/20190)
    instance (88 `feedback` + 39 `label-helper` runs there over 3.25
-   days, found by a chance audit, not a detector). The tested script
-   half is landed: the `event-caller-failure-count` mode of
+   days, found by a chance audit, not a detector) — and the same
+   window held **four Greetings `issues`-event `startup_failure`
+   runs** (2026-06-30T05:12:25Z through 2026-07-01T21:59:07Z, run ids
+   28421904595, 28470488157, 28484478197, 28550492997, each verified
+   zero-job) that the five-member table counted as zero until the
+   #1132 widening added the two dual-trigger callers. The tested
+   script half is landed: the `event-caller-failure-count` mode of
    `scripts/startup_failure_patrol.sh`
    (`scripts/test_startup_failure_patrol.sh` regression-tests the
    mode; `scripts/test_event_caller_watch_table_doc_drift.py` pins
-   the watch table to the five workflow files in both directions)
+   the watch table to the seven workflow files in both directions,
+   holding the two dual-trigger members in the table against a
+   re-application of the old file-scoped exclusion)
    counts the watch table's runs concluded `startup_failure` in a
    26-hour window (`EVENT_CALLER_WINDOW_HOURS`, overridable). The
    workflow half has landed: `alert-canary.yml`'s `Check for

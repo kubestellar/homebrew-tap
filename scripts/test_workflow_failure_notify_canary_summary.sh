@@ -900,8 +900,9 @@ assert_contains "canary-summary step-summary alert-failure cell" "$step_summary"
 
 # --- Case 20 (the event-caller legs, the #1019 family's event-caller
 # member): the event-caller-failure-count mode of
-# scripts/startup_failure_patrol.sh (issue #1108's five-workflow
-# class) landed with no workflow invoking it, so these legs land
+# scripts/startup_failure_patrol.sh (issue #1108's class, seven
+# workflows after the #1132 widening) landed with no workflow
+# invoking it, so these legs land
 # record-side first - exactly the order the stuck (case 13/16) and
 # alert-failure (case 19) legs took - so the binding the workflow
 # half will supply is already held to the vocabulary and the
