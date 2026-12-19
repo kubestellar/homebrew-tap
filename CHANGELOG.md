@@ -1308,6 +1308,26 @@ drift directions before landing.
   verified in both directions: the step injected without the doc flip
   fails 2 tests; the docs flipped to the wired voice without the step
   fails 2 tests; the pristine tree passes all 5.
+- `.github/workflows/validate-formulae.yml`: the formula currency
+  detector's live half is wired (issue #1139, closing the gap PR #1131
+  left when it closed spec-holder #1128 with the workflow step
+  undelivered - the same orphaning shape #1136 hit one workflow over).
+  The `unit tests + drift check` job now runs
+  `python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap`
+  as the `Check formula currency against upstream releases` step,
+  after the release-artifacts verification, so the missed-update
+  direction of channel integrity (an upstream stable release
+  publishes and the formula commit never lands - the nightly-clobber
+  postmortem's other half) is checked on the daily `43 7 * * *`
+  schedule and on every push/pull_request path the drift checks
+  already ride. The step carries its `GH_TOKEN` env bound to
+  `secrets.GITHUB_TOKEN`; the job's `contents: read` permission covers
+  the public upstream releases reads, so no permission change rides
+  along. `docs/slo.md` flips to the wired voice in the same change
+  (the SLI row's source cell and the Formula-currency section's
+  unwired paragraph), exactly the flip
+  `scripts/test_formula_currency_doc_drift.py`'s wired branch enforces
+  (verified: 9/9 on the wired tree).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

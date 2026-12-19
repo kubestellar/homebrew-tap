@@ -114,7 +114,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
 | **Weekly security-scan health** | Fraction of scheduled `CodeQL Analysis` (`0 4 * * 1`) and `Scorecard analysis` (`0 6 * * 1`) runs that complete successfully | [codeql.yml](../.github/workflows/codeql.yml) / [scorecard.yml](../.github/workflows/scorecard.yml) run history; every run's `summary` job emits a `SCAN_SUMMARY:` record (status, job, language_count) via `scripts/scan_summary.sh` (dedupe checklist 1049, landed) |
 | **Formula fuzz health** | Fraction of `Fuzzing` (`fuzz.yml`: syntax, structure, URL/checksum checks) runs that succeed | [fuzz.yml](../.github/workflows/fuzz.yml) run history |
 | **Stale-triage health** | Fraction of scheduled `Stale Issues` (`stale.yml`, daily `0 0 * * *`) runs that complete successfully | [stale.yml](../.github/workflows/stale.yml) run history; every run's `summary` job emits a `SCAN_SUMMARY:` record (status, job) via `scripts/scan_summary.sh` (dedupe checklist 1049, landed) |
-| **Formula currency** | Time from an upstream stable release (`kubestellar/kubestellar-mcp` for `kubestellar-ops`/`kubestellar-deploy`, `kubestellar/console` for `kc-agent`) to the corresponding formula commit on `main` — the missed-update direction of channel integrity, the postmortem's other half | `scripts/check_formula_currency.py` (issue [#1128](https://github.com/kubestellar/homebrew-tap/issues/1128)), run by hand or from the `validate-formulae.yml` daily schedule once its workflow half lands; every run emits a `FORMULA_CURRENCY_SUMMARY:` record (status, formula_count, stale_count, max_behind, stale_list) |
+| **Formula currency** | Time from an upstream stable release (`kubestellar/kubestellar-mcp` for `kubestellar-ops`/`kubestellar-deploy`, `kubestellar/console` for `kc-agent`) to the corresponding formula commit on `main` — the missed-update direction of channel integrity, the postmortem's other half | `scripts/check_formula_currency.py` (issue [#1128](https://github.com/kubestellar/homebrew-tap/issues/1128)), run from the `validate-formulae.yml` daily schedule (the `Check formula currency against upstream releases` step); every run emits a `FORMULA_CURRENCY_SUMMARY:` record (status, formula_count, stale_count, max_behind, stale_list) |
 
 ## SLOs (Service Level Objectives)
 
@@ -1269,14 +1269,15 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `unknown` - never 0 - so an unmeasured window can never read as a
   current one. `scripts/test_formula_currency_doc_drift.py` pins the
   SLI row above to the script and its record in both directions.
-  **The workflow half is unwired** (issue #1128's item 2): the
-  intended home is a step in `validate-formulae.yml`'s daily
-  schedule - the workflow already runs daily for exactly this class
-  of time-passing drift, and its `permissions: read-all` covers the
-  releases read - but this repository's lanes cannot push
-  `.github/workflows/**`, so until a workflows-capable lane or a
-  maintainer lands the step, the by-hand form is the
-  between-schedules backstop:
+  **The workflow half is wired** (issue #1139 landed it): the
+  `Check formula currency against upstream releases` step in
+  `validate-formulae.yml`'s `unit tests + drift check` job runs the
+  detector on the daily `43 7 * * *` schedule and on every
+  push/pull_request path that already runs the drift checks - the
+  workflow runs daily for exactly this class of time-passing drift,
+  and its `permissions: contents: read` covers the releases read.
+  The by-hand form stays the between-schedules backstop the doc
+  has always taught:
   `python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap`
   (verified live 2026-12-18: `status:"ok"`, `formula_count:3`,
   `max_behind:0` - all three formulae current against
