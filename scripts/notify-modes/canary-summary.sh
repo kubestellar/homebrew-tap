@@ -151,13 +151,17 @@
 #                       ("clean"/"detected"/"query_error"), or
 #                       "unknown" when not bound. The sixth detector
 #                       window: the event-caller-failure-count mode of
-#                       scripts/startup_failure_patrol.sh (the five
+#                       scripts/startup_failure_patrol.sh (the seven
 #                       event-triggered reusable-caller workflows of
-#                       issue #1108's class), whose workflow half is
-#                       unwired today - the legs land record-side
+#                       issue #1108's class after the #1132 widening
+#                       keyed membership on the event), wired since
+#                       issue #1110's workflow half (the
+#                       alert-canary.yml event-caller step and the
+#                       summary step's three EVENT_CALLER_* env
+#                       bindings) - the legs landed record-side
 #                       first, the same order the stuck and
 #                       alert-health legs took, so the binding that
-#                       lands later is already held to the vocabulary.
+#                       landed later was already held to the vocabulary.
 #   EVENT_CALLER_RUN_COUNT - the event-caller step's in-window
 #                       startup_failure count, or "unknown"
 #   EVENT_CALLER_ACTION - what the event-caller arm DID about its
@@ -246,15 +250,16 @@
   stuck_action="${STUCK_ACTION:-unknown}"
   # The event-caller window's legs (the #1019 family's event-caller
   # member): the event-caller-failure-count mode of
-  # scripts/startup_failure_patrol.sh (issue #1108's five-workflow
-  # class) landed with no workflow invoking it, so no step writes
-  # these outputs yet - the legs land record-side first, exactly the
-  # order the stuck and alert-health legs took, so the binding that
-  # the workflow half will supply is already held to the vocabulary
-  # and coherence guards below. Each leg defaults to the literal
-  # "unknown" - never a clean-looking value - so an absent binding
-  # (today's every-run state until the workflow half lands) can
-  # never read as a measured clean window.
+  # scripts/startup_failure_patrol.sh (issue #1108's class, seven
+  # workflows after the #1132 widening) is invoked by
+  # alert-canary.yml's event-caller step, which writes these
+  # outputs (issue #1110's wiring) - the legs landed record-side
+  # first, exactly the order the stuck and alert-health legs took,
+  # so the binding the workflow half supplied was already held to
+  # the vocabulary and coherence guards below. Each leg defaults to
+  # the literal "unknown" - never a clean-looking value - so an
+  # absent binding (a dropped step output, a renamed leg) can never
+  # read as a measured clean window.
   event_caller_status="${EVENT_CALLER_STATUS:-unknown}"
   event_caller_run_count="${EVENT_CALLER_RUN_COUNT:-unknown}"
   # The event-caller arm's action leg: the record must say what the
@@ -493,8 +498,9 @@
   fi
   # The event-caller window's guards, the same fail-fast contract the
   # stuck legs carry: the legs read the step the workflow half
-  # (unwired today) will write, so a binding that half supplies must
-  # already be held to the vocabulary and the status/count and
+  # (alert-canary.yml's event-caller step, issue #1110's wiring)
+  # writes, so a binding that half supplies must already be held to
+  # the vocabulary and the status/count and
   # status/action coherence the stuck pair established - a typo'd or
   # incoherent binding exits 1 without printing a record that reads
   # as a run that happened.

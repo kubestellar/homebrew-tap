@@ -88,21 +88,26 @@
 #     polarity every mode in this script carries.
 #   startup_failure_patrol.sh event-caller-failure-count
 #     The event-triggered reusable-caller observer (the tap port of
-#     console-kb#4311 / console#26039, the same five-file class): the
-#     five workflows that delegate their entire job body to a
-#     kubestellar/infra reusable at a pinned SHA (add-help-wanted,
-#     assignment-helper, copilot-dco, feedback, label-helper - the
+#     console-kb#4311 / console#26039, the seven-file class the #1132
+#     widening keyed on the event): the seven workflows that delegate
+#     their entire job body to a kubestellar/infra reusable at a
+#     pinned SHA (add-help-wanted, assignment-helper, copilot-dco,
+#     feedback, greetings, ai-fix, label-helper - the
 #     EVENT_CALLER_WATCH_TABLE) sit outside every startup-failure
 #     detector: the alert workflow's watch list can never observe a
 #     `startup_failure` source (GitHub does not start the downstream
 #     run, console-kb#3980), list-runs filters to the
-#     `pull_request_target` burst class by design, the liveness table
+#     `pull_request_target` burst class by design (an EVENT-scoped
+#     filter, so a dual-trigger caller's issues runs are not covered
+#     by it - the boundary the widening corrected), the liveness table
 #     watches `schedule:`-bearing files only, and the stuck-queued
 #     window holds runs that never concluded. The class hit this tap
 #     on 2026-07-03 (four runs across add-help-wanted and
 #     assignment-helper, the org-wide permissions-reshape window
-#     console records as #20190), found only by the Actions-API query
-#     this mode automates. The mode queries the repository-wide runs
+#     console records as #20190 - and four Greetings issues-event
+#     runs in the same window the five-member table counted as zero),
+#     found only by the Actions-API query this mode automates. The
+#     mode queries the repository-wide runs
 #     endpoint with `status=startup_failure` and a server-side
 #     `created=<since>..<until>` window (BOTH bounds server-side: an
 #     open-ended `..*` page serves the repository's newest matching
@@ -289,27 +294,32 @@ emit_summary_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib_emit_summary
 PATROL_EVENT="pull_request_target"
 
 # The watch table for event-caller-failure-count (the tap port of
-# console-kb#4311 / console#26039): the five event-triggered
+# console-kb#4311 / console#26039): the seven event-triggered
 # workflows that delegate their ENTIRE job body to a
 # kubestellar/infra reusable at a pinned SHA and so sit outside every
 # startup-failure detector this repository runs - the alert's watch
 # list (no workflow_run arm can observe a startup_failure source
 # anyway, console-kb#3980), list-runs (pull_request_target-only, by
-# design for the burst class), the liveness table (schedule:-bearing
-# files only) and the stuck-queued window (concluded runs are not
-# queued). Each line is `<file>|<name>`: `file` is the
-# .github/workflows/ filename the drift suite pins presence-and-shape
-# for (a deleted workflow file leaves a stale entry; a sixth
-# event-triggered infra caller lands un-enumerated), `name` is the
-# workflow name as the Actions API serves it, the membership set the
-# mode's --jq projection inlines (a run's payload carries name, not
-# its file). Both fields are required per entry: the projection keys
-# on names because the runs endpoint exposes no server-side name
-# filter, and the drift pin keys on files because a name alone cannot
-# prove the file still exists. The table is enumerated here rather
-# than derived from the workflows directory at run time so the drift
-# suite's both-directions pin is the enforcement (a derived table
-# would silently drop a deleted-then-restored caller).
+# design for the burst class - an EVENT-scoped cover: the projection
+# selects .event == "pull_request_target", so a dual-trigger
+# workflow's issues-event runs are dropped exactly like a pure event
+# caller's, which is why the two dual-trigger callers below are table
+# members rather than burst-covered), the liveness table
+# (schedule:-bearing files only) and the stuck-queued window
+# (concluded runs are not queued). Each line is `<file>|<name>`:
+# `file` is the .github/workflows/ filename the drift suite pins
+# presence-and-shape for (a deleted workflow file leaves a stale
+# entry; an un-enumerated event-triggered infra caller lands
+# un-enumerated), `name` is the workflow name as the Actions API
+# serves it, the membership set the mode's --jq projection inlines (a
+# run's payload carries name, not its file). Both fields are required
+# per entry: the projection keys on names because the runs endpoint
+# exposes no server-side name filter, and the drift pin keys on files
+# because a name alone cannot prove the file still exists. The table
+# is enumerated here rather than derived from the workflows directory
+# at run time so the drift suite's both-directions pin is the
+# enforcement (a derived table would silently drop a
+# deleted-then-restored caller).
 #
 # The class hit this tap on 2026-07-03 01:40-03:15 UTC (four runs:
 # add-help-wanted x2, assignment-helper x2, all zero-job
@@ -317,10 +327,25 @@ PATROL_EVENT="pull_request_target"
 # 28635994692), the same org-wide permissions-reshape window console
 # records as its #20190 instance (88 feedback + 39 label-helper runs
 # there over 3.25 days, found by a chance audit, not a detector).
+# Greetings' four issues-event startup_failure runs in the same
+# June-30..July-3 window (run ids 28421904595, 28470488157,
+# 28484478197, 28550492997, each verified zero-job) were INVISIBLE
+# to the five-member table until the #1132 widening keyed the class
+# boundary on the event rather than the workflow's whole trigger set
+# (the mcp #1716 / marketplace #1440 sibling fix): a workflow that
+# also carries pull_request_target is excluded only when that is its
+# SOLE event trigger, so a dual-trigger caller (greetings, ai-fix) is
+# in class for its issues runs, never burst-covered out of it. The
+# widened table counts a dual-trigger workflow's pull_request_target
+# runs in both this mode and the burst arm - accepted by both sibling
+# merges (the mode's count is the per-class incident signal, not a
+# dedup global).
 EVENT_CALLER_WATCH_TABLE='add-help-wanted.yml|Add Help Wanted Label
 assignment-helper.yml|Assignment Helper
 copilot-dco.yml|Copilot DCO
 feedback.yml|Feedback Wanted
+greetings.yml|Greetings
+ai-fix.yml|AI Fix with Copilot
 label-helper.yml|Label Helper'
 
 # The default window for event-caller-failure-count, in hours. 26h
@@ -899,13 +924,16 @@ EOF2
     ;;
   event-caller-failure-count)
     # The event-triggered reusable-caller observer (the tap port of
-    # console-kb#4311 / console#26039, the five-file class the
-    # EVENT_CALLER_WATCH_TABLE enumerates): counts the watch table's
+    # console-kb#4311 / console#26039, the seven-file class the
+    # EVENT_CALLER_WATCH_TABLE enumerates after the #1132 widening):
+    # counts the watch table's
     # workflows' runs that concluded `startup_failure` in the
     # EVENT_CALLER_WINDOW_HOURS window (default 26). No existing
     # detector can see this class - the watch-list arm is dead on
     # arrival for startup_failure sources (console-kb#3980),
-    # list-runs is pull_request_target-only by design, the liveness
+    # list-runs is pull_request_target-only by design (an
+    # event-scoped filter that never covered a dual-trigger caller's
+    # issues runs, the boundary the widening corrected), the liveness
     # table is schedule-only, and the stuck window holds runs that
     # never concluded - so the mode is preventive coverage for the
     # class's next instance (this tap's July 2026 four-run window was

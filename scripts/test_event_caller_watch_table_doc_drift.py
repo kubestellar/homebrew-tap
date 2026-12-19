@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 r"""Drift tests pinning the ``event-caller-failure-count`` watch table
 to ``.github/workflows/``'s actual state, in both directions (the tap
-port of console-kb#4311 / console#26039, the five-file class).
+port of console-kb#4311 / console#26039, the seven-file class after
+the #1132 widening - the mcp #1716 / marketplace #1440 sibling fix).
 
 ``scripts/startup_failure_patrol.sh`` gained the tested
-``event-caller-failure-count`` mode: it counts the watch table's five
+``event-caller-failure-count`` mode: it counts the watch table's seven
 event-triggered workflows that delegate their entire job body to a
 ``kubestellar/infra`` reusable at a pinned SHA (add-help-wanted,
-assignment-helper, copilot-dco, feedback, label-helper) whose runs
+assignment-helper, copilot-dco, feedback, label-helper, plus the two
+dual-trigger callers greetings and ai-fix) whose runs
 concluded ``startup_failure`` in the ``EVENT_CALLER_WINDOW_HOURS``
 window (default 26h), querying the repository-wide runs endpoint with
 both window bounds server-side and the watch-table name filter riding
@@ -15,12 +17,17 @@ the ``--jq`` projection. No other detector in this tap can see the
 class: the alert workflow's ``workflow_run`` arm can never observe a
 ``startup_failure`` source (GitHub does not start the downstream run,
 console-kb#3980), ``list-runs`` filters to the ``pull_request_target``
-burst class by design, the liveness table watches ``schedule:``-bearing
-files only, and the stuck-queued window holds runs that never
-concluded. The class hit this tap on 2026-07-03 (four runs across
-add-help-wanted and assignment-helper, the org-wide permissions-reshape
-window console records as its #20190 instance), found only by the
-Actions-API query the mode automates.
+burst class by design (an EVENT-scoped filter: the projection selects
+``.event == "pull_request_target"``, so a dual-trigger caller's
+``issues`` runs are dropped exactly like a pure event caller's runs -
+the boundary the #1132 widening corrected), the liveness table watches
+``schedule:``-bearing files only, and the stuck-queued window holds
+runs that never concluded. The class hit this tap on 2026-07-03 (four
+runs across add-help-wanted and assignment-helper, the org-wide
+permissions-reshape window console records as its #20190 instance -
+and four Greetings ``issues``-event startup_failure runs in the same
+June-30..July-3 window that the five-member table counted as zero),
+found only by the Actions-API query the mode automates.
 
 The mode's coverage is EXACTLY its watch table, so the table and the
 workflows directory cannot be allowed to drift apart in EITHER
@@ -29,10 +36,11 @@ direction:
 - a table entry whose workflow file no longer exists (deleted, or
   renamed) is a stale entry: the mode's projection counts a name
   nothing in this repository can produce;
-- a workflow file that joins the class (an event trigger plus a
+- a workflow file that joins the class (a class event trigger plus a
   ``uses: kubestellar/infra/`` call as its only job body, no
-  ``schedule:``) without a table entry is un-enumerated: invisible to
-  the mode exactly as it was before the mode existed.
+  ``schedule:``, and not prt-only) without a table entry is
+  un-enumerated: invisible to the mode exactly as it was before the
+  mode existed.
 
 This is the same both-directions pin
 ``scripts/test_stuck_queued_wiring_doc_drift.py`` and its family hold
@@ -62,9 +70,24 @@ _ENTRY_RE = re.compile(r"^([^|\n]+)\|([^|\n]+)$", re.MULTILINE)
 
 # The class shape, from the workflows directory's side: an event
 # trigger (issues/issue_comment/pull_request, never
-# pull_request_target, never schedule) and a kubestellar/infra
-# reusable call, with no run:/actions/ steps of its own (the entire
-# job body is the reusable call).
+# pull_request_target as the SOLE trigger, never schedule) and a
+# kubestellar/infra reusable call, with no run:/actions/ steps of its
+# own (the entire job body is the reusable call). The prt-only
+# exclusion (the #1132 boundary correction, the mcp #1716 /
+# marketplace #1440 sibling rule): a workflow carrying
+# pull_request_target is burst-covered only for its
+# pull_request_target-EVENT runs, because the burst projection
+# selects ``.event == "pull_request_target"`` client-side - so a
+# dual-trigger caller (greetings, ai-fix) is in class for its issues
+# runs and must NOT be excluded, while a prt-only caller
+# (copilot-automation, pr-verifier) has no class event and stays out.
+#
+# Trigger detection reads the ``on:`` block only (the lines from the
+# top-level ``on:`` key to the first top-level key after it): a job's
+# ``issues: write`` permissions line is indented like a trigger key
+# and would otherwise read as one (the over-match the pre-widening
+# suite never hit, because its pull_request_target exclusion fired
+# first on every workflow that carries one).
 _INFRA_CALL_RE = re.compile(r"uses:\s*kubestellar/infra/")
 _EVENT_TRIGGER_RE = re.compile(
     r"^\s+(issues|issue_comment|pull_request):", re.MULTILINE
@@ -72,6 +95,41 @@ _EVENT_TRIGGER_RE = re.compile(
 _PR_TARGET_TRIGGER_RE = re.compile(r"^\s+pull_request_target:", re.MULTILINE)
 _SCHEDULE_TRIGGER_RE = re.compile(r"^\s+schedule:", re.MULTILINE)
 _RUN_OR_ACTION_STEP_RE = re.compile(r"^\s+(run:|uses: actions/)", re.MULTILINE)
+_TOP_KEY_RE = re.compile(r"^[A-Za-z_][\w-]*:")
+
+
+def _on_block(text: str) -> str:
+    """The ``on:`` block's own lines (top-level ``on:`` to the next
+    top-level key), so trigger detection cannot over-match a
+    permissions line like ``issues: write`` inside a job body."""
+    lines = text.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if re.match(r"^on:\s*(?:#.*)?$", line):
+            start = i + 1
+            break
+    if start is None:
+        return ""
+    block: list[str] = []
+    for line in lines[start:]:
+        if _TOP_KEY_RE.match(line):
+            break
+        block.append(line)
+    return "\n".join(block)
+
+
+def _prt_only(text: str) -> bool:
+    """True when ``pull_request_target`` is the workflow's only event
+    trigger of the class's kind (the marketplace sibling's
+    ``prTargetOnly`` rule): such a workflow's runs are all
+    burst-projected, so it is the one shape the class excludes. A
+    workflow that ALSO carries ``issues``/``issue_comment``/
+    ``pull_request`` has class-event runs the burst projection drops,
+    so it is in class, never excluded."""
+    on_block = _on_block(text)
+    return bool(_PR_TARGET_TRIGGER_RE.search(on_block)) and not bool(
+        _EVENT_TRIGGER_RE.search(on_block)
+    )
 
 
 def _reflow_safe(phrase):
@@ -136,7 +194,11 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
     def test_every_entry_names_an_existing_class_shaped_workflow(self):
         # Direction 1: a deleted or renamed workflow file leaves a
         # stale entry - the mode's projection counts a name nothing in
-        # this repository can produce.
+        # this repository can produce. Since the #1132 widening an
+        # entry MAY also carry a pull_request_target trigger beside
+        # its class trigger (the dual-trigger members): the burst
+        # projection covers only that trigger's EVENT runs, so the
+        # entry's issues runs still need the table.
         for wf_file, wf_name in self.table:
             with self.subTest(entry=wf_file):
                 path = WORKFLOWS_DIR / wf_file
@@ -163,6 +225,14 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
                     f"watch-table entry {wf_file} no longer carries an "
                     "issues/issue_comment/pull_request event trigger: "
                     "the class is event-triggered",
+                )
+                self.assertFalse(
+                    _prt_only(text),
+                    f"watch-table entry {wf_file} carries only a "
+                    "pull_request_target trigger: every run such a "
+                    "workflow can produce is burst-projected, so the "
+                    "entry double-counts the burst class and should "
+                    "be removed in the same change",
                 )
                 self.assertFalse(
                     _SCHEDULE_TRIGGER_RE.search(text),
@@ -197,10 +267,17 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
         # Direction 2: a workflow file that joins the class without a
         # table entry is un-enumerated - invisible to the mode exactly
         # as it was before the mode existed. Only files whose ENTIRE
-        # job body is the infra reusable call count: greetings,
-        # ai-fix and copilot-automation also call infra reusables but
-        # are pull_request_target-or-dispatch callers covered by the
-        # burst class's own detector.
+        # job body is the infra reusable call count. The exclusion is
+        # EVENT-scoped since the #1132 widening (the mcp #1716 /
+        # marketplace #1440 sibling rule, ``_prt_only``): a workflow
+        # carrying pull_request_target is burst-covered for its
+        # pull_request_target runs ONLY (the projection selects
+        # ``.event == "pull_request_target"``), so a dual-trigger
+        # caller (one that also fires on issues/issue_comment/
+        # pull_request) has class-event runs nothing else counts and
+        # MUST land enumerated. Only a prt-ONLY caller (today
+        # copilot-automation.yml and pr-verifier.yml) is excluded:
+        # its every run is burst-projected.
         enumerated = {wf_file for wf_file, _ in self.table}
         unenumerated = []
         for name in self.workflow_files:
@@ -211,7 +288,7 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
                 _INFRA_CALL_RE.search(text)
                 and _EVENT_TRIGGER_RE.search(text)
                 and not _SCHEDULE_TRIGGER_RE.search(text)
-                and not _PR_TARGET_TRIGGER_RE.search(text)
+                and not _prt_only(text)
                 and not _RUN_OR_ACTION_STEP_RE.search(text)
             ):
                 unenumerated.append(name)
@@ -228,17 +305,60 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
             f"{', '.join(unenumerated)}",
         )
 
-    def test_watch_table_carries_exactly_five_entries(self):
+    def test_watch_table_carries_exactly_seven_entries(self):
         # The count is pinned so an entry added or removed by a
         # drive-by edit surfaces in review (the both-directions pins
-        # above hold the membership itself).
+        # above hold the membership itself). Seven since the #1132
+        # widening: the five pure event callers plus the two
+        # dual-trigger callers.
         self.assertEqual(
             len(self.table),
-            5,
-            "the watch table carries exactly five entries (the "
-            "five-file class); an edit that adds or removes an entry "
-            "must update this count and name its reason",
+            7,
+            "the watch table carries exactly seven entries (the "
+            "seven-file class: five pure event callers plus the two "
+            "dual-trigger callers greetings and ai-fix); an edit "
+            "that adds or removes an entry must update this count "
+            "and name its reason",
         )
+
+    def test_dual_trigger_members_are_enumerated(self):
+        # The #1132 widening's own both-directions pin: the two
+        # dual-trigger callers (greetings.yml, ai-fix.yml) are IN
+        # class for their issues-event runs, because the burst
+        # projection's event-scoped select drops those runs - the
+        # re-application of the old file-scoped exclusion (dropping
+        # any workflow carrying pull_request_target) would reopen the
+        # blind spot on the class's own recorded instance (Greetings'
+        # four issues-event startup_failure runs, 2026-06-30 through
+        # 2026-07-01, run ids 28421904595/28470488157/28484478197/
+        # 28550492997, each verified zero-job).
+        members = {wf_file for wf_file, _ in self.table}
+        for wf_file, wf_name in (
+            ("greetings.yml", "Greetings"),
+            ("ai-fix.yml", "AI Fix with Copilot"),
+        ):
+            with self.subTest(member=wf_file):
+                self.assertIn(
+                    wf_file,
+                    members,
+                    f"{wf_file} dropped out of EVENT_CALLER_WATCH_TABLE: "
+                    "it fires on issues events and delegates its whole "
+                    "job body to a kubestellar/infra reusable, and the "
+                    "burst projection covers only its "
+                    "pull_request_target-event runs - its issues-event "
+                    "startup_failure runs would be invisible to every "
+                    "detector again (the #1132 blind spot)",
+                )
+                names = {n for _, n in self.table}
+                self.assertIn(
+                    wf_name,
+                    names,
+                    f"the watch table's entry for {wf_file} must carry "
+                    f"its workflow name {wf_name!r}: the mode's --jq "
+                    "projection counts API names, and a missing or "
+                    "misspelled name silently drops the workflow out "
+                    "of the count",
+                )
 
     def test_runbook_carries_the_class_section(self):
         # The runbook is the workflow half's spec home: the section
