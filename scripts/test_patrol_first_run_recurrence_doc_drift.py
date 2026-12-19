@@ -1250,8 +1250,11 @@ class PatrolFirstRunRecurrenceDocDriftTests(unittest.TestCase):
         # recorded activation instant must be the SAME literal in the
         # runbook record and the script's DEFAULT_POLICY_CUTOFF_ISO,
         # so the two cannot drift apart silently.
+        # The per-mode split moved DEFAULT_POLICY_CUTOFF_ISO into
+        # scripts/patrol-modes/patrol_lib.sh; the pin follows the
+        # constant.
         script_text = (
-            REPO_ROOT / "scripts" / "startup_failure_patrol.sh"
+            REPO_ROOT / "scripts" / "patrol-modes" / "patrol_lib.sh"
         ).read_text(encoding="utf-8")
         self.assertIn(
             f'DEFAULT_POLICY_CUTOFF_ISO="{CUTOFF_RECORDED_INSTANT}"',

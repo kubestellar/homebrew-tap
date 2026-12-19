@@ -102,7 +102,23 @@ _RUNBOOK_GUARDED_RE = reflow_safe(
 class PatrolActionGuardDocDriftTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.script_text = PATROL_SCRIPT.read_text(encoding="utf-8")
+        # The per-mode split moved the vocabulary constant into
+        # scripts/patrol-modes/patrol_lib.sh and the guard acts into
+        # scripts/patrol-modes/patrol-summary.sh; the pin follows both
+        # halves of the guarded contract.
+        cls.script_text = "\n".join(
+            [
+                (
+                    REPO_ROOT / "scripts" / "patrol-modes" / "patrol_lib.sh"
+                ).read_text(encoding="utf-8"),
+                (
+                    REPO_ROOT
+                    / "scripts"
+                    / "patrol-modes"
+                    / "patrol-summary.sh"
+                ).read_text(encoding="utf-8"),
+            ]
+        )
         cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
         cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
 

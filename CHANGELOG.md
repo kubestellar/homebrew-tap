@@ -2183,6 +2183,7 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   #1101 extension), `BODY` stays the required shared default, and the
   mode owns the failed-query-is-fatal dedup, the label ensure, the
   frozen label set and the comment/create polarity.
+- `scripts/startup_failure_patrol.sh` split into a per-mode dispatcher plus `scripts/patrol-modes/` (the #1077 notify-modes shape ported): the dispatcher keeps the public 6-mode contract with one delegation line per arm, every mode body and contract doc moved verbatim into `scripts/patrol-modes/<mode>.sh`, and the shared environment (vocabularies, watch tables, helpers, env-contract docs) lives in `scripts/patrol-modes/patrol_lib.sh`. The mode-env and step-output gates now read each dispatcher's own `MODES_DIR` assignment instead of the hardcoded notify-modes suffix, so a third split needs no gate edit.
 
 ### Fixed
 - `scripts/test_patrol_canary_wiring_doc_drift.py` and

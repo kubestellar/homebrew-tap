@@ -1551,7 +1551,9 @@ assert_not_contains "event-caller page-cap prints no count line" "$output" "run_
 # --- e11: the watch table carries exactly the five event-triggered
 # infra callers, file and name both (the projection keys on names, the
 # drift suite keys on files; both must stay present per entry) ---
-ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$SCRIPT" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
+# The per-mode split moved the watch table into
+# scripts/patrol-modes/patrol_lib.sh; the pin follows the table.
+ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$REPO_ROOT/scripts/patrol-modes/patrol_lib.sh" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
 if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 5 ]; then
   fail "event-caller watch table carries five entries" \
     "the class is the five event-triggered reusable callers; found $(printf '%s\n' "$ec_table" | grep -c .)"
