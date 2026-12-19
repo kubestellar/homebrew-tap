@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # the mode's env contract vars, mode, now, lookback_hours and the shared helpers are assigned by the dispatcher and patrol_lib.sh before this file is sourced; shellcheck cannot see across the source boundary
+# shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion (the monolith's file-level disable, moved with the bodies)
 # patrol-body mode of startup_failure_patrol.sh, split one file per mode
 # (the #1077 notify-modes shape ported to the patrol dispatch). SOURCED by
 # the dispatcher in scripts/startup_failure_patrol.sh after

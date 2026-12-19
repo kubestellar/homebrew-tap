@@ -1,5 +1,11 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154  # mode, now, lookback_hours and the mode contract vars are assigned here or by the dispatcher before any mode file is sourced; shellcheck cannot see across the source boundary
+# shellcheck disable=SC2034
+# The library's globals (mode, now, lookback_hours, emit_summary_lib,
+# EVENT_CALLER_DEFAULT_WINDOW_HOURS, EVENT_CALLER_MAX_PAGES,
+# PATROL_ACTION_VOCABULARY) are consumed by the mode files the
+# dispatcher sources after this file; shellcheck cannot see use across a
+# source boundary (the notify_lib.sh shape, issue #1077).
 # shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion
 # patrol_lib.sh - the shared half of startup_failure_patrol.sh
 # (the per-mode split, the #1077 notify-modes shape ported to the

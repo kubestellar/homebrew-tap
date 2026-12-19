@@ -43,7 +43,9 @@
 # shellcheck disable=SC1091  # the per-mode delegation targets live in the
 # directory the dispatcher resolves at run time (MODES_DIR); shellcheck
 # cannot follow a ${VAR} source path, and every mode file is shellcheck'd
-# directly by the actionlint shellcheck step's second invocation.
+# directly by the actionlint shellcheck step's third invocation (the
+# patrol-modes glob, landed with this split's workflow half per issue
+# #1132's spec on the actionlint.yml step).
 MODES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/patrol-modes"
 
 # shellcheck source=scripts/patrol-modes/patrol_lib.sh

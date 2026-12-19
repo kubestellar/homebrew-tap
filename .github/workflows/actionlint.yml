@@ -98,13 +98,17 @@ jobs:
         # rely on (see scripts/test_lib.sh and every scripts/test_*.sh).
         # -P scripts: resolve source paths relative to scripts/ so absolute-
         # from-repo-root and relative directives both resolve.
-        # scripts/notify-modes/*.sh (the per-mode split, #1077) is sourced,
-        # never executed, so it carries no shebang; the compgen guard keeps
-        # the step green on trees whose mode directory is absent.
+        # scripts/notify-modes/*.sh and scripts/patrol-modes/*.sh (the
+        # per-mode splits, #1077 and PR #1133) are sourced, never executed,
+        # so they carry no shebang; the compgen guard keeps the step green
+        # on trees whose mode directory is absent.
         run: |
           shellcheck -x -P scripts scripts/*.sh
           if compgen -G "scripts/notify-modes/*.sh" > /dev/null; then
             shellcheck -x -P scripts scripts/notify-modes/*.sh
+          fi
+          if compgen -G "scripts/patrol-modes/*.sh" > /dev/null; then
+            shellcheck -x -P scripts scripts/patrol-modes/*.sh
           fi
 
       - name: Emit CI-observability summary
