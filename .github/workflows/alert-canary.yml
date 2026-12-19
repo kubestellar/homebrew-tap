@@ -509,9 +509,13 @@ jobs:
           exit 1
 
       - name: Check for event-caller startup failures
-        # The event-caller leg (issue #1108's workflow half, the
-        # five event-triggered reusable-caller workflows the
-        # EVENT_CALLER_WATCH_TABLE enumerates): those workflows
+        # The event-caller leg (issue #1108's workflow half,
+        # widened to seven members by #1132's event-scoped
+        # boundary: the event-triggered reusable-caller workflows
+        # the EVENT_CALLER_WATCH_TABLE enumerates - a dual-trigger
+        # workflow's issues-event runs are dropped by the burst
+        # projection's event-scoped select, so ai-fix and greetings
+        # need the table for that arm): those workflows
         # delegate their entire job body to kubestellar/infra
         # reusables, so a stale pin, a callee contract change or a
         # permissions reshape lands each triggering event as a
@@ -570,7 +574,7 @@ jobs:
           TITLE="Workflow failure: $WORKFLOW_NAME"
           export WORKFLOW_NAME TITLE
           # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks; the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
-          BODY="A watched event-triggered workflow (one of add-help-wanted, assignment-helper, copilot-dco, feedback, label-helper) concluded \`startup_failure\` with zero jobs (${COUNT} run(s) in the 26-hour window). These workflows delegate their whole job body to kubestellar/infra reusables, so a stale pin, a callee contract change or a permissions reshape produces a run no failure-based alert can see. Find the runs: \`gh api \"repos/$REPOSITORY/actions/runs?status=startup_failure&per_page=100\" --jq '.workflow_runs[] | select(.name == \"Add Help Wanted Label\" or .name == \"Assignment Helper\" or .name == \"Copilot DCO\" or .name == \"Feedback Wanted\" or .name == \"Label Helper\") | [.id, .name, .created_at] | @tsv'\`, then confirm the zero-jobs signature on one (\`gh api repos/$REPOSITORY/actions/runs/RUN-ID/jobs --jq '.total_count'\` returns 0) and diff the workflow's \`uses:\` pin against kubestellar/infra. See runbooks/scheduled-workflow-failure.md, the event-caller class section."
+          BODY="A watched event-triggered workflow (one of add-help-wanted, ai-fix, assignment-helper, copilot-dco, feedback, greetings, label-helper) concluded \`startup_failure\` with zero jobs (${COUNT} run(s) in the 26-hour window). These workflows delegate their whole job body to kubestellar/infra reusables, so a stale pin, a callee contract change or a permissions reshape produces a run no failure-based alert can see. Find the runs: \`gh api \"repos/$REPOSITORY/actions/runs?status=startup_failure&per_page=100\" --jq '.workflow_runs[] | select(.name == \"Add Help Wanted Label\" or .name == \"AI Fix with Copilot\" or .name == \"Assignment Helper\" or .name == \"Copilot DCO\" or .name == \"Feedback Wanted\" or .name == \"Greetings\" or .name == \"Label Helper\") | [.id, .name, .created_at] | @tsv'\`, then confirm the zero-jobs signature on one (\`gh api repos/$REPOSITORY/actions/runs/RUN-ID/jobs --jq '.total_count'\` returns 0) and diff the workflow's \`uses:\` pin against kubestellar/infra. See runbooks/scheduled-workflow-failure.md, the event-caller class section."
           # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
           export BODY
           LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
@@ -658,7 +662,7 @@ jobs:
           # The event-caller arm's record legs (issue #1110's wiring
           # half, the #1019 family's event-caller member, the record
           # half #1111 landed first): what the event-caller step
-          # measured about the five event-triggered reusable-caller
+          # measured about the seven event-triggered reusable-caller
           # workflows' startup_failure window and DID about a
           # detected one - the absent binding is the literal
           # 'unknown', never a clean-looking value (the
