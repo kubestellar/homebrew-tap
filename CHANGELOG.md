@@ -1285,6 +1285,7 @@ drift directions before landing.
   (now in CONTRIBUTING.md's local-gates list) is the
   between-schedules backstop - verified live 2026-12-18:
   `status:"ok"`, all three formulae current.
+- Added the `canary-liveness-count` and `canary-liveness-body` modes of `scripts/workflow_failure_notify.sh` (issue #1136): the mirror of the #837 patrol-canary pair with the watched file bound to `alert-canary.yml`, so a canary that stops triggering entirely (Actions-UI disable, a dropped `schedule:` block, GitHub's 60-day inactivity auto-disable) is detectable instead of silently taking all six of its detector windows quiet. Regression-tested in `scripts/test_workflow_failure_notify_canary_liveness.sh`; the workflow half (a `Check alert canary ran in last 24h` step in `startup-failure-patrol.yml`) rides the issue for a workflows-capable lane.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

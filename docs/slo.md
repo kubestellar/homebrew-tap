@@ -55,6 +55,35 @@ too). The step dedups onto the same
 patrol arm files for a failing patrol run, so a dead patrol and a
 failing patrol share one tracker.
 
+**The canary's own liveness has a tested script half** (issue
+[#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
+the canary is the root of the watchdog chain - it carries six
+detector windows (alert-liveness, alert-failure, patrol-liveness,
+weekly-stale, stuck-queued, event-caller) - but the #926
+reverse-direction observer fires only on a canary run that COMPLETES
+red, so a canary that stops triggering entirely (Actions-UI disable,
+a `schedule:` block dropped in a refactor, GitHub's 60-day
+inactivity auto-disable) produces zero events, zero issues and six
+quiet windows at once. `scripts/workflow_failure_notify.sh`'s tested
+`canary-liveness-count` / `canary-liveness-body` modes are the mirror
+of the #837 pair with the watched file bound to
+`alert-canary.yml`: the count mode reads the canary's 24h run count
+through the Actions API's server-computed `total_count`
+(failed-query-is-fatal), and the body mode renders the alarm naming
+all six windows that die with the canary. The intended wiring host is
+a `Check alert canary ran in last 24h` step in
+`startup-failure-patrol.yml` (the patrol, a different daily scheduled
+workflow, so the mutual-watch pair is loop-free by construction: an
+Actions-API query triggers no `workflow_run` event, and neither
+workflow lists the other in a `workflow_run` trigger). The workflow
+half is unwired (this repository's lanes cannot push
+`.github/workflows/**`; the exact step replacement rides the issue),
+so until a workflows-capable lane or a maintainer lands it, the
+by-hand form is the between-schedules backstop:
+`REPOSITORY=kubestellar/homebrew-tap CANARY_FILE=alert-canary.yml
+scripts/workflow_failure_notify.sh canary-liveness-count` (verified
+live 2026-12-19: `run_count=1`, the 06:35 UTC run).
+
 **The patrol no longer re-files settled history** (the
 2026-12-10 #945 re-filing, closed by the owner as detector replay):
 `startup_failure_patrol.sh list-runs` drops every run created before
