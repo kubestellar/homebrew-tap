@@ -1281,28 +1281,45 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (verified live 2026-12-18: `status:"ok"`, `formula_count:3`,
   `max_behind:0` - all three formulae current against
   `v0.9.27`/`v0.4.2`).
-- **Alert-coverage gap for the five event-triggered reusable-caller
+- **Alert-coverage gap for the seven event-triggered reusable-caller
   workflows (script half landed, unwired):** `add-help-wanted.yml`
   ("Add Help Wanted Label", `issues: labeled`), `assignment-helper.yml`
   ("Assignment Helper", `issue_comment: created`), `copilot-dco.yml`
   ("Copilot DCO", `pull_request`), `feedback.yml` ("Feedback Wanted",
-  `pull_request: closed`) and `label-helper.yml` ("Label Helper",
-  `issue_comment: created`) delegate their entire job body to
+  `pull_request: closed`), `label-helper.yml` ("Label Helper",
+  `issue_comment: created`), `greetings.yml` ("Greetings", `issues` +
+  `pull_request_target`) and `ai-fix.yml` ("AI Fix with Copilot",
+  `issues` + `pull_request_target` + `workflow_dispatch`) delegate
+  their entire job body to
   `kubestellar/infra` reusables at pinned SHA `220beeeb`, and every
   startup-failure detector in this repository is structurally blind
   to them: the alert workflow's `workflow_run` arm can never observe
   a `startup_failure` source (GitHub does not start the downstream
   run, the console-kb#3980 constraint), `list-runs` filters to the
-  `pull_request_target` burst class by design, the weekly-stale
-  liveness table watches `schedule:`-bearing files only, and the
-  stuck-queued window holds runs that never concluded. The class hit
-  this repository on **2026-07-03 01:40–03:15 UTC** — four runs
-  (`add-help-wanted` ×2, `assignment-helper` ×2, each concluding
+  `pull_request_target` burst class by design (an **event-scoped**
+  filter — the projection selects `.event == "pull_request_target"`,
+  so a dual-trigger caller's `issues`-event runs are dropped exactly
+  like a pure event caller's runs, the boundary the
+  [#1132](https://github.com/kubestellar/homebrew-tap/issues/1132)
+  widening corrected by keying class membership on the event: a
+  workflow carrying `pull_request_target` is excluded only when that
+  is its sole event trigger, so `greetings.yml` and `ai-fix.yml` are
+  table members since the widening, the same class rule the mcp
+  (#1716) and console-marketplace (#1440) sibling fixes landed), the
+  weekly-stale liveness table watches `schedule:`-bearing files only,
+  and the stuck-queued window holds runs that never concluded. The
+  class hit this repository on **2026-07-03 01:40–03:15 UTC** — four
+  runs (`add-help-wanted` ×2, `assignment-helper` ×2, each concluding
   `startup_failure` with zero jobs) riding the org-wide
   permissions-reshape window console records as its
   [#20190](https://github.com/kubestellar/console/issues/20190)
   instance (88 `feedback` + 39 `label-helper` runs there over 3.25
-  days, found by a chance audit, not a detector). Nothing fired here:
+  days, found by a chance audit, not a detector) — and the same
+  June-30..July-3 window held four Greetings `issues`-event
+  `startup_failure` runs (2026-06-30T05:12:25Z through
+  2026-07-01T21:59:07Z, run ids 28421904595, 28470488157,
+  28484478197, 28550492997, each verified zero-job) the five-member
+  table counted as zero. Nothing fired here:
   the four runs were found by the Actions-API query the landed mode
   automates. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `event-caller-failure-count`
@@ -1314,9 +1331,11 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   filter riding the `--jq` projection, pagination on each page's raw
   count, and a page-cap-exhausted walk fatal — and
   `scripts/test_event_caller_watch_table_doc_drift.py` pins the watch
-  table to the five workflow files in both directions (a deleted
-  file leaves a stale entry; a sixth event-triggered infra caller
-  lands un-enumerated). The workflow half has landed too: the
+  table to the seven workflow files in both directions (a deleted
+  file leaves a stale entry; an un-enumerated event-triggered infra
+  caller lands un-enumerated, and the two dual-trigger members are
+  held in the table against a re-application of the old file-scoped
+  exclusion). The workflow half has landed too: the
   `Check for event-caller startup failures` step of
   `alert-canary.yml` reads the count and files on a detected window
   with the same dedup and `file-alarm` shape the stuck step carries,
@@ -1336,7 +1355,9 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   and the by-hand command remains the between-runs backstop. This is
   the tap port of console-kb#4311 / console#26039; the class is
   org-wide because all five files are near-identical across the
-  kubestellar repositories.
+  kubestellar repositories (the two dual-trigger members are
+  near-identical across the siblings too — docs#8092 is the docs
+  instance of the same boundary gap).
 
 ## Recommendations (no backend configured)
 
