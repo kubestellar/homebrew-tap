@@ -180,14 +180,16 @@ server-computed `total_count` (failed-query-is-fatal, so a dead
 query never reads as a quiet canary), and the body mode renders the
 alarm naming all six windows that die with the canary, deduping onto
 the same `Workflow failure: Alert Workflow Canary` title the #926
-watch files. The intended wiring host is a `Check alert canary ran
+watch files. The wiring host is the `Check alert canary ran
 in last 24h` step in `startup-failure-patrol.yml` - the patrol, a
 different daily scheduled workflow, so the mutual-watch pair is
 loop-free by construction (an Actions-API query triggers no
 `workflow_run` event; neither workflow lists the other). **The
-workflow half is not yet wired** (this repository's lanes cannot push
-`.github/workflows/**`; the exact step replacement rides the issue),
-so the between-schedules backstop is the by-hand form:
+workflow half is wired**: the step runs on every patrol run (daily
+`13 8 * * *`), reads the count through the tested mode and files
+through the tested `file-alarm` mode on a zero count, deduping onto
+the same `Workflow failure: Alert Workflow Canary` title the #926
+watch files. The between-schedules backstop stays the by-hand form:
 `REPOSITORY=kubestellar/homebrew-tap CANARY_FILE=alert-canary.yml
 scripts/workflow_failure_notify.sh canary-liveness-count` - a zero
 count means every window the canary checks is unwatched, and the
