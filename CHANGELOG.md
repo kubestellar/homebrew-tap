@@ -1328,6 +1328,7 @@ drift directions before landing.
   unwired paragraph), exactly the flip
   `scripts/test_formula_currency_doc_drift.py`'s wired branch enforces
   (verified: 9/9 on the wired tree).
+- The canary-summary leg derivation gate (`scripts/check_canary_summary_legs.py`) gained its fifth site: the two operations documents' aggregate prose counts - "all six detector windows" and "binds all eighteen detector legs" in `docs/slo.md` and the failure runbook's README - are now derived from the summary step's bindings and held to the tree in both directions, so the hand-recount drift that fired on #978, #1078 and #1119 fails at PR time instead (issue #1144).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

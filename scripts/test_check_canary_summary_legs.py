@@ -105,12 +105,33 @@ jobs:
 
 
 class _Tree:
-    """A synthetic repository tree: one workflow, the mode file, and the
-    wiring suites the census expects."""
+    """A synthetic repository tree: one workflow, the mode file, the
+    wiring suites the census expects, and the two documents the fifth
+    site pins (their count claims match the synthetic tree: two
+    detector windows fed by demo/other, three detector legs bound
+    excluding REPOSITORY/ALERT_FILE - DEMO_STATUS, DEMO_ACTION,
+    OTHER_STATUS, CANARY_STATUS, RUN_COUNT, CANARY_ACTION)."""
+
+    # The synthetic summary step binds REPOSITORY, ALERT_FILE,
+    # CANARY_STATUS, RUN_COUNT, DEMO_STATUS, DEMO_ACTION, OTHER_STATUS,
+    # CANARY_ACTION; the doc-count site excludes the first two as
+    # plumbing, so the prose leg count is six, and the bindings read
+    # three distinct step ids (alert-liveness, demo, other), so the
+    # prose window count is three.
+    DOC_TEXTS = {
+        "docs/slo.md": (
+            "The record carries all three detector windows and the summary "
+            "step binds all six detector legs.\n"
+        ),
+        "runbooks/scheduled-workflow-failure/README.md": (
+            "the record carries all three detector windows the run "
+            "measured and the summary step binds all six detector legs.\n"
+        ),
+    }
 
     def __init__(self, root: Path, steps: str = SUMMARY_STEP, mode: str = MODE_SCRIPT):
-        (root / ".github" / "workflows").mkdir(parents=True)
-        (root / "scripts" / "notify-modes").mkdir(parents=True)
+        (root / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
+        (root / "scripts" / "notify-modes").mkdir(parents=True, exist_ok=True)
         (root / ".github" / "workflows" / "alert-canary.yml").write_text(
             WORKFLOW.format(steps=steps), encoding="utf-8"
         )
@@ -125,6 +146,13 @@ class _Tree:
                 / "scripts"
                 / f"test_canary_summary_{family}_wiring_doc_drift.py"
             ).write_text("# wiring suite\n", encoding="utf-8")
+        # The two documents the fifth site pins, with count claims that
+        # match the synthetic tree (six legs / three windows; see the
+        # class comment for the derivation).
+        for rel, text in self.DOC_TEXTS.items():
+            target = root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
 
 
 class GateGreenFirstTests(unittest.TestCase):
@@ -363,6 +391,207 @@ class CheckAllTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(gate.check_all(root), [])
+
+
+class DocCountSiteTests(unittest.TestCase):
+    """The fifth site (issue #1144): the two documents' prose count
+    claims are held to the tree-derived counts, both directions."""
+
+    def _tree(self) -> tuple[Path, tempfile.TemporaryDirectory]:
+        td = tempfile.TemporaryDirectory()
+        root = Path(td.name)
+        _Tree(root)
+        return root, td
+
+    def test_synthetic_tree_doc_claims_pass(self) -> None:
+        # The fixture's documents state the derived counts (three
+        # windows, six legs), so the site passes clean.
+        root, td = self._tree()
+        try:
+            ledger = gate.load_ledger(root)
+            self.assertEqual(gate.doc_count_violations(root, ledger), [])
+        finally:
+            td.cleanup()
+
+    def test_stale_overclaim_fails(self) -> None:
+        # The #1078/#1119 shape: a leg landed, the doc still carries
+        # the old (smaller) count.
+        root, td = self._tree()
+        try:
+            path = root / "docs" / "slo.md"
+            path.write_text(
+                "The record carries all two detector windows and the "
+                "summary step binds all six detector legs.\n",
+                encoding="utf-8",
+            )
+            ledger = gate.load_ledger(root)
+            violations = gate.doc_count_violations(root, ledger)
+            self.assertTrue(
+                any(
+                    "windows count claim says 2 but the tree derives 3" in v
+                    for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
+
+    def test_stale_underclaim_fails(self) -> None:
+        # The opposite drift: a leg was removed, the doc still carries
+        # the old (larger) count.
+        root, td = self._tree()
+        try:
+            path = root / "runbooks" / "scheduled-workflow-failure" / "README.md"
+            path.write_text(
+                "the record carries all three detector windows the run "
+                "measured and the summary step binds all seven detector "
+                "legs.\n",
+                encoding="utf-8",
+            )
+            ledger = gate.load_ledger(root)
+            violations = gate.doc_count_violations(root, ledger)
+            self.assertTrue(
+                any(
+                    "legs count claim says 7 but the tree derives 6" in v
+                    for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
+
+    def test_digit_spelling_parses(self) -> None:
+        # A count past twenty may spell as digits; the anchor captures
+        # both spellings, so a digit claim is compared, not refused.
+        root, td = self._tree()
+        try:
+            path = root / "docs" / "slo.md"
+            path.write_text(
+                "The record carries all 3 detector windows and the "
+                "summary step binds all six detector legs.\n",
+                encoding="utf-8",
+            )
+            ledger = gate.load_ledger(root)
+            self.assertEqual(gate.doc_count_violations(root, ledger), [])
+        finally:
+            td.cleanup()
+
+    def test_unparsable_count_word_reports(self) -> None:
+        # A claim whose count slot spells neither a count word nor a
+        # number (a rewrite that inserted a word like "its") is
+        # refused with reword guidance, never compared as a count.
+        root, td = self._tree()
+        try:
+            path = root / "docs" / "slo.md"
+            path.write_text(
+                "The record carries all its detector windows and the "
+                "summary step binds all six detector legs.\n",
+                encoding="utf-8",
+            )
+            ledger = gate.load_ledger(root)
+            violations = gate.doc_count_violations(root, ledger)
+            self.assertTrue(
+                any(
+                    "spells 'its', which is neither a count word nor a "
+                    "number" in v
+                    for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
+
+    def test_rewritten_claim_sentence_reports(self) -> None:
+        # A rewrite that drops the anchored sentence fails with
+        # update-the-anchor guidance rather than passing vacuously
+        # (the check_contributing_count_drift missing-anchor rule).
+        root, td = self._tree()
+        try:
+            path = root / "docs" / "slo.md"
+            path.write_text("The record is described elsewhere.\n", encoding="utf-8")
+            ledger = gate.load_ledger(root)
+            violations = gate.doc_count_violations(root, ledger)
+            self.assertTrue(
+                any(
+                    "no 'windows' count claim found" in v
+                    and "update DOC_CLAIMS" in v
+                    for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
+
+    def test_missing_document_reports(self) -> None:
+        # A tree without the document (the fixture forgot it, or the
+        # document was renamed) fails rather than skipping the site.
+        root, td = self._tree()
+        try:
+            (root / "docs" / "slo.md").unlink()
+            ledger = gate.load_ledger(root)
+            violations = gate.doc_count_violations(root, ledger)
+            self.assertTrue(
+                any(
+                    "docs/slo.md: document not found" in v for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
+
+    def test_doc_count_ledger_entry_lowers_denominator(self) -> None:
+        # The exemption shape: a leg the summary step deliberately does
+        # not bind carries a ledgered doc-count entry, and the prose
+        # count claim matches the lowered denominator.
+        root, td = self._tree()
+        try:
+            steps = SUMMARY_STEP.replace(
+                "          OTHER_STATUS: ${{ steps.other.outputs.status || 'unknown' }}\n",
+                "",
+                1,
+            )
+            _Tree(root, steps=steps)
+            (root / "scripts" / "canary-summary-leg-ledger.json").write_text(
+                '{"OTHER_STATUS": '
+                '[{"site": "doc-count", "reason": "record-side only"}]}\n',
+                encoding="utf-8",
+            )
+            # Without the exemption the site fails (the leg is bound
+            # nowhere and unexempted claims still say six).
+            ledger = gate.load_ledger(root)
+            self.assertEqual(gate.derived_doc_counts(root, ledger)["legs"], 5)
+        finally:
+            td.cleanup()
+
+    def test_new_leg_landing_reddens_the_doc_site(self) -> None:
+        # The end-to-end shape the site exists for: a new binding lands
+        # in the workflow (the seventh detector leg), the documents'
+        # unchanged prose count is now stale, and check_all (not just
+        # doc_count_violations) reports it.
+        root, td = self._tree()
+        try:
+            steps = SUMMARY_STEP.replace(
+                "          CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}\n",
+                "          CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}\n"
+                "          SEVENTH_LEG: ${{ steps.demo.outputs.seventh || 'unknown' }}\n",
+                1,
+            )
+            _Tree(root, steps=steps)
+            violations = gate.check_all(root)
+            # The new binding also fails site 3 (the mode reads no such
+            # leg); the doc-count site must fail beside it.
+            self.assertTrue(
+                any("SEVENTH_LEG" in v for v in violations), violations
+            )
+            self.assertTrue(
+                any(
+                    "legs count claim says 6 but the tree derives 7" in v
+                    for v in violations
+                ),
+                violations,
+            )
+        finally:
+            td.cleanup()
 
 
 if __name__ == "__main__":

@@ -37,10 +37,27 @@ console-kb#4315 ruling - the same drift-gate class as console #25916):
   ``test_canary_summary_*_wiring_doc_drift.py`` suite, and no suite exists
   for a family the mode no longer reads (a removed leg's orphan suite).
 
+The fifth site (issue #1144, the extension #1119's body named): the two
+operations documents carry the record's shape as **prose integers** - the
+window count ("The record carries all six detector windows") and the
+bound-leg count ("The summary step binds all eighteen detector legs") -
+and nothing derived them: the counts drifted on #978, #1078 and #1119,
+each a full issue-plus-PR cycle re-counting what the tree already knows.
+The gate now derives both integers from the same sources as the other
+sites and holds each document's two claims to them, in both directions
+(a stale over-claim and an under-claim after a new leg lands both fail),
+anchored to the claim sentence's stable prefix so a cosmetic re-wrap
+cannot hide a claim (the ``check_contributing_count_drift.py`` anchor
+rule) while a rewrite that moves or drops the claim fails with
+update-the-anchor guidance.
+
 A leg that deliberately sits unbound or unemitted carries a ledgered
 exemption (``scripts/canary-summary-leg-ledger.json``: leg, site, reason),
 so an exemption is a written decision rather than a silent gap - the shape
-the accepted ruling names.
+the accepted ruling names. A ledger entry whose ``site`` is
+``doc-count`` exempts a leg from the prose counts' derived denominator
+(the same written-decision shape, for a leg the record carries but the
+summary step deliberately does not bind).
 
 Usage: ``python3 scripts/check_canary_summary_legs.py [--root DIR]``
 """
@@ -101,6 +118,60 @@ EMITTED_CONSTANTS = {"window_hours"}
 # none today; the set exists so a future control var (a window override)
 # can be excluded deliberately rather than silently.
 NON_LEG_VARS = set()
+
+# The fifth site's plumbing set: env bindings that are NOT detector legs.
+# REPOSITORY and ALERT_FILE name the watched repository and alert file
+# (emit_ci_summary's own inputs); CANARY_STATUS and RUN_COUNT are the
+# record's required header legs, counted as detector legs in the prose
+# (a canary run's own status and measured count ARE window facts), so
+# only the two identity vars are excluded from the bound-leg count.
+DOC_COUNT_PLUMBING = {"REPOSITORY", "ALERT_FILE"}
+
+# The fifth site's two prose claims, per document. The anchors pin the
+# claim sentence's stable prefix plus the count word, whitespace-flexible
+# (a re-wrap cannot hide the claim; the check_contributing_count_drift
+# anchor rule). The window claim's prefix differs between the two
+# documents ("The record carries all" vs "carries all" with the
+# measured-tail), so each document carries its own pair.
+DOC_CLAIMS = {
+    "docs/slo.md": {
+        "windows": re.compile(
+            r"The\s+record\s+carries\s+all\s+(\w+)\s+detector\s+windows"
+        ),
+        "legs": re.compile(
+            r"summary\s+step\s+binds\s+all\s+(\w+)\s+detector\s+legs"
+        ),
+    },
+    "runbooks/scheduled-workflow-failure/README.md": {
+        "windows": re.compile(
+            r"carries\s+all\s+(\w+)\s+detector\s+windows\s+the\s+run\s+measured"
+        ),
+        "legs": re.compile(
+            r"summary\s+step\s+binds\s+all\s+(\w+)\s+detector\s+legs"
+        ),
+    },
+}
+
+# The count words the documents may spell (both documents spell small
+# counts as words; a count past twenty may switch to digits, which the
+# anchor's (\w+) already captures, so both spellings parse).
+_COUNT_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19, "twenty": 20,
+}
+
+
+def _count_word_value(word: str) -> int:
+    """The integer a claim's count word or digit spelling names."""
+    lowered = word.lower()
+    if lowered in _COUNT_WORDS:
+        return _COUNT_WORDS[lowered]
+    if word.isdigit():
+        return int(word)
+    return -1
 
 # The per-leg wiring drift suites: one per leg family, named
 # test_canary_summary_<token>_wiring_doc_drift.py. The token map is
@@ -190,6 +261,94 @@ def summary_step_env(root: Path) -> set[str]:
             continue
         return set(ENV_KEY_RE.findall(body))
     return set()
+
+
+def summary_step_body(root: Path) -> str:
+    """The full body of the step that invokes canary-summary (or "")."""
+    for path, _name, body in iter_workflow_steps(root):
+        if not MODE_INVOCATION_RE.search(body):
+            continue
+        return body
+    return ""
+
+
+def derived_doc_counts(root: Path, ledger: dict[str, list[dict[str, str]]]) -> dict[str, int]:
+    """The two prose integers the fifth site pins, derived from the tree.
+
+    - ``legs``: the summary step's env bindings minus the plumbing set
+      (the record's header legs count; a ledgered ``doc-count`` exemption
+      removes a deliberately unbound leg from the denominator).
+    - ``windows``: the distinct step ids the summary step's bindings
+      read through ``steps.<id>.outputs``/``steps.<id>.outcome`` - one
+      detector window per feeding step, the same grouping the prose
+      enumerates.
+    """
+    body = summary_step_body(root)
+    legs = {
+        bound
+        for bound in ENV_KEY_RE.findall(body)
+        if bound not in DOC_COUNT_PLUMBING
+        and not exempt(ledger, bound, "doc-count")
+    }
+    step_ids = set(re.findall(r"steps\.([a-z][a-z0-9-]*)\.(?:outputs|outcome)", body))
+    return {"legs": len(legs), "windows": len(step_ids)}
+
+
+def doc_count_violations(
+    root: Path, ledger: dict[str, list[dict[str, str]]]
+) -> list[str]:
+    """The fifth site (issue #1144): each document's two prose count
+    claims must equal the tree-derived counts, in both directions."""
+    violations: list[str] = []
+    derived = derived_doc_counts(root, ledger)
+    for rel, claims in DOC_CLAIMS.items():
+        path = root / rel
+        if not path.is_file():
+            violations.append(
+                f"{rel}: document not found (the doc-count site pins its "
+                "aggregate window/leg sentences; if the document moved or "
+                "was renamed, update DOC_CLAIMS in "
+                "scripts/check_canary_summary_legs.py in the same PR)"
+            )
+            continue
+        text = path.read_text(encoding="utf-8")
+        for claim, pattern in claims.items():
+            match = pattern.search(text)
+            if match is None:
+                violations.append(
+                    f"{rel}: no '{claim}' count claim found (the aggregate "
+                    f"'all <N> detector {claim}' sentence moved or was "
+                    "rewritten; update DOC_CLAIMS in "
+                    "scripts/check_canary_summary_legs.py in the same PR)"
+                )
+                continue
+            claimed = _count_word_value(match.group(1))
+            if claimed < 0:
+                violations.append(
+                    f"{rel}: the {claim} count claim spells '{match.group(1)}', "
+                    "which is neither a count word nor a number; reword the "
+                    "claim to a plain count (the anchor pins 'all <N> "
+                    f"detector {claim}')"
+                )
+                continue
+            if claimed != derived[claim]:
+                if claim == "windows":
+                    derivation = (
+                        "detector windows fed by distinct steps of the "
+                        "summary step's bindings"
+                    )
+                else:
+                    derivation = (
+                        "env bindings minus REPOSITORY/ALERT_FILE plumbing"
+                    )
+                violations.append(
+                    f"{rel}: the {claim} count claim says {claimed} but the "
+                    f"tree derives {derived[claim]} ({derivation}); update "
+                    "the document's aggregate sentence in the same PR that "
+                    "landed the change, or record the reason in "
+                    "scripts/canary-summary-leg-ledger.json"
+                )
+    return violations
 
 
 def wiring_suites(scripts_dir: Path) -> set[str]:
@@ -311,6 +470,11 @@ def check_all(root: Path) -> list[str]:
                 f"scripts/test_canary_summary_{family}_wiring_doc_drift.py: the "
                 "suite pins a leg family the mode no longer reads"
             )
+
+    # Site 5 (issue #1144): the two documents' prose count claims must
+    # equal the tree-derived counts (the extension #1119's body named;
+    # the counts drifted on #978, #1078 and #1119 before this).
+    violations.extend(doc_count_violations(root, ledger))
 
     return violations
 
