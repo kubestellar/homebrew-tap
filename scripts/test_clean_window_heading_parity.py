@@ -110,7 +110,12 @@ class CleanWindowHeadingParityTests(unittest.TestCase):
         # also fails early if the renderer ever stops printing the
         # heading via a literal (e.g. assembles it from parts), which
         # would make the heading contract invisible to grep.
-        patrol_text = PATROL_SCRIPT.read_text(encoding="utf-8")
+        # The per-mode split moved the renderer body into
+        # scripts/patrol-modes/clean-window-body.sh; the pin follows
+        # the body.
+        patrol_text = (
+            SCRIPTS_DIR / "patrol-modes" / "clean-window-body.sh"
+        ).read_text(encoding="utf-8")
         self.assertIn(
             "printf '%s\\n" % gate.CLEAN_WINDOW_HEADING,
             patrol_text,

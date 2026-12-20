@@ -1561,7 +1561,9 @@ assert_not_contains "event-caller page-cap prints no count line" "$output" "run_
 # callers the #1132 widening added), file and name both (the
 # projection keys on names, the drift suite keys on files; both must
 # stay present per entry) ---
-ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$SCRIPT" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
+# The per-mode split moved the watch table into
+# scripts/patrol-modes/patrol_lib.sh; the pin follows the table.
+ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$REPO_ROOT/scripts/patrol-modes/patrol_lib.sh" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
 if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 7 ]; then
   fail "event-caller watch table carries seven entries" \
     "the class is the seven event-triggered reusable callers (five pure event callers plus greetings and ai-fix); found $(printf '%s\n' "$ec_table" | grep -c .)"
