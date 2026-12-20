@@ -36,6 +36,20 @@ exemption ledger:
 6. a wiring suite for a family the mode no longer reads,
 7. the ledger exempting a record-side-first leg from the sites it
    deliberately skips (the #1111 shape, the ruling's exemption).
+
+``ProseIntegerSiteTests`` holds the fifth site (issue #1144): the two
+documents a triager reads state the record's coverage as hand-
+maintained integers ("carries all six detector windows", "binds all
+eighteen detector legs"), and the class fired three times (#978,
+#1078, #1119) before this gate derived them. The synthetic tree's
+documents state the counts its summary step derives (three windows,
+six bound legs), and each case breaks one side of that agreement: a
+stale over-claim, an over-claim after a binding's removal (the
+reverse direction), a rewritten-away claim sentence, an unmapped
+integer word (digits), duplicate claims in one document, a new window
+landing that moves the derived count, and a split-runbook page
+renamed away. One case pins the reflow property itself: a cosmetic
+re-wrap of the claim sentence must not fail the pin.
 """
 from __future__ import annotations
 
@@ -125,6 +139,33 @@ class _Tree:
                 / "scripts"
                 / f"test_canary_summary_{family}_wiring_doc_drift.py"
             ).write_text("# wiring suite\n", encoding="utf-8")
+        # The docs the prose-integer site reads: the SLO entry and the
+        # split runbook's pages, each carrying the two claims with the
+        # counts the synthetic tree derives (three windows - alert-
+        # liveness, demo, other - and six bound legs: the eight env
+        # keys minus the two plumbing vars). The claims sit in their
+        # own sentences so the anchors' quantifier requirement holds.
+        (root / "docs").mkdir()
+        (root / "docs" / "slo.md").write_text(SLO_DOC, encoding="utf-8")
+        runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
+        runbook_dir.mkdir(parents=True)
+        (runbook_dir / "README.md").write_text(RUNBOOK_PAGE, encoding="utf-8")
+
+
+# The synthetic documents' prose-integer claims, matched to the counts
+# the synthetic summary step derives (three windows, six bound legs).
+SLO_DOC = """# Synthetic SLO entry
+
+The record carries all three detector windows and the summary step
+binds all six detector legs, each leg defaulting to unknown.
+"""
+
+RUNBOOK_PAGE = """# Synthetic runbook page
+
+Every canary run leaves a record, and the record
+carries all three detector windows the run measured. The summary step
+binds all six detector legs (the synthetic wiring half).
+"""
 
 
 class GateGreenFirstTests(unittest.TestCase):
@@ -133,6 +174,185 @@ class GateGreenFirstTests(unittest.TestCase):
     def test_real_tree_passes(self) -> None:
         with redirect_stdout(None), redirect_stderr(None):
             self.assertEqual(gate.main(["--root", str(REPO_ROOT)]), 0)
+
+
+class ProseIntegerSiteTests(unittest.TestCase):
+    """Site 5 (issue #1144): the docs' prose integers vs the derived counts.
+
+    The synthetic tree derives three windows (alert-liveness, demo,
+    other) and six bound legs (eight env keys minus the two plumbing
+    vars), and both synthetic documents state exactly those integers.
+    Each case below breaks exactly one side of that agreement.
+    """
+
+    def _check(self, slo: str = SLO_DOC, runbook: str = RUNBOOK_PAGE,
+               steps: str = SUMMARY_STEP) -> list[str]:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, steps)
+            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
+            (runbook_dir / "README.md").write_text(runbook, encoding="utf-8")
+            return gate.check_all(root)
+
+    def test_agreeing_docs_pass_clean(self) -> None:
+        self.assertEqual(self._check(), [])
+
+    def test_stale_overclaim_fails(self) -> None:
+        # The #1078/#1119 shape: legs landed, the doc integer did not
+        # move. The window claim stays three; the legs claim states an
+        # integer below the derived six.
+        slo = SLO_DOC.replace(
+            "binds all six detector legs", "binds all five detector legs", 1
+        )
+        violations = self._check(slo=slo)
+        self.assertTrue(
+            any(
+                "slo.md" in v and "bound detector legs" in v
+                and "five (5)" in v and "derives 6" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_underclaim_after_leg_removal_fails(self) -> None:
+        # The reverse direction: a binding removed from the summary
+        # step's env map (the derived count drops) while the doc still
+        # states the old integer - an over-claim on a smaller record.
+        steps = SUMMARY_STEP.replace(
+            "          OTHER_STATUS: ${{ steps.other.outputs.status || 'unknown' }}\n",
+            "",
+            1,
+        )
+        violations = self._check(steps=steps)
+        # The doc integers (three windows, six legs) now over-claim a
+        # tree that derives two windows and five legs.
+        self.assertTrue(
+            any(
+                "detector windows" in v and "three (3)" in v and "derives 2" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "bound detector legs" in v and "six (6)" in v and "derives 5" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_missing_claim_sentence_fails(self) -> None:
+        # A rewrite that drops the claim sentence entirely: the anchor
+        # finds nothing and the gate says so with update-the-anchor
+        # guidance instead of silently passing.
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step\n"
+            "binds all six detector legs, each leg defaulting to unknown.",
+            "The record covers the detector windows and the step binds the\n"
+            "detector legs.",
+            1,
+        )
+        violations = self._check(slo=slo)
+        self.assertTrue(
+            any(
+                "slo.md" in v and "no 'detector windows' prose-integer claim" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "slo.md" in v and "no 'bound detector legs' prose-integer claim" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_unknown_integer_word_fails(self) -> None:
+        # A claim restated with digits ("all 6") or an unmapped word:
+        # the capture takes it, WORD_TO_INT rejects it, and the message
+        # names the restatement rule rather than reading as a dropped
+        # claim.
+        runbook = RUNBOOK_PAGE.replace(
+            "binds all six detector legs", "binds all 6 detector legs", 1
+        )
+        violations = self._check(runbook=runbook)
+        self.assertTrue(
+            any(
+                "integer word" in v and "'6'" in v for v in violations
+            ),
+            violations,
+        )
+
+    def test_duplicate_claims_in_one_doc_fail(self) -> None:
+        # Two claims of the same count in one document: the record's
+        # coverage is stated once per document, and two statements can
+        # disagree with each other even when one matches.
+        slo = SLO_DOC.replace(
+            "binds all six detector legs, each leg defaulting to unknown.",
+            "binds all six detector legs, each leg defaulting to unknown.\n"
+            "Again: the step binds all six detector legs.",
+            1,
+        )
+        violations = self._check(slo=slo)
+        self.assertTrue(
+            any(
+                "2 'bound detector legs' claims found" in v for v in violations
+            ),
+            violations,
+        )
+
+    def test_reflowed_claim_still_matches(self) -> None:
+        # A cosmetic re-wrap of the doc (the claim sentence re-broken
+        # across lines, wording unchanged) must not fail the pin: the
+        # anchors are whitespace-flexible, the lib_wiring_doc_drift
+        # reflow_safe convention.
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step\n"
+            "binds all six detector legs, each leg defaulting to unknown.",
+            "The record carries all three\ndetector windows and the summary step binds\nall six detector legs, each\nleg defaulting to unknown.",
+            1,
+        )
+        self.assertEqual(self._check(slo=slo), [])
+
+    def test_new_window_landing_needs_doc_integer(self) -> None:
+        # The full incident shape: a seventh binding feeding from a new
+        # step id lands in the env map (the derived window count moves
+        # to four) and the docs must move in the same PR.
+        steps = SUMMARY_STEP.replace(
+            "          CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}\n",
+            "          CANARY_ACTION: ${{ steps.alert-liveness.outputs.action || 'unknown' }}\n"
+            "          FOURTH_STATUS: ${{ steps.fourth.outputs.status || 'unknown' }}\n",
+            1,
+        )
+        violations = self._check(steps=steps)
+        for doc in ("slo.md", "scheduled-workflow-failure"):
+            self.assertTrue(
+                any(
+                    doc in v and "detector windows" in v
+                    and "derives 4" in v
+                    for v in violations
+                ),
+                violations,
+            )
+
+    def test_runbook_page_rename_reads_as_missing_anchor(self) -> None:
+        # The runbook is a split directory; a page renamed away (the
+        # #1047 shape changing again) reads as empty text, so the claim
+        # on that page fails as a missing anchor rather than crashing.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root)
+            (root / "runbooks" / "scheduled-workflow-failure" / "README.md").unlink()
+            violations = gate.check_all(root)
+            self.assertTrue(
+                any(
+                    "no 'detector windows' prose-integer claim" in v
+                    for v in violations
+                ),
+                violations,
+            )
 
 
 class CheckAllTests(unittest.TestCase):

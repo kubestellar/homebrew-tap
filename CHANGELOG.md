@@ -3361,4 +3361,21 @@ suites in the same PR) remains for a workflows-capable lane.
   `scripts/test_canary_liveness_wiring_doc_drift.py`'s wired branch
   enforces (verified: 5/5 on the wired tree, and both half-landing
   directions fail 2 tests each).
+- `scripts/check_canary_summary_legs.py`: the gate now pins the two
+  prose integers the CANARY_SUMMARY docs state ("carries all six
+  detector windows", "binds all eighteen detector legs" in
+  `docs/slo.md` and the scheduled-workflow-failure runbook) to the
+  counts the summary step's `env:` map derives (distinct feeding step
+  ids for the windows; env keys minus the `REPOSITORY`/`ALERT_FILE`
+  plumbing pair for the bound legs), failing in both directions
+  (issue #1144, the #1117 gate's fifth derivation site). The class
+  fired three times (#978, #1078, #1119), each a full issue-plus-PR
+  cycle to re-count what the tree already knows; the definitions live
+  as named constants (`ENV_PLUMBING`, the window/leg claim anchors)
+  so a maintainer changes what counts once, and
+  `scripts/test_check_canary_summary_legs.py` grew nine red-first
+  cases (26 total) covering the stale over-claim, the over-claim
+  after a binding's removal, the rewritten-away claim sentence, an
+  unmapped integer word, duplicate claims, a new window landing, a
+  renamed runbook page, and the reflow property itself.
 
