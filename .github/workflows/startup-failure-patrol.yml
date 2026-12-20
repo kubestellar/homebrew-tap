@@ -202,6 +202,39 @@ jobs:
           PATROL_ACTION: ${{ steps.list.outcome != 'success' && 'skipped' || ((steps.list.outputs.run_count != '0' && steps.list.outputs.run_count != '') && (steps.check.outputs.exists == 'true' && 'comment' || 'issue') || (steps.check.outputs.exists == 'true' && 'clean_window' || 'none')) }}
         run: scripts/startup_failure_patrol.sh patrol-summary
 
+      - name: Check alert canary ran in last 24h
+        # The canary's own liveness (issue #1136): the canary observes
+        # the alert workflow, the patrol, the weekly workflows and two
+        # run-state classes, but the #926 watch fires only on a canary
+        # run that COMPLETES red - a canary that stops triggering
+        # entirely completes nothing and all six of its detector
+        # windows go quiet together. The canary cannot watch itself (a
+        # dead canary runs no step); this patrol is the mirror
+        # observer, the same Actions-API read the canary's own
+        # patrol-liveness step applies to the patrol, so the
+        # mutual-watch pair is loop-free by construction.
+        if: always() && steps.list.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          CANARY_FILE: alert-canary.yml
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: |
+          COUNT=$(scripts/workflow_failure_notify.sh canary-liveness-count)
+          COUNT=${COUNT#run_count=}
+          echo "Alert canary runs in the last 24h: $COUNT"
+          if [ "$COUNT" -gt 0 ]; then
+            exit 0
+          fi
+          WORKFLOW_NAME="Alert Workflow Canary"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          BODY=$(scripts/workflow_failure_notify.sh canary-liveness-body)
+          export BODY
+          scripts/workflow_failure_notify.sh file-alarm
+          exit 1
+
       - name: Audit closed burst trackers
         # The close-event observer for the tracker-state contract the
         # runbook's Closing the Loop section carries (the same wiring

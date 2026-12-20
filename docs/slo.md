@@ -70,16 +70,17 @@ of the #837 pair with the watched file bound to
 `alert-canary.yml`: the count mode reads the canary's 24h run count
 through the Actions API's server-computed `total_count`
 (failed-query-is-fatal), and the body mode renders the alarm naming
-all six windows that die with the canary. The intended wiring host is
-a `Check alert canary ran in last 24h` step in
+all six windows that die with the canary. The wiring host is the
+`Check alert canary ran in last 24h` step in
 `startup-failure-patrol.yml` (the patrol, a different daily scheduled
 workflow, so the mutual-watch pair is loop-free by construction: an
 Actions-API query triggers no `workflow_run` event, and neither
 workflow lists the other in a `workflow_run` trigger). The workflow
-half is unwired (this repository's lanes cannot push
-`.github/workflows/**`; the exact step replacement rides the issue),
-so until a workflows-capable lane or a maintainer lands it, the
-by-hand form is the between-schedules backstop:
+half is wired: the step runs on every patrol run (daily `13 8 * * *`),
+reads the count through the tested mode, and files through the tested
+`file-alarm` mode on a zero count (deduping onto the same
+`Workflow failure: Alert Workflow Canary` title the #926 watch files).
+The by-hand form stays the between-schedules backstop:
 `REPOSITORY=kubestellar/homebrew-tap CANARY_FILE=alert-canary.yml
 scripts/workflow_failure_notify.sh canary-liveness-count` (verified
 live 2026-12-19: `run_count=1`, the 06:35 UTC run).

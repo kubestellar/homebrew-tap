@@ -3338,4 +3338,27 @@ suites in the same PR) remains for a workflows-capable lane.
   `COVERAGE_GATE_REPORT_ONLY`, whose truthy default makes
   `main([])` skip `_run_tests_under_coverage` entirely (issue
   #1126, the ambient-environment complement of #747).
+- `.github/workflows/startup-failure-patrol.yml`: the canary-liveness
+  detector's workflow half is wired (issue #1142, closing the gap PR
+  #1137 left when the squash-carried `Closes #1136` keyword closed the
+  spec holder one minute after the script half landed - the same
+  orphaning shape #1139 caught for formula currency). The patrol now
+  runs `Check alert canary ran in last 24h` after its summary step,
+  before `Audit closed burst trackers`: it reads the canary's 24h run
+  count through the tested `canary-liveness-count` mode
+  (failed-query-is-fatal, so a dead query reds the patrol instead of
+  reading as a quiet canary) and, on a zero count, files through the
+  tested `file-alarm` mode with the `canary-liveness-body` render,
+  deduping onto the same `Workflow failure: Alert Workflow Canary`
+  title the #926 watch files so a dead canary and a red canary share
+  one tracker. The mutual-watch pair is loop-free by construction
+  (an Actions-API query triggers no `workflow_run` event). A canary
+  that stops triggering entirely no longer silences all six detector
+  windows at once with only the by-hand form to catch it.
+  `docs/slo.md` and
+  `runbooks/scheduled-workflow-failure/README.md` flip to the wired
+  voice in the same change, exactly the flip
+  `scripts/test_canary_liveness_wiring_doc_drift.py`'s wired branch
+  enforces (verified: 5/5 on the wired tree, and both half-landing
+  directions fail 2 tests each).
 
