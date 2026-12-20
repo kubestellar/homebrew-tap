@@ -42,6 +42,17 @@ exemption (``scripts/canary-summary-leg-ledger.json``: leg, site, reason),
 so an exemption is a written decision rather than a silent gap - the shape
 the accepted ruling names.
 
+- **Docs prose integers -> derivation** (issue #1144, the fifth site): the
+  two documents a triager reads when a canary run goes red state the
+  record's coverage as hand-maintained integers - ``docs/slo.md``'s and
+  ``runbooks/scheduled-workflow-failure/``'s "carries all six detector
+  windows" and "binds all eighteen detector legs". The class fired three
+  times on this record (#978, #1078, #1119), each a full issue-plus-PR
+  cycle to re-count what the tree already knows. The gate derives both
+  integers from the summary step's ``env:`` map - the same source site 3
+  reads - and fails when either document's integer disagrees, in both
+  directions (a stale over-claim and an under-claim after a new leg).
+
 Usage: ``python3 scripts/check_canary_summary_legs.py [--root DIR]``
 """
 from __future__ import annotations
@@ -127,6 +138,77 @@ LEG_FAMILY_SUITES = {
 # two. Kept as known-extra names the census ignores.
 NON_FAMILY_SUITES = {"wiring"}
 
+# --- The fifth site: the docs' prose integers (issue #1144) ---
+#
+# The two integers the SLO entry and the runbook state in prose, and the
+# derivations that own them. Both derive from the summary step's env
+# map - the same source site 3 reads - so the gate can never disagree
+# with itself about what a "window" or a "bound leg" is:
+#
+# * DETECTOR WINDOWS: the distinct step ids the env map feeds from
+#   (``steps.<id>.`` references). One window = one detector step whose
+#   measurements the record carries. Today: alert-liveness,
+#   alert-failure, patrol-liveness, weekly, stuck, event-caller = 6.
+# * BOUND LEGS: the env map's keys minus ENV_PLUMBING. The two
+#   plumbing vars (REPOSITORY, ALERT_FILE) identify the record for
+#   emit_ci_summary but bind no detector measurement. Today: 20 - 2 =
+#   18, the same definition #1119's recount applied (the required
+#   CANARY_STATUS/RUN_COUNT pair counts - the docs' sentence is about
+#   what the step binds, and it binds those two from alert-liveness).
+#
+# The named constants below are the definitions; a maintainer changing
+# what counts as a window or a bound leg changes them here, once, and
+# the doc anchors in the same edit.
+ENV_PLUMBING = {"REPOSITORY", "ALERT_FILE"}
+
+# A steps.<id>. reference inside an env entry's value (the feeding step).
+STEP_REF_RE = re.compile(r"steps\.([a-z0-9][a-z0-9-]*)\.")
+
+# The two documents whose prose integers the gate pins. The SLO doc is
+# one file; the runbook is the split directory read as one text (issue
+# #1047's shape, the same view every doc-drift suite reads through
+# lib_runbook_pages).
+SLO_DOC_PATH = "docs/slo.md"
+RUNBOOK_PAGES_DIR = "runbooks/scheduled-workflow-failure"
+
+# The prose-integer anchors. Each matches the claim sentence's stable
+# prefix and captures the integer word, whitespace-flexible the way
+# lib_wiring_doc_drift.reflow_safe is, so a cosmetic re-wrap of either
+# document cannot hide the claim from the gate while a rewrite that
+# moves or drops it fails with update-the-anchor guidance (the
+# check_contributing_count_drift convention). The anchors deliberately
+# require the "carries all"/"binds all" quantifier: the canary-liveness
+# paragraphs' "all six windows that die with the canary" (the alarm
+# body's prose, a different count's claim) and the coverage-statement
+# "carries all six of its detector windows" listing the window names
+# are not the record-coverage claim, and must not be pinned to the
+# derived integer by mistake. The capture takes digits too, so a claim
+# restated as "all 18" lands in the unknown-integer-word arm with its
+# restatement guidance rather than reading as a dropped claim.
+WINDOW_CLAIM_RE = re.compile(
+    r"carries\s+all\s+([a-z0-9]+)\s+detector\s+windows"
+)
+BOUND_LEGS_CLAIM_RE = re.compile(
+    r"binds\s+all\s+([a-z0-9]+)\s+detector\s+legs"
+)
+
+# The integer words the docs may state, per the house prose style
+# (spelled-out integers through twenty, the range the record's counts
+# live in). An integer word outside the map fails as an unknown claim
+# rather than silently passing.
+WORD_TO_INT = {
+    word: value
+    for value, word in enumerate(
+        (
+            "zero", "one", "two", "three", "four", "five", "six",
+            "seven", "eight", "nine", "ten", "eleven", "twelve",
+            "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+            "eighteen", "nineteen", "twenty",
+        ),
+        start=0,
+    )
+}
+
 
 def leg_family(leg: str) -> str:
     """Map a leg var to its wiring-suite family token."""
@@ -185,11 +267,142 @@ def emitted_keys(mode_text: str) -> dict[str, str]:
 
 def summary_step_env(root: Path) -> set[str]:
     """The env-block bindings of the step that invokes canary-summary."""
-    for path, _name, body in iter_workflow_steps(root):
-        if not MODE_INVOCATION_RE.search(body):
-            continue
-        return set(ENV_KEY_RE.findall(body))
-    return set()
+    return set(ENV_KEY_RE.findall(summary_step_body(root)))
+
+
+def summary_step_body(root: Path) -> str:
+    """The full step body of the step that invokes canary-summary.
+
+    Site 5 needs more than the env key set: the window count derives
+    from the ``steps.<id>.`` references inside the env entries' values,
+    so the whole body is returned for the caller to walk.
+    """
+    for _path, _name, body in iter_workflow_steps(root):
+        if MODE_INVOCATION_RE.search(body):
+            return body
+    return ""
+
+
+def derived_detector_windows(step_body: str) -> int:
+    """The detector-window count: distinct step ids the env map feeds from.
+
+    One window = one detector step whose measurements the summary
+    step's ``env:`` map binds into the record. A plumbing entry with no
+    ``steps.`` reference feeds from nothing and adds no window.
+    """
+    feeders: set[str] = set()
+    for line in step_body.splitlines():
+        if ENV_KEY_RE.match(line):
+            feeders.update(STEP_REF_RE.findall(line))
+    return len(feeders)
+
+
+def derived_bound_legs(step_body: str) -> int:
+    """The bound-leg count: env keys minus the documented plumbing set.
+
+    The docs' "binds all N detector legs" sentence is about what the
+    step binds from the detector steps; REPOSITORY and ALERT_FILE
+    identify the record for emit_ci_summary and bind no measurement, so
+    the plumbing set stays excluded.
+    """
+    keys = {match.group(1) for match in map(ENV_KEY_RE.match, step_body.splitlines()) if match}
+    return len(keys - ENV_PLUMBING)
+
+
+def _doc_texts(root: Path) -> list[tuple[str, str]]:
+    """The (label, text) pairs the prose-integer site reads.
+
+    The SLO doc is one file. The runbook is the #1047 split directory:
+    the index page plus every section page concatenated, the same view
+    lib_runbook_pages gives the doc-drift suites; a claim that moves
+    between pages keeps matching wherever it lands. A page that does
+    not exist reads as empty text so a renamed page fails as a missing
+    anchor instead of crashing the gate.
+    """
+    pages = [
+        "README.md",
+        "immediate_triage.md",
+        "incident_class_correlated.md",
+        "closing_the_loop.md",
+    ]
+    texts: list[tuple[str, str]] = []
+    slo = root / SLO_DOC_PATH
+    texts.append(
+        (SLO_DOC_PATH, slo.read_text(encoding="utf-8") if slo.is_file() else "")
+    )
+    runbook_parts = []
+    for page in pages:
+        path = root / RUNBOOK_PAGES_DIR / page
+        if path.is_file():
+            runbook_parts.append(path.read_text(encoding="utf-8"))
+    texts.append(
+        (f"{RUNBOOK_PAGES_DIR}/ (split pages)", "\n\n".join(runbook_parts))
+    )
+    return texts
+
+
+def check_prose_integers(
+    root: Path, windows: int, bound_legs: int
+) -> list[str]:
+    """The docs' prose integers vs the derived counts (both directions).
+
+    ``windows`` and ``bound_legs`` are the derived counts (from the
+    summary step's env map, the same source site 3 reads). Each
+    document must carry each claim exactly once with an integer that
+    matches; a missing claim (a rewrite that moved or dropped it), an
+    integer word outside the map, or a disagreeing integer in either
+    direction is a violation naming the document, the claim, both
+    integers, and the derivation source.
+    """
+    claims = (
+        (WINDOW_CLAIM_RE, "detector windows", windows),
+        (BOUND_LEGS_CLAIM_RE, "bound detector legs", bound_legs),
+    )
+    violations: list[str] = []
+    for doc_label, text in _doc_texts(root):
+        for claim_re, claim_name, derived in claims:
+            matches = list(claim_re.finditer(text))
+            if not matches:
+                violations.append(
+                    f"{doc_label}: no '{claim_name}' prose-integer claim "
+                    "found (the 'carries all N detector windows' / 'binds "
+                    "all N detector legs' sentence); if the sentence was "
+                    "rewritten or moved, update the claim or the "
+                    "WINDOW_CLAIM_RE / BOUND_LEGS_CLAIM_RE anchors in "
+                    "check_canary_summary_legs.py in the same PR"
+                )
+                continue
+            if len(matches) > 1:
+                # Two claims in one document can disagree with each
+                # other even when one matches the derivation; the doc
+                # then states two different coverages.
+                words = sorted({m.group(1) for m in matches})
+                violations.append(
+                    f"{doc_label}: {len(matches)} '{claim_name}' claims "
+                    f"found ({', '.join(words)}); the record's coverage "
+                    "is stated once per document"
+                )
+                continue
+            word = matches[0].group(1)
+            claimed = WORD_TO_INT.get(word)
+            if claimed is None:
+                violations.append(
+                    f"{doc_label}: the '{claim_name}' claim states "
+                    f"'{word}', an integer word the gate's WORD_TO_INT "
+                    "does not know; restate the claim with a spelled-out "
+                    "integer through twenty (the house prose style) or "
+                    "extend WORD_TO_INT in the same PR"
+                )
+            elif claimed != derived:
+                violations.append(
+                    f"{doc_label}: the '{claim_name}' claim says "
+                    f"{word} ({claimed}) but the summary step's env map "
+                    f"derives {derived} (the derivation source: "
+                    ".github/workflows/alert-canary.yml's 'Emit canary "
+                    "CI-observability summary' step); update the doc "
+                    "integer in the same PR that changes the count"
+                )
+    return violations
 
 
 def wiring_suites(scripts_dir: Path) -> set[str]:
@@ -312,17 +525,32 @@ def check_all(root: Path) -> list[str]:
                 "suite pins a leg family the mode no longer reads"
             )
 
+    # Site 5 (issue #1144): the docs' prose integers vs the derived
+    # counts, both directions. The class fired three times (#978,
+    # #1078, #1119), each a hand recount; the derivation comes from the
+    # same env map site 3 reads, so the two checks cannot disagree
+    # about what a window or a bound leg is.
+    violations.extend(
+        check_prose_integers(
+            root,
+            derived_detector_windows(summary_step_body(root)),
+            derived_bound_legs(summary_step_body(root)),
+        )
+    )
+
     return violations
 
 
 _FAIL_GUIDANCE = (
     "The canary-summary record's leg set is assembled by hand at four "
     "lockstep sites (mode reads, record keys, workflow env map, wiring "
-    "suites); this gate derives them from each other so a leg landing that "
-    "misses a site fails at PR time. Fix by adding the missing entry, or by "
-    "adding a ledgered exemption to scripts/canary-summary-leg-ledger.json "
-    "with a reason (the accepted kb#4315 ruling's exemption shape). See "
-    "issue #1117 for the class record."
+    "suites) plus the docs' prose integers; this gate derives them from "
+    "each other so a leg landing that misses a site fails at PR time. Fix "
+    "by adding the missing entry, by updating the doc integer in the same "
+    "PR that changes the count, or by adding a ledgered exemption to "
+    "scripts/canary-summary-leg-ledger.json with a reason (the accepted "
+    "kb#4315 ruling's exemption shape). See issue #1117 for the class "
+    "record and issue #1144 for the prose-integer site."
 )
 
 

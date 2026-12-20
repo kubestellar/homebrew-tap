@@ -51,8 +51,8 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1215 tests at the
-# 2026-12-19 count; scripts/unittest_summary.sh prints the live tests_run
+# "unit tests + drift check": all scripts/test_*.py (1224 tests at the
+# 2026-12-20 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
 # from the suite) + coverage ratchet
@@ -82,7 +82,10 @@ python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 # "lint shell scripts" (actionlint.yml): canary-summary leg-set derivation
 # (issue #1117, the console-kb#4315 ruling): the record's leg set is derived
 # across the mode reads, the emit key list, the summary step's env map, and
-# the wiring-suite census, in both directions
+# the wiring-suite census, in both directions; the same gate also pins the
+# SLO and runbook prose integers ("carries all N detector windows" /
+# "binds all N detector legs") to the counts the env map derives
+# (issue #1144, the fifth site)
 python3 scripts/check_canary_summary_legs.py
 
 # "Verify PR Title" (pr-verifier.yml): same check the PR gate runs
