@@ -1328,6 +1328,7 @@ drift directions before landing.
   unwired paragraph), exactly the flip
   `scripts/test_formula_currency_doc_drift.py`'s wired branch enforces
   (verified: 9/9 on the wired tree).
+- Added `stranded-check-count`, a seventh mode of `scripts/startup_failure_patrol.sh`, detecting PR-gating checks stranded by the cross-PR cancellation defect (#1158's `pr-verifier.yml` shared concurrency group): it counts (workflow, head-branch) pairs whose newest `pull_request_target` run concluded `cancelled` while the branch's PR is still open, a state no conclusion- or age-based detector can see. The workflow step that would invoke it (`Check for stranded checks` in `alert-canary.yml`) is parked for a workflows-capable lane or a maintainer; the by-hand form is documented in the failure runbook's 19th triage step.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

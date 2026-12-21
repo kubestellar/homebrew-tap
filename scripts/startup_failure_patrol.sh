@@ -70,8 +70,11 @@ case "$mode" in
   event-caller-failure-count)
     . "${MODES_DIR}/event-caller-failure-count.sh"
     ;;
+  stranded-check-count)
+    . "${MODES_DIR}/stranded-check-count.sh"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count|event-caller-failure-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count|event-caller-failure-count|stranded-check-count)" >&2
     exit 1
     ;;
 esac

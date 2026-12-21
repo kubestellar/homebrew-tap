@@ -324,3 +324,64 @@
    permissions reshapes, not pin drift. Corroborate across sibling
    repositories before assuming a repo-local cause (the same rule the
    correlated-burst section carries).
+
+19. For the stranded-check class — a PR-gating check stranded by a
+   cancelled `pull_request_target` run (the cross-PR cancellation
+   defect [#1158](https://github.com/kubestellar/homebrew-tap/issues/1158)
+   filed; the detection half of that finding, folded into
+   [tracker #1147](https://github.com/kubestellar/homebrew-tap/issues/1147)):
+   when two `pull_request_target` runs start close together, the
+   shared `github.ref` concurrency group makes the newer cancel the
+   older **across PRs**, so the cancelled run's PR carries a check
+   that will never finish. **No detector this repository runs can see
+   a cancelled run**: the alert workflow's failure window counts
+   `failure`/`startup_failure` conclusions (a cancelled run has
+   neither), the patrol's `list-runs` and `event-caller-failure-count`
+   modes filter those same conclusions, `stuck-queued-count` holds
+   runs that never concluded, and `weekly-stale` reads the newest
+   run's age — which a cancelled newest run satisfies as fresh. The
+   class recorded seven cross-PR cancellations between 2026-10-05 and
+   2026-12-21 (all dependabot bursts), two of them stranding
+   `Verify PR Title` on open PRs #1154/#1155 at the 2026-12-21
+   07:49Z burst — found by manual Actions-API analysis, not by any
+   alert. The tested script half is landed: the
+   `stranded-check-count` mode of
+   `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.sh` regression-tests the
+   mode) counts (workflow, head-branch) pairs whose **newest** run
+   concluded `cancelled` **and** whose branch still has an **open PR**
+   — the same-PR supersede (the concurrency group working as
+   intended, its canceller's own run following on the same branch) is
+   excluded by construction: the walk is newest-first and only a
+   pair's first-seen run counts, so a superseded pair's newest run is
+   the green canceller. The workflow half is parked for a
+   workflows-capable lane or a maintainer (this lane's token cannot
+   push workflow files): a `Check for stranded checks` step of
+   `alert-canary.yml` reading the count and filing on a detected
+   window, with `STRANDED_CHECK_*` legs in the `CANARY_SUMMARY`
+   record. The by-hand backstop works between schedules from the day
+   the script half merges:
+
+   ```bash
+   REPOSITORY=kubestellar/homebrew-tap bash scripts/startup_failure_patrol.sh stranded-check-count
+   ```
+
+   A non-zero count is the alarm. The manual triage shape: find the
+   cancelled run's PR (the count's pairs name the branch; `gh api
+   "repos/kubestellar/homebrew-tap/pulls?head=kubestellar:<branch>&state=open"`
+   resolves it), confirm the run never started (its jobs endpoint
+   returns zero jobs — a run the runner never picked up cannot
+   re-fail), then clear it one of two ways: a maintainer re-runs the
+   cancelled run (`gh run rerun <id>`, or the Actions UI's re-run
+   button; agent tokens are denied the Actions write endpoints), or
+   the branch moves (a new push re-triggers the workflow fresh). The
+   titles of the affected PRs pass the title gate locally before any
+   re-run (`PR_TITLE='<title>' scripts/verify_pr_title.sh`), so a
+   re-run is safe to perform. The structural fix has landed: PR
+   #1159 (issue #1158) re-keyed `pr-verifier.yml`'s group on
+   `github.event.pull_request.number`, so future bursts no longer
+   cancel across PRs; the two 2026-12-21 stranded checks are
+   pre-fix residue that still clears by re-run or branch push, and
+   the mode stays as the coverage for the class (a re-introduction
+   of a shared `pull_request_target` group, on this workflow or any
+   other) and for stranded residue a burst leaves behind.

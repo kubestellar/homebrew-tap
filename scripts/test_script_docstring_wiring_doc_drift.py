@@ -130,6 +130,18 @@ SITES = {
             "The workflow half is landed (issue #1108's"
         ),
     },
+    "stranded-check-count.sh": {
+        "script": REPO_ROOT / "scripts" / "patrol-modes" / "stranded-check-count.sh",
+        "workflow": "alert-canary.yml",
+        "act": re.compile(r"stranded-check-count"),
+        "more_workflows": (),
+        "pending": _reflow_safe(
+            "The workflow half is parked for a workflows-capable lane"
+        ),
+        "wired": _reflow_safe(
+            "The workflow half is landed"
+        ),
+    },
 }
 
 
