@@ -3409,3 +3409,6 @@ suites in the same PR) remains for a workflows-capable lane.
   `scripts/test_pr_target_concurrency_group.py` suite pins the rule for
   every `pull_request_target` workflow that declares a group.
 
+### Security
+- Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
+
