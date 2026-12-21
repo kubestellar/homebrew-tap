@@ -42,9 +42,12 @@
 #     belongs to the caller), exit 1 on a failed or unparsable query,
 #     a malformed EVENT_CALLER_WINDOW_HOURS, or a page-cap-exhausted
 #     walk, with NO count line, so a dead query can never read as a
-#     clean window. The workflow half (the patrol/canary step reading
-#     the count and filing the tracker) needs a workflows-capable
-#     lane; the runbook's event-caller section is its spec home.
+#     clean window. The workflow half is landed (issue #1108's
+#     wiring, the summary record legs issue #1110 added): the
+#     ``Check for event-caller startup failures`` step of
+#     ``alert-canary.yml`` reads the count and files the tracker;
+#     the runbook's event-caller section documents the wired
+#     contract.
 
 # The event-triggered reusable-caller observer (the tap port of
 # console-kb#4311 / console#26039, the five-file class the

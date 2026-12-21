@@ -35,12 +35,14 @@ Pure/live split, the ``check_burst_tracker_closes.py`` shape:
   the verdict from versions and release lists the caller supplies,
   so the classification logic runs in CI on fixtures with no network;
 - live: ``--check REPOSITORY`` reads the real releases and formulae.
-  The wiring half (a step in ``validate-formulae.yml``'s daily
-  schedule) needs a workflows-capable lane or a maintainer; until it
-  lands, the by-hand form
+  The wiring half is landed (PR #1140, issue #1139): the ``Check
+  formula currency against upstream releases`` step of
+  ``validate-formulae.yml``'s ``unit tests + drift check`` job runs
+  the detector on the daily schedule and on every qualifying
+  push/pull_request path. The by-hand form
   ``python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap``
-  is the between-schedules backstop, the same contract
-  ``scan_summary.sh``'s unwired half carried.
+  stays the between-schedules backstop, the same contract
+  ``scan_summary.sh``'s wired half carries.
 
 Output: one bounded ``FORMULA_CURRENCY_SUMMARY:`` record line via
 ``scripts/lib_emit_summary.py``'s ``emit_ci_summary`` (the Python

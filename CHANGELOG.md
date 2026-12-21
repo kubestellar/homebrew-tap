@@ -3395,4 +3395,5 @@ suites in the same PR) remains for a workflows-capable lane.
   after a binding's removal, the rewritten-away claim sentence, an
   unmapped integer word, duplicate claims, a new window landing, a
   renamed runbook page, and the reflow property itself.
+- Three detector scripts still narrated their workflow wiring as an open TODO after that wiring landed: `scan_summary.sh`'s header said the summary steps "need a workflows-capable lane ... until it lands" though PR #1060 landed them in all three SLI workflows, `check_formula_currency.py`'s docstring said its validate-formulae step was pending though PR #1140 landed it (and mislabeled `scan_summary.sh`'s half as unwired), and `event-caller-failure-count.sh`'s mode docs said the canary step needed a lane though issue #1108's wiring landed it. The three headers now state the wired hosts, and a new wiring-doc drift suite (`scripts/test_script_docstring_wiring_doc_drift.py`, 2 cases) pins each script's own header to the workflow's invocation state in both directions, so a future wiring PR that flips the docs but skips the script header reddens CI instead of passing silently.
 
