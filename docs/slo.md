@@ -1360,6 +1360,56 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   kubestellar repositories (the two dual-trigger members are
   near-identical across the siblings too — docs#8092 is the docs
   instance of the same boundary gap).
+- **Alert-canary health** has the same gap shape for the state class
+  no conclusion-based arm can see: a **cancelled** run. The
+  cross-PR cancellation defect
+  ([#1158](https://github.com/kubestellar/homebrew-tap/issues/1158),
+  `pr-verifier.yml`'s `github.ref` concurrency group collapsing every
+  `pull_request_target` run into one shared group) stranded the
+  `Verify PR Title` check on open PRs #1154/#1155 at the 2026-12-21
+  07:49Z dependabot burst, and nothing noticed: the canary's failure
+  window counts `failure`/`startup_failure` conclusions (a cancelled
+  run has neither), the patrol's `list-runs` and
+  `event-caller-failure-count` modes filter those same conclusions,
+  `stuck-queued-count` holds runs that never concluded, and
+  `weekly-stale` reads the newest run's age — which a cancelled
+  newest run satisfies as fresh. Seven cross-PR cancellations sat in
+  the Actions tab between 2026-10-05 and 2026-12-21 before a manual
+  Actions-API analysis found them. The script half has landed:
+  `scripts/startup_failure_patrol.sh`'s `stranded-check-count` mode
+  (nineteen red-first cases in
+  `scripts/test_startup_failure_patrol.sh`, sc1–sc19) counts
+  (workflow, head-branch) pairs whose **newest** run concluded
+  `cancelled` **and** whose branch still has an **open PR** — the
+  same-PR supersede is excluded by construction (the walk is
+  newest-first and only a pair's first-seen run counts, so a
+  superseded pair's newest run is the green canceller), with both
+  window bounds stated server-side, pagination on each page's raw
+  count, and a page-cap-exhausted walk fatal. The open-PR resolution
+  reads each run's **own head-repository owner** (this repository
+  carries thirteen `pull_request_target` runs on fork heads —
+  `test/patrol-policy-cutoff` under ChinesePrince07,
+  `fix/issue-858` under kr-subh — so resolving a fork head against
+  the repository owner would query the wrong owner and silently drop
+  the strand), and an octal-shaped or zero
+  `STRANDED_CHECK_WINDOW_HOURS` is rejected loudly rather than
+  octal-read by the arithmetic. The workflow half is
+  parked for a workflows-capable lane or a maintainer (this lane's
+  token cannot push workflow files): a `Check for stranded checks`
+  step of `alert-canary.yml` reading the count and filing on a
+  detected window, with `STRANDED_CHECK_*` legs in the summary
+  record; `scripts/test_stranded_check_wiring_doc_drift.py` holds
+  both docs to the unwired state in both directions until it lands,
+  and the mode header is held by the fourth site of
+  `scripts/test_script_docstring_wiring_doc_drift.py` (the #1152
+  class's pin). The manual triage shape is the runbook's 19th
+  numbered triage step, and the by-hand command remains the
+  between-runs backstop. The structural fix has landed: PR #1159
+  (issue #1158) re-keyed `pr-verifier.yml`'s group on the PR
+  number, so future bursts no longer cancel across PRs; the mode
+  stays as the class's coverage (a re-introduced shared
+  `pull_request_target` group, on this workflow or any other,
+  strands checks again) and for residue a burst leaves behind.
 
 ## Recommendations (no backend configured)
 

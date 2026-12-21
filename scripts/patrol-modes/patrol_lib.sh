@@ -273,6 +273,29 @@ EOFJ
     | .[] | (.id | tostring)))"
 }
 
+# The default window for stranded-check-count, in hours. 26h mirrors
+# the other window modes' slightly-more-than-a-day shape so a daily
+# patrol never misses a straddling window, and is deliberately a
+# SEPARATE value from LOOKBACK_HOURS, STUCK_THRESHOLD_HOURS and
+# EVENT_CALLER_WINDOW_HOURS: this class's lookback bounds its own
+# question (which (workflow, branch) pairs' newest runs are cancelled
+# on open PRs), and coupling it to another window would widen or
+# narrow one by moving another. Overridable via
+# STRANDED_CHECK_WINDOW_HOURS (validated by the same
+# malformed-value-fails-loudly contract the other windows carry).
+STRANDED_CHECK_DEFAULT_WINDOW_HOURS=26
+
+# The page-walk bound for stranded-check-count: how many pages of 100
+# raw pull_request_target runs the walk may fetch before the cap
+# exhaustion is fatal. A 26h window holds at most ~1000 such runs on
+# the busiest burst day this repository has recorded (the 2026-12-09
+# remediation day), so 10 pages x 100 runs covers any real window with
+# the same headroom EVENT_CALLER_MAX_PAGES gives its walk; beyond it
+# the mode fails loudly (never reports a truncated window as a clean
+# one - the #846 class's contract). A separate constant so the two
+# walks' bounds can move independently.
+STRANDED_CHECK_MAX_PAGES=10
+
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's
