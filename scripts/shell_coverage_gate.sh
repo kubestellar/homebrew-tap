@@ -300,7 +300,7 @@ cat >"$child_wrapper" <<WRAP
 #!/bin/bash
 exec "$kcov_abs" \\
   --include-path="$repo_root/scripts" \\
-  --exclude-pattern=/test_,/coverage/,\\.py \\
+  --exclude-pattern=/test_,/coverage/,\\.py,\\.txt \\
   "$children_dir/child-\$\$" \\
   "\$@"
 WRAP
@@ -329,10 +329,15 @@ for tfile in "${test_files[@]}"; do
   # 1013/1212 = 83.58% on run 49088731100 while the shell-only
   # aggregate was 1013/1037 = 97.69%. Those two modules are already on
   # the Python 100% ratchet (.coveragerc via scripts/coverage_gate.py),
-  # so the shell gate's denominator must not carry them.
+  # so the shell gate's denominator must not carry them. The \.txt
+  # exclusion is the same rule for data files: scripts/shell_file_floors.txt
+  # (the per-file floor table) is a data file kcov registered at 0%
+  # (47 "lines") the moment it landed, dragging the merged aggregate
+  # from 95.31 to 92.47 on PR #1163's first CI run while measuring
+  # nothing — a table row is not executable shell.
   if ! "$kcov_bin" \
         --include-path="$repo_root/scripts" \
-        --exclude-pattern=/test_,/coverage/,\.py \
+        --exclude-pattern=/test_,/coverage/,\.py,\.txt \
         "$per_test_dir" \
         "$tfile" >"$per_test_dir/kcov.stdout" 2>"$per_test_dir/kcov.stderr"; then
     fail_count=$((fail_count + 1))

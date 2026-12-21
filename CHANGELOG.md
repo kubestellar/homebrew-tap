@@ -1344,7 +1344,14 @@ drift directions before landing.
   takes `--no-file-floors` as a diagnostics-only escape hatch the CI
   invocation never passes. Red-first: a stranded-check-count-shaped
   drop to 84% with the aggregate at 95.33% passed the old gate green
-  and now reddens by name.
+  and now reddens by name. The gate's kcov invocations (both the
+  direct per-test form and the exported child wrapper) now exclude
+  `\.txt` beside `\.py`: the floor table itself is a data file kcov
+  registered at 0% (47 "lines") the moment it landed, dragging the
+  merged aggregate from 95.31 to 92.47 on the PR's first CI run while
+  measuring nothing — a table row is not executable shell. The gate's
+  own floor entry is re-derived from that run (the grown file measures
+  97.38-97.91%, so its floor is 97, not main's 98).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

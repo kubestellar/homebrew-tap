@@ -3,7 +3,9 @@
 # scripts/shell_coverage_gate.sh). One "<basename>=<floor>" entry per
 # production shell file under scripts/ (top level, notify-modes/,
 # patrol-modes/), measured at validate-formulae run 50879443604 (main
-# head b1408ea, 2026-12-21, artifact validate-formulae-shell-coverage):
+# head b1408ea, 2026-12-21, artifact validate-formulae-shell-coverage;
+# the gate's own entry re-derived from PR #1163's first run 50924269451,
+# whose artifact 17491327755 measured the grown file at 97.38-97.91):
 # the floor is the file's measured percentage floored to an integer
 # (sub-point slack). The gate's membership check derives the same tree
 # in both directions, so this list must name every production script:
@@ -53,7 +55,7 @@ patrol-summary.sh=88
 patrol_lib.sh=83
 run_shell_tests.sh=93
 scan_summary.sh=100
-shell_coverage_gate.sh=98
+shell_coverage_gate.sh=97
 startup_failure_patrol.sh=100
 stranded-check-count.sh=90
 stuck-queued-count.sh=94

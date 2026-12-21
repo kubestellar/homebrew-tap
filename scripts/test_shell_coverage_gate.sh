@@ -32,7 +32,7 @@
 #      file's percent_covered (regression guard for #697 fallout,
 #      where a `grep | head -n1` picked the wrong match and the gate
 #      silently reported 0.00% on every run)
-#  25-31. per-file floors and membership (the console-kb#4149 option-B
+#  25-34. per-file floors and membership (the console-kb#4149 option-B
 #      port): a merged report whose per-file percentages drop below the
 #      floor table fails exit 2 with the file named even when the
 #      aggregate passes; a table entry naming no script and a tree file
@@ -40,7 +40,10 @@
 #      the report entirely reads as the dropped-from-denominator shape;
 #      the checked-in table matches the real scripts tree; the missing
 #      table file is a tooling regression (exit 5); --no-file-floors
-#      restores aggregate-only behaviour.
+#      restores aggregate-only behaviour; an aggregate breach with every
+#      floor passing still exits 2 (the checks are independent); the
+#      \.,txt exclusion rides both kcov argv shapes (case 24's \.,py pin,
+#      the PR #1163 first-run regression).
 #
 # Usage: scripts/test_shell_coverage_gate.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -201,7 +204,7 @@ assert_contains "no-json-diag" "$output" "no coverage.json"
 make_fake_kcov "$work_dir/kcov_low" "42.00"
 tests11="$work_dir/tests11"
 make_tests_dir "$tests11" 1
-output=$(KCOV="$work_dir/kcov_low" "$GATE" --tests-dir "$tests11" --min 80 --out "$work_dir/out11" 2>&1)
+output=$(KCOV="$work_dir/kcov_low" "$GATE" --tests-dir "$tests11" --min 80 --out "$work_dir/out11" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "below-threshold-exit-2" 2 "$exit_code"
 assert_contains "below-threshold-summary" "$output" "SHELL_COVERAGE_SUMMARY:"
@@ -219,7 +222,7 @@ assert_grep "meets-threshold-count" "$output" '"tests":3' "expected tests:3 in s
 
 # 13. SHELL_COVERAGE_MIN env override — 50 threshold via env, 42% coverage
 #     should still fail (proves env is picked up as the default).
-output=$(KCOV="$work_dir/kcov_low" SHELL_COVERAGE_MIN=50 "$GATE" --tests-dir "$tests11" --out "$work_dir/out13" 2>&1)
+output=$(KCOV="$work_dir/kcov_low" SHELL_COVERAGE_MIN=50 "$GATE" --tests-dir "$tests11" --out "$work_dir/out13" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "env-min-exit-2" 2 "$exit_code"
 assert_contains "env-min-diag" "$output" "below threshold 50%"
@@ -229,7 +232,7 @@ assert_contains "env-min-diag" "$output" "below threshold 50%"
 make_fake_kcov "$work_dir/kcov_edge" "79.90"
 tests14="$work_dir/tests14"
 make_tests_dir "$tests14" 1
-output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 80 --out "$work_dir/out14" 2>&1)
+output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 80 --out "$work_dir/out14" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "floor-79.9-exit-2" 2 "$exit_code"
 
@@ -785,5 +788,58 @@ output=$(KCOV="$work_dir/kcov_floors_low" \
 exit_code=$?
 assert_exit_code "floors-disabled-exit-0" 0 "$exit_code"
 assert_not_contains "floors-disabled-no-record" "$output" "SHELL_FILE_FLOORS_SUMMARY:"
+
+# 33. Aggregate fails while every floor passes: the floor block's
+# pass record still emits, and the gate exits 2 on the aggregate arm
+# AFTER the floor block (the two checks are independent; a floor-pass
+# must never mask an aggregate breach and vice versa — cases 26/28
+# pin the reverse direction).
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 99 --out "$work_dir/out33" 2>&1)
+exit_code=$?
+assert_exit_code "floors-pass-aggregate-fail-exit-2" 2 "$exit_code"
+assert_contains "floors-pass-aggregate-fail-diag" "$output" "below threshold 99%"
+assert_contains "floors-pass-aggregate-fail-floor-record" "$output" '"status":"pass"'
+assert_contains "floors-pass-aggregate-fail-aggregate-diag" "$output" "below threshold"
+
+# 34. The \.txt exclusion (PR #1163's first CI run): kcov registers
+# data files under scripts/ at 0% the moment they land — the floor
+# table itself dragged the merged aggregate from 95.31 to 92.47 while
+# measuring nothing. Both argv shapes the gate produces (the direct
+# per-test invocation and the exported child wrapper) must carry the
+# \.txt token, the same pin case 24 holds for \.py.
+tests34="$work_dir/tests34"
+make_tests_dir "$tests34" 1
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests34" --min 0 --out "$work_dir/out34" --no-file-floors 2>&1)
+exit_code=$?
+assert_exit_code "txt-exclusion-gate-exit-0" 0 "$exit_code"
+per_test_argv34="$(find "$work_dir/out34" -maxdepth 2 -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$per_test_argv34" ]; then
+  fail "txt-exclusion-argv-recorded" "expected a per-test kcov-argv.txt under out34, found none"
+else
+  assert_grep "txt-exclusion-direct-argv" "$(cat "$per_test_argv34")" '\.txt' \
+    "expected the per-test kcov argv to carry the .txt exclusion. Got: $(cat "$per_test_argv34")"
+fi
+tests34b="$work_dir/tests34b"
+mkdir -p "$tests34b"
+probe34_prod="$tests34b/prod_txt_exclusion_target.sh"
+printf '#!/usr/bin/env bash\necho probe34-ok\n' >"$probe34_prod"
+chmod +x "$probe34_prod"
+# shellcheck disable=SC2016  # ${SHELL_COVERAGE_BASH:-bash} must land literally in the generated probe script
+printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe34_prod" \
+  >"$tests34b/test_txt_exclusion_probe.sh"
+chmod +x "$tests34b/test_txt_exclusion_probe.sh"
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests34b" --min 0 --out "$work_dir/out34b" --no-file-floors 2>&1)
+exit_code=$?
+assert_exit_code "txt-exclusion-wrapper-gate-exit-0" 0 "$exit_code"
+child_argv34="$(find "$work_dir/out34b/children" -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$child_argv34" ]; then
+  fail "txt-exclusion-child-argv-recorded" "expected a child kcov-argv.txt under out34b/children, found none"
+else
+  assert_grep "txt-exclusion-wrapper-argv" "$(cat "$child_argv34")" '\.txt' \
+    "expected the child wrapper's kcov argv to carry the .txt exclusion. Got: $(cat "$child_argv34")"
+fi
 
 finish "shell_coverage_gate"
