@@ -7,7 +7,15 @@ on:
 permissions: read-all
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Keyed on the PR number, not github.ref: for a pull_request_target
+  # event github.ref evaluates to the BASE branch ref, so a github.ref
+  # group collapses every PR in the repository into one group and
+  # cancel-in-progress cancels the earlier PR's run whenever a second
+  # PR opens mid-run (issue #1158's seven cross-PR cancellations since
+  # #646 landed the group). copilot-automation.yml uses the same
+  # per-PR key for its pull_request_target group; every trigger here
+  # is pull_request_target, so the number is always defined.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:

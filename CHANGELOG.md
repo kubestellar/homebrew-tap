@@ -3396,4 +3396,15 @@ suites in the same PR) remains for a workflows-capable lane.
   unmapped integer word, duplicate claims, a new window landing, a
   renamed runbook page, and the reflow property itself.
 - Three detector scripts still narrated their workflow wiring as an open TODO after that wiring landed: `scan_summary.sh`'s header said the summary steps "need a workflows-capable lane ... until it lands" though PR #1060 landed them in all three SLI workflows, `check_formula_currency.py`'s docstring said its validate-formulae step was pending though PR #1140 landed it (and mislabeled `scan_summary.sh`'s half as unwired), and `event-caller-failure-count.sh`'s mode docs said the canary step needed a lane though issue #1108's wiring landed it. The three headers now state the wired hosts, and a new wiring-doc drift suite (`scripts/test_script_docstring_wiring_doc_drift.py`, 2 cases) pins each script's own header to the workflow's invocation state in both directions, so a future wiring PR that flips the docs but skips the script header reddens CI instead of passing silently.
+- `pr-verifier.yml`'s concurrency group now keys on the PR number instead
+  of `github.ref`: for a `pull_request_target` event `github.ref` is the
+  base branch ref, so every PR shared one group and
+  `cancel-in-progress: true` cancelled an earlier PR's `Verify PR Title`
+  run whenever a second PR opened mid-run (seven cross-PR cancellations
+  since the group landed in #646, each dependabot multi-PR burst
+  cancelling its other members before any step ran). Different PRs now
+  run concurrently while a newer event on the same PR still supersedes
+  that PR's older run (#645's original intent, per-PR). A new
+  `scripts/test_pr_target_concurrency_group.py` suite pins the rule for
+  every `pull_request_target` workflow that declares a group.
 
