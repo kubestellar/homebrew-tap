@@ -8,7 +8,7 @@ newest run of its (workflow, head-branch) pair on an open PR strands
 the PR-gating check that run would have produced, and no conclusion-
 or age-based detector can see it. The script half - the
 ``stranded-check-count`` mode of ``scripts/startup_failure_patrol.sh``
-plus its fifteen-case suite section - landed while the workflow step
+plus its nineteen-case suite section - landed while the workflow step
 that would invoke it (a ``Check for stranded checks`` step of
 ``alert-canary.yml``) cannot be pushed by this repository's
 non-workflows lanes, so it is parked for a workflows-capable lane or

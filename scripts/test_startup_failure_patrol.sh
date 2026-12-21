@@ -1672,11 +1672,11 @@ mkdir -p "$sc_dir"
   # newest-first: the stranded pair first (newest run cancelled),
   # then its older same-branch run (a benign supersede), then two
   # runs of a pair whose newest succeeded, then another branch.
-  printf '227616943|dependabot/github_actions/example-bump|cancelled\n'
-  printf '231082509|dependabot/github_actions/example-bump|success\n'
-  printf '227616943|ops/green-branch|success\n'
-  printf '227616940|ops/green-branch|success\n'
-  printf '231082511|dependabot/github_actions/example-bump|skipped\n'
+  printf '227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n'
+  printf '231082509|dependabot/github_actions/example-bump|kubestellar|success\n'
+  printf '227616943|ops/green-branch|kubestellar|success\n'
+  printf '227616940|ops/green-branch|kubestellar|success\n'
+  printf '231082511|dependabot/github_actions/example-bump|kubestellar|skipped\n'
 } > "$sc_dir/p0"
 printf '1\n' > "$sc_dir/pr_answer"
 make_stranded_stub_gh "$sc_dir" "$sc_dir/p0"
@@ -1696,14 +1696,17 @@ assert_contains "stranded-check argv both window bounds server-side" "$sc_argv" 
 assert_contains "stranded-check argv page size" "$sc_argv" "per_page=100"
 assert_contains "stranded-check argv projection carries the workflow id" "$sc_argv" '.workflow_id'
 assert_contains "stranded-check argv projection carries the head branch" "$sc_argv" '.head_branch'
+assert_contains "stranded-check argv projection carries the head owner" "$sc_argv" \
+  '.head_repository.owner.login'
 assert_contains "stranded-check argv projection carries the conclusion" "$sc_argv" '.conclusion'
 assert_contains "stranded-check argv raw-count marker" "$sc_argv" '# page_runs'
 
 # --- sc2: the open-PR resolution query shape: head=<owner>:<branch>
-# with the owner taken from REPOSITORY, state=open ---
+# with the owner taken from the run's OWN head-repository owner (the
+# same-repo run's owner IS the repository owner), state=open ---
 sc_dir2="$work_dir/sc_prshape"
 mkdir -p "$sc_dir2"
-printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|cancelled\n' > "$sc_dir2/p0"
+printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n' > "$sc_dir2/p0"
 printf '1\n' > "$sc_dir2/pr_answer"
 make_stranded_stub_gh "$sc_dir2" "$sc_dir2/p0"
 output=$(GH="$sc_dir2/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -1721,7 +1724,7 @@ assert_contains "stranded-check resolution filters open PRs" "$sc_last_argv" "st
 # resolution answer 0 keeps the count at zero ---
 sc_dir3="$work_dir/sc_benign"
 mkdir -p "$sc_dir3"
-printf '# page_runs 2\n227616943|guide/closed-branch|cancelled\n227616943|guide/closed-branch|success\n' > "$sc_dir3/p0"
+printf '# page_runs 2\n227616943|guide/closed-branch|kubestellar|cancelled\n227616943|guide/closed-branch|kubestellar|success\n' > "$sc_dir3/p0"
 printf '0\n' > "$sc_dir3/pr_answer"
 make_stranded_stub_gh "$sc_dir3" "$sc_dir3/p0"
 output=$(GH="$sc_dir3/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -1736,7 +1739,7 @@ assert_contains "stranded-check benign count line" "$output" "run_count=0"
 # inserts), so no resolution query is made ---
 sc_dir4="$work_dir/sc_superseded"
 mkdir -p "$sc_dir4"
-printf '# page_runs 2\n227616943|ops/superseded-branch|success\n227616943|ops/superseded-branch|cancelled\n' > "$sc_dir4/p0"
+printf '# page_runs 2\n227616943|ops/superseded-branch|kubestellar|success\n227616943|ops/superseded-branch|kubestellar|cancelled\n' > "$sc_dir4/p0"
 printf '1\n' > "$sc_dir4/pr_answer"
 make_stranded_stub_gh "$sc_dir4" "$sc_dir4/p0"
 output=$(GH="$sc_dir4/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -1756,9 +1759,9 @@ sc_dir5="$work_dir/sc_paged"
 mkdir -p "$sc_dir5"
 {
   printf '# page_runs 100\n'
-  for i in $(seq 1 100); do printf '227616940|ops/filler-%s|success\n' "$i"; done
+  for i in $(seq 1 100); do printf '227616940|ops/filler-%s|kubestellar|success\n' "$i"; done
 } > "$sc_dir5/p0"
-printf '# page_runs 1\n227616943|dependabot/github_actions/late-bump|cancelled\n' > "$sc_dir5/p1"
+printf '# page_runs 1\n227616943|dependabot/github_actions/late-bump|kubestellar|cancelled\n' > "$sc_dir5/p1"
 printf '1\n' > "$sc_dir5/pr_answer"
 make_stranded_stub_gh "$sc_dir5" "$sc_dir5/p0" "$sc_dir5/p1"
 output=$(GH="$sc_dir5/gh" REPOSITORY="kubestellar/homebrew-tap" \
@@ -1810,14 +1813,17 @@ assert_not_contains "stranded-check failed-walk prints no count line" "$output" 
 # fatal rather than an undercount ---
 sc_dir8="$work_dir/sc_badline"
 mkdir -p "$sc_dir8"
-printf '# page_runs 1\n227616943|only-two-fields\n' > "$sc_dir8/p0"
+# A THREE-field line (the pre-owner projection's shape) is unparsable
+# under the four-field contract: stub drift must fail loudly, never
+# read as an owner-less page.
+printf '# page_runs 1\n227616943|only-three-fields|cancelled\n' > "$sc_dir8/p0"
 make_stranded_stub_gh "$sc_dir8" "$sc_dir8/p0"
 output=$(GH="$sc_dir8/gh" REPOSITORY="kubestellar/homebrew-tap" \
   NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
 code=$?
 assert_exit_code "stranded-check unparsable-line exit" 1 "$code"
 assert_contains "stranded-check unparsable-line diagnostic" "$output" \
-  "unparsable run line '227616943|only-two-fields'"
+  "unparsable run line '227616943|only-three-fields|cancelled'"
 assert_not_contains "stranded-check unparsable-line prints no count line" "$output" "run_count="
 
 # --- sc9: an unparsable page_runs marker is fatal (a corrupt or
@@ -1846,7 +1852,7 @@ case "$2" in
     exit 1
     ;;
 esac
-printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|cancelled\n'
+printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n'
 exit 0
 STUB
 chmod +x "$sc_dir10/gh"
@@ -1902,7 +1908,7 @@ sc_dir14="$work_dir/sc_cap"
 mkdir -p "$sc_dir14"
 {
   printf '# page_runs 100\n'
-  for i in $(seq 1 100); do printf '227616940|ops/filler-%s|success\n' "$i"; done
+  for i in $(seq 1 100); do printf '227616940|ops/filler-%s|kubestellar|success\n' "$i"; done
 } > "$sc_dir14/full"
 sc_pages=()
 for _ in $(seq 1 10); do sc_pages+=("$sc_dir14/full"); done
@@ -1922,10 +1928,10 @@ sc_dir15="$work_dir/sc_two"
 mkdir -p "$sc_dir15"
 {
   printf '# page_runs 4\n'
-  printf '227616943|dependabot/github_actions/bump-one|cancelled\n'
-  printf '227616943|dependabot/github_actions/bump-two|cancelled\n'
-  printf '231082509|dependabot/github_actions/bump-one|success\n'
-  printf '227616940|ops/other-branch|success\n'
+  printf '227616943|dependabot/github_actions/bump-one|kubestellar|cancelled\n'
+  printf '227616943|dependabot/github_actions/bump-two|kubestellar|cancelled\n'
+  printf '231082509|dependabot/github_actions/bump-one|kubestellar|success\n'
+  printf '227616940|ops/other-branch|kubestellar|success\n'
 } > "$sc_dir15/p0"
 printf '1\n' > "$sc_dir15/pr_answer"
 make_stranded_stub_gh "$sc_dir15" "$sc_dir15/p0"
@@ -1935,6 +1941,95 @@ code=$?
 assert_exit_code "stranded-check two-candidates exit" 0 "$code"
 assert_contains "stranded-check two-candidates count line" "$output" "run_count=2"
 
+# --- sc16: a cancelled-newest pair on a FORK head resolves against
+# the fork's owner, not REPOSITORY's owner half (the thirteen fork-head
+# pull_request_target runs this repository carries - ChinesePrince07's
+# test/patrol-policy-cutoff, kr-subh's fix/issue-858 - would be silently
+# dropped if the resolution always took the repository owner: the API
+# answers pulls?head=kubestellar:fix/issue-858 with zero rows while the
+# PR lives under kr-subh) ---
+sc_dir16="$work_dir/sc_fork"
+mkdir -p "$sc_dir16"
+printf '# page_runs 1\n227616943|fix/issue-858|kr-subh|cancelled\n' > "$sc_dir16/p0"
+printf '1\n' > "$sc_dir16/pr_answer"
+make_stranded_stub_gh "$sc_dir16" "$sc_dir16/p0"
+output=$(GH="$sc_dir16/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check fork-head exit" 0 "$code"
+assert_contains "stranded-check fork-head count line" "$output" "run_count=1"
+sc16_pr_argv="$(cat "$sc_dir16/pr.argv")"
+assert_contains "stranded-check fork-head resolution uses the fork owner" "$sc16_pr_argv" \
+  "pulls?head=kr-subh:fix/issue-858"
+assert_not_contains "stranded-check fork-head never queries the repo owner" "$sc16_pr_argv" \
+  "head=kubestellar:fix/issue-858"
+
+# --- sc17: a run whose head owner is EMPTY (the API omitted the
+# head-repository object) falls back to REPOSITORY's owner half - the
+# same-repo default - so the candidate is resolved, never dropped ---
+sc_dir17="$work_dir/sc_noowner"
+mkdir -p "$sc_dir17"
+printf '# page_runs 1\n227616943|dependabot/github_actions/ownerless-bump||cancelled\n' > "$sc_dir17/p0"
+printf '1\n' > "$sc_dir17/pr_answer"
+make_stranded_stub_gh "$sc_dir17" "$sc_dir17/p0"
+output=$(GH="$sc_dir17/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check ownerless exit" 0 "$code"
+assert_contains "stranded-check ownerless count line" "$output" "run_count=1"
+sc17_pr_argv="$(cat "$sc_dir17/pr.argv")"
+assert_contains "stranded-check ownerless resolution falls back to the repo owner" "$sc17_pr_argv" \
+  "pulls?head=kubestellar:dependabot/github_actions/ownerless-bump"
+
+# --- sc18: an octal-SHAPED STRANDED_CHECK_WINDOW_HOURS (a digit-only
+# value with a leading zero) is rejected, not silently octal-read:
+# bash's arithmetic parses '08' as an octal literal and fails ("value
+# too great for base"), leaving the since-bound EMPTY and the query
+# going out with no lower bound - a false all-clear. '0' is rejected
+# too (the message says positive; a zero window measures nothing),
+# and '010' must read as ten hours, never the eight an octal read
+# would silently narrow it to ---
+sc_dir18="$work_dir/sc_octal"
+mkdir -p "$sc_dir18"
+printf '# page_runs 0\n' > "$sc_dir18/p0"
+make_stranded_stub_gh "$sc_dir18" "$sc_dir18/p0"
+for sc_octal_value in 08 09 010 0; do
+  output=$(GH="$sc_dir18/gh" REPOSITORY="kubestellar/homebrew-tap" \
+    STRANDED_CHECK_WINDOW_HOURS="$sc_octal_value" \
+    "$SCRIPT" stranded-check-count 2>&1)
+  code=$?
+  assert_exit_code "stranded-check octal-window exit ($sc_octal_value)" 1 "$code"
+  assert_contains "stranded-check octal-window message ($sc_octal_value)" "$output" \
+    "STRANDED_CHECK_WINDOW_HOURS must be a positive integer"
+  assert_not_contains "stranded-check octal-window prints no count line ($sc_octal_value)" \
+    "$output" "run_count="
+done
+
+# --- sc19: a value that reaches the arithmetic still parses base 10
+# (the 10# belt under the guard's braces): a plain two-digit window
+# moves the created= bound by exactly that many hours ---
+sc_dir19="$work_dir/sc_base10"
+mkdir -p "$sc_dir19"
+printf '# page_runs 0\n' > "$sc_dir19/p0"
+make_stranded_stub_gh "$sc_dir19" "$sc_dir19/p0"
+output=$(GH="$sc_dir19/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" STRANDED_CHECK_WINDOW_HOURS=13 \
+  "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check base-10 window exit" 0 "$code"
+assert_contains "stranded-check base-10 window bound reaches the query" \
+  "$(cat "$sc_dir19/gh.argv")" \
+  "created=2026-12-20T23:00:00Z..2026-12-21T12:00:00Z"
+
+# --- no-mode (empty-argument) error contract: the dispatcher with no
+# argument at all exits 1 naming the empty mode (restored here after
+# the sc-block insertion dropped it - nothing else pins this shape:
+# the unknown-mode case covers a bogus NON-empty mode only, and
+# check_mode_arm_lockstep.py pins the error string's mode list, not
+# the no-argument exit) ---
 output=$("$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "no mode exit" 1 "$code"
+assert_contains "no mode message" "$output" "unknown mode ''"
 
 finish "startup_failure_patrol"

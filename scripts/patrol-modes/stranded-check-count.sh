@@ -41,21 +41,28 @@
 #     (BOTH bounds server-side, the event-caller mode's clock
 #     discipline; window default 26h, overridable via
 #     STRANDED_CHECK_WINDOW_HOURS), projecting each run to its
-#     workflow id, head branch and conclusion with a `# page_runs <n>`
-#     raw-count marker for pagination (the RAW count is the
-#     pagination key, the #846 class's page-ceiling contract: a
-#     page-cap-exhausted walk is FATAL, never a truncated clean
-#     window). The API pages newest-first, so the FIRST occurrence of
+#     workflow id, head branch, head-repository owner and conclusion
+#     with a `# page_runs <n>` raw-count marker for pagination (the
+#     RAW count is the pagination key, the #846 class's page-ceiling
+#     contract: a page-cap-exhausted walk is FATAL, never a truncated
+#     clean window). The API pages newest-first, so the FIRST occurrence of
 #     a (workflow, branch) pair in the walk IS that pair's newest run
 #     - no per-branch re-query finds the newest. Each candidate (a
 #     pair whose newest run concluded `cancelled`) is resolved by one
 #     bounded `pulls?head=<owner>:<branch>&state=open` query; a
-#     non-empty answer is a stranded check. The repository's own
-#     runs always carry same-repo heads (fork PRs trigger
-#     `pull_request` runs on the merge ref, not `pull_request_target`
-#     runs on the fork branch), so <owner> is REPOSITORY's owner
-#     half, taken from the REPOSITORY contract var, never parsed
-#     from the run.
+#     non-empty answer is a stranded check. <owner> is the run's OWN
+#     head-repository owner (the projection's fourth field,
+#     .head_repository.owner.login): this repository HAS
+#     pull_request_target runs on fork heads (the Actions API serves
+#     thirteen of them - test/patrol-policy-cutoff under
+#     ChinesePrince07, fix/issue-858 under kr-subh, all found by
+#     manual analysis), and resolving such a run against
+#     REPOSITORY's owner half queries the wrong owner and silently
+#     drops the candidate (pulls?head=kubestellar:fix/issue-858
+#     answers zero rows while the fork PR lives under kr-subh). A
+#     run with no head-repository owner (the API can omit the
+#     object) falls back to REPOSITORY's owner half, the same-repo
+#     default.
 #     Exit contract: 0 on a successful query whether the count is
 #     zero or non-zero (a non-zero count is the detected state; the
 #     alarm branch belongs to the caller), exit 1 on a failed or
@@ -93,10 +100,22 @@ require REPOSITORY
 # page, and the mode would report a clean window it never checked -
 # the exact false all-clear the exit-1 contract exists to prevent (the
 # LOOKBACK_HOURS, STUCK_THRESHOLD_HOURS and EVENT_CALLER_WINDOW_HOURS
-# guards, applied here the same way).
+# guards, applied here the same way). Leading zeros are rejected in
+# the same breath: a digit-only '08'/'09' would pass a bare digit
+# guard but bash's arithmetic reads a leading-zero literal as OCTAL
+# (08 is "value too great for base"), leaving the epoch unset, the
+# '@${...}' since-bound expanding EMPTY and the query going out with
+# no lower bound - the same false all-clear shape. '0' is rejected
+# too: a zero window measures nothing (the message says positive),
+# and '010' must read as ten hours, not the eight an octal read
+# would silently narrow it to. The arithmetic below carries 10# as
+# the belt to this braces: the guard rejects the shape, and any value
+# that ever slips through still parses base 10 (the sibling modes'
+# EVENT_CALLER_WINDOW_HOURS hole, out of scope for this PR, is why
+# both layers exist here).
 stranded_window_hours="${STRANDED_CHECK_WINDOW_HOURS:-$STRANDED_CHECK_DEFAULT_WINDOW_HOURS}"
 case "$stranded_window_hours" in
-  ''|*[!0-9]*)
+  ''|*[!0-9]*|0*)
     echo "startup_failure_patrol.sh: stranded-check-count: STRANDED_CHECK_WINDOW_HOURS must be a positive integer (got '${stranded_window_hours}')" >&2
     exit 1
     ;;
@@ -109,7 +128,11 @@ gh_bin="${GH:-gh}"
 # open-ended page serves the repository's NEWEST matching runs, so a
 # historical by-hand query would page through every newer run first.
 stranded_now_epoch="$(date -u -d "$now" +%s)"
-stranded_since_epoch="$(( stranded_now_epoch - stranded_window_hours * 3600 ))"
+# 10# forces base 10: an all-digit value with a leading zero must
+# read as decimal hours, never as the octal literal bash's arithmetic
+# would otherwise parse (the guard above rejects those shapes, this
+# keeps the arithmetic honest for every shape that reaches it).
+stranded_since_epoch="$(( stranded_now_epoch - 10#$stranded_window_hours * 3600 ))"
 stranded_since="$(date -u -d "@${stranded_since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 stranded_until="$(date -u -d "@${stranded_now_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 # The candidate set: newest-per-pair conclusions, read from the paged
@@ -137,7 +160,7 @@ while [ "$stranded_page" -le "$STRANDED_CHECK_MAX_PAGES" ]; do
   stranded_gh_stderr="$(mktemp)"
   if ! stranded_page_json="$("$gh_bin" api \
     "repos/${REPOSITORY}/actions/runs?event=pull_request_target&created=${stranded_since}..${stranded_until}&per_page=100&page=${stranded_page}" \
-    --jq '["# page_runs \(.workflow_runs | length)"] + [.workflow_runs[] | "\(.workflow_id)|\(.head_branch)|\(.conclusion)"] | .[]' 2>"$stranded_gh_stderr")"; then
+    --jq '["# page_runs \(.workflow_runs | length)"] + [.workflow_runs[] | "\(.workflow_id)|\(.head_branch)|\(.head_repository.owner.login // "")|\(.conclusion)"] | .[]' 2>"$stranded_gh_stderr")"; then
     echo "startup_failure_patrol.sh: stranded-check-count: gh api failed for repo=${REPOSITORY} page=${stranded_page} window=${stranded_since}..${stranded_until}: $(cat "$stranded_gh_stderr")" >&2
     rm -f "$stranded_gh_stderr"
     exit 1
@@ -161,11 +184,13 @@ while [ "$stranded_page" -le "$STRANDED_CHECK_MAX_PAGES" ]; do
         continue
         ;;
     esac
-    # Each projected line is "<wf_id>|<branch>|<conclusion>". A line
-    # that does not carry all three fields is an unparsable page
-    # (stub drift or a corrupt response), never a silent undercount.
+    # Each projected line is "<wf_id>|<branch>|<owner>|<conclusion>"
+    # (the owner is the run's head-repository owner, empty when the
+    # API omits the object). A line that does not carry all four
+    # fields is an unparsable page (stub drift or a corrupt
+    # response), never a silent undercount.
     case "$stranded_line" in
-      *"|"*"|"*)
+      *"|"*"|"*"|"*)
         ;;
       *)
         echo "startup_failure_patrol.sh: stranded-check-count: unparsable run line '${stranded_line}' for repo=${REPOSITORY} page=${stranded_page}" >&2
@@ -175,18 +200,25 @@ while [ "$stranded_page" -le "$STRANDED_CHECK_MAX_PAGES" ]; do
     stranded_wf_id="${stranded_line%%|*}"
     stranded_rest="${stranded_line#*|}"
     stranded_branch="${stranded_rest%%|*}"
+    stranded_rest="${stranded_rest#*|}"
+    stranded_head_owner="${stranded_rest%%|*}"
     stranded_conclusion="${stranded_rest#*|}"
     stranded_key="${stranded_wf_id}|${stranded_branch}"
     # Newest-first walk: the first occurrence of a key is the pair's
     # newest run. Only insert when absent, so an older run of the
     # same pair (the benign supersede) never overwrites the newest.
+    # The candidate list carries the newest run's head owner with
+    # the key ("<key>|<owner>") so the resolution step resolves
+    # against the owner the run actually ran from (fork heads:
+    # pulls?head=<repo-owner>:<fork-branch> answers zero rows while
+    # the PR lives under the fork's owner).
     case "${stranded_nl}${stranded_seen_keys}${stranded_nl}" in
       *"${stranded_nl}${stranded_key}${stranded_nl}"*)
         ;;
       *)
         stranded_seen_keys="${stranded_seen_keys}${stranded_key}${stranded_nl}"
         if [ "$stranded_conclusion" = "cancelled" ]; then
-          stranded_candidate_keys="${stranded_candidate_keys}${stranded_key}${stranded_nl}"
+          stranded_candidate_keys="${stranded_candidate_keys}${stranded_key}|${stranded_head_owner}${stranded_nl}"
         fi
         ;;
     esac
@@ -215,13 +247,19 @@ fi
 # Open-PR resolution: one bounded query per candidate. A non-empty
 # answer (the API returns the open PR rows) is a stranded check; an
 # empty array is a benign supersede on a closed or merged PR's
-# branch. The failed query is fatal like the walk's own (a dead
-# resolution query must not read as "no open PR" - the candidate
-# would be dropped from the count, and the count is the alarm).
+# branch. The query resolves against the run's OWN head owner (the
+# candidate line's third field: a fork-head run's PR lives under the
+# fork's owner, and pulls?head=<repo-owner>:<fork-branch> answers
+# zero rows, silently dropping the candidate), falling back to
+# REPOSITORY's owner half when the run carried no head owner (the
+# same-repo default). The failed query is fatal like the walk's own
+# (a dead resolution query must not read as "no open PR" - the
+# candidate would be dropped from the count, and the count is the
+# alarm).
 stranded_count=0
-while IFS='|' read -r stranded_wf_key stranded_branch; do
+while IFS='|' read -r stranded_wf_key stranded_branch stranded_head_owner; do
   [ -n "$stranded_wf_key" ] || continue
-  stranded_owner="${REPOSITORY%%/*}"
+  stranded_owner="${stranded_head_owner:-${REPOSITORY%%/*}}"
   stranded_pr_stderr="$(mktemp)"
   if ! stranded_pr_json="$("$gh_bin" api \
     "repos/${REPOSITORY}/pulls?head=${stranded_owner}:${stranded_branch}&state=open&per_page=1" \

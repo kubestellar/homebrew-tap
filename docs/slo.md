@@ -1377,15 +1377,23 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   the Actions tab between 2026-10-05 and 2026-12-21 before a manual
   Actions-API analysis found them. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `stranded-check-count` mode
-  (fifteen red-first cases in
-  `scripts/test_startup_failure_patrol.sh`, sc1–sc15) counts
+  (nineteen red-first cases in
+  `scripts/test_startup_failure_patrol.sh`, sc1–sc19) counts
   (workflow, head-branch) pairs whose **newest** run concluded
   `cancelled` **and** whose branch still has an **open PR** — the
   same-PR supersede is excluded by construction (the walk is
   newest-first and only a pair's first-seen run counts, so a
   superseded pair's newest run is the green canceller), with both
   window bounds stated server-side, pagination on each page's raw
-  count, and a page-cap-exhausted walk fatal. The workflow half is
+  count, and a page-cap-exhausted walk fatal. The open-PR resolution
+  reads each run's **own head-repository owner** (this repository
+  carries thirteen `pull_request_target` runs on fork heads —
+  `test/patrol-policy-cutoff` under ChinesePrince07,
+  `fix/issue-858` under kr-subh — so resolving a fork head against
+  the repository owner would query the wrong owner and silently drop
+  the strand), and an octal-shaped or zero
+  `STRANDED_CHECK_WINDOW_HOURS` is rejected loudly rather than
+  octal-read by the arithmetic. The workflow half is
   parked for a workflows-capable lane or a maintainer (this lane's
   token cannot push workflow files): a `Check for stranded checks`
   step of `alert-canary.yml` reading the count and filing on a

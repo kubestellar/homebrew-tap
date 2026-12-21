@@ -354,7 +354,16 @@
    intended, its canceller's own run following on the same branch) is
    excluded by construction: the walk is newest-first and only a
    pair's first-seen run counts, so a superseded pair's newest run is
-   the green canceller. The workflow half is parked for a
+   the green canceller. The open-PR resolution reads each run's own
+   **head-repository owner**: this repository carries thirteen
+   `pull_request_target` runs on fork heads (`test/patrol-policy-cutoff`
+   under ChinesePrince07, `fix/issue-858` under kr-subh), and a fork
+   head's PR lives under the fork's owner — resolving it against the
+   repository owner would answer zero rows and silently drop the
+   strand. An octal-shaped or zero `STRANDED_CHECK_WINDOW_HOURS` is
+   rejected loudly (bash's arithmetic reads a leading-zero literal as
+   octal, which would leave the since-bound empty and the query
+   unbounded — a false all-clear). The workflow half is parked for a
    workflows-capable lane or a maintainer (this lane's token cannot
    push workflow files): a `Check for stranded checks` step of
    `alert-canary.yml` reading the count and filing on a detected
@@ -367,14 +376,17 @@
    ```
 
    A non-zero count is the alarm. The manual triage shape: find the
-   cancelled run's PR (the count's pairs name the branch; `gh api
-   "repos/kubestellar/homebrew-tap/pulls?head=kubestellar:<branch>&state=open"`
-   resolves it), confirm the run never started (its jobs endpoint
-   returns zero jobs — a run the runner never picked up cannot
-   re-fail), then clear it one of two ways: a maintainer re-runs the
-   cancelled run (`gh run rerun <id>`, or the Actions UI's re-run
-   button; agent tokens are denied the Actions write endpoints), or
-   the branch moves (a new push re-triggers the workflow fresh). The
+   cancelled run's PR (the count's pairs name the branch and the
+   run's head-repository owner; `gh api
+   "repos/kubestellar/homebrew-tap/pulls?head=<owner>:<branch>&state=open"`
+   resolves it — a fork-head run's `<owner>` is the fork's owner,
+   `kubestellar` for same-repo heads), confirm the run never started
+   (its jobs endpoint returns zero jobs — a run the runner never
+   picked up cannot re-fail), then clear it one of two ways: a
+   maintainer re-runs the cancelled run (`gh run rerun <id>`, or the
+   Actions UI's re-run button; agent tokens are denied the Actions
+   write endpoints), or the branch moves (a new push re-triggers the
+   workflow fresh). The
    titles of the affected PRs pass the title gate locally before any
    re-run (`PR_TITLE='<title>' scripts/verify_pr_title.sh`), so a
    re-run is safe to perform. The structural fix has landed: PR
