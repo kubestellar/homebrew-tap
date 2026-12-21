@@ -51,11 +51,33 @@
 # `sudo apt-get install -y kcov` step is required; omitting it makes
 # this gate hard-fail with exit code 3 ("kcov not found") on every run.
 #
+# Per-file floors (console-kb#4149's accepted option B, ported): the
+# aggregate 95 ratchet absorbs one file's drop when the rest of the tree
+# climbs, and kcov's file set is execution-discovered, so a production
+# script no suite executes vanishes from the denominator instead of
+# reading 0% — the two shapes that let #966/#990/#1006/#1099's
+# never-covered arms and this repo's whole #741/#824 blind-spot family
+# pass green. The per-file floor table below pins each production
+# script's measured percentage; a file below its floor fails the gate
+# (exit 2) even when the aggregate passes, and the membership check
+# (SHELL_FILE_FLOORS vs the scripts/ tree) makes a vanished or
+# un-enumerated file a failure rather than a silent denominator drop.
+# Both halves run inside this gate, so the port needs no
+# .github/workflows/** change. Floor = measured value at the
+# derivation run (validate-formulae run 50879443604 on main b1408ea,
+# 2026-12-21, artifact validate-formulae-shell-coverage), minus a
+# small slack already folded into each recorded integer. Bump a floor
+# (never lower it) together with its comment when a suite lands; the
+# measured value is in the run's uploaded kcov-merged report.
+#
 # Usage:
 #     scripts/shell_coverage_gate.sh                   # default threshold
 #     scripts/shell_coverage_gate.sh --min 80          # override threshold
 #     SHELL_COVERAGE_MIN=75 scripts/shell_coverage_gate.sh
 #     scripts/shell_coverage_gate.sh --out coverage_dir
+#     scripts/shell_coverage_gate.sh --no-file-floors  # aggregate only
+#                                                       (diagnostics only;
+#                                                       never in CI)
 #
 # Env vars:
 #     SHELL_COVERAGE_MIN    integer 0-100, overrides the built-in default
@@ -65,9 +87,12 @@
 #     KCOV                  path to kcov binary (default: kcov on $PATH)
 #
 # Exit codes:
-#     0  — every test passed AND coverage >= threshold
+#     0  — every test passed AND coverage >= threshold AND no per-file
+#          floor or membership breach
 #     1  — one or more scripts/test_*.sh failed
-#     2  — tests passed but coverage below threshold
+#     2  — tests passed but coverage below threshold, a file below its
+#          per-file floor, or a production script missing from the
+#          merged report / the floor table
 #     3  — kcov not installed / not on $PATH (or --kcov path missing)
 #     4  — no scripts/test_*.sh discovered (empty-suite regression guard)
 #     5  — kcov emitted no parseable coverage.json (tooling regression)
@@ -75,7 +100,16 @@
 set -uo pipefail
 
 usage() {
-  sed -n '2,71p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  # The header block runs from line 2 to the line before `set -uo
+  # pipefail`; compute it rather than hard-coding so a header edit
+  # cannot silently truncate the printed usage (the pre-edit hard-coded
+  # 2,71 was exactly one such trap away).
+  local last
+  last="$(awk '/^set -uo pipefail$/ { print NR; exit }' "${BASH_SOURCE[0]}")"
+  if [ -z "$last" ] || [ "$last" -lt 3 ]; then
+    last=71  # unreachable fallback; keeps usage printable on a mangled header
+  fi
+  sed -n "2,$(( last - 1 ))p" "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -89,6 +123,31 @@ threshold="$threshold_default"
 out_dir="${SHELL_COVERAGE_OUT:-$repo_root/coverage/shell}"
 kcov_bin="${KCOV:-kcov}"
 tests_dir="$repo_root/scripts"
+file_floors=1
+
+# Per-file coverage floors for every production shell script (the
+# console-kb#4149 option-B port; see the header's "Per-file floors"
+# paragraph for the class). The table lives in
+# scripts/shell_file_floors.txt — one "<basename>=<floor>" entry per
+# production shell file under scripts/ (top level, notify-modes/,
+# patrol-modes/), measured at validate-formulae run 50879443604 (main
+# head b1408ea, 2026-12-21, artifact validate-formulae-shell-coverage).
+# A file whose measured percentage falls below its floor breaches the
+# gate (exit 2) even when the aggregate passes, and the membership
+# check derives the same tree so a new production script cannot land
+# un-enumerated while a deleted one leaves a stale entry that fails
+# until the table is pruned. Bump a floor (never lower it) together
+# with its comment when a suite lands. The kcov line-attribution
+# artifacts documented in #1006 (single-line no-op case arms and
+# multi-line command-substitution first lines read zero-hit while
+# their arms demonstrably execute) are why each floor sits at the
+# measured value: the artifact lines are a stable, reproducible
+# component of each file's measured value, so a floor at that value
+# still catches the #1099 class (a new arm landing unexecuted drops
+# the file a full point or more) without false-failing on noise.
+# SHELL_FILE_FLOORS_FILE overrides the table location (tests point it
+# at fixture tables); the repo default is the checked-in file.
+floors_file="${SHELL_FILE_FLOORS_FILE:-$repo_root/scripts/shell_file_floors.txt}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -142,6 +201,15 @@ while [ $# -gt 0 ]; do
       ;;
     --tests-dir=*)
       tests_dir="${1#--tests-dir=}"
+      shift
+      ;;
+    --no-file-floors)
+      # Diagnostics-only escape hatch: skip the per-file floor and
+      # membership checks (the aggregate ratchet still applies). The
+      # CI step never passes this flag; it exists so a human triaging a
+      # floor breach can reproduce the rest of the gate's behaviour
+      # without editing the table.
+      file_floors=0
       shift
       ;;
     -h|--help)
@@ -404,10 +472,128 @@ emit_ci_summary SHELL_COVERAGE_SUMMARY \
   tests="$total" \
   report:str="$merged_json"
 
+aggregate_ok=1
 if [ "$percent_floor" -lt "$threshold" ]; then
   echo "shell_coverage_gate: coverage $percent% is below threshold $threshold%" >&2
+  aggregate_ok=0
+fi
+
+# ---- Per-file floors and membership (console-kb#4149 option B) ----
+# Two failure shapes the aggregate cannot see (see the header's
+# "Per-file floors" paragraph): a file whose measured percentage fell
+# below its floor-table entry while the rest of the tree climbed, and
+# a production script that vanished from the merged report (an
+# un-executed file drops out of kcov's execution-discovered file set
+# instead of reading 0%) or whose floor-table entry went stale after a
+# deletion. Both fail with exit 2 with one "- <name> (<why>)" line per
+# breach, never a silent denominator drop. --no-file-floors skips this
+# block (diagnostics only; the CI invocation never passes it).
+floors_breached=""
+floors_unenumerated=""
+if [ "$file_floors" -eq 1 ]; then
+  if [ ! -f "$floors_file" ]; then
+    echo "shell_coverage_gate: floor table not found: $floors_file" >&2
+    exit 5
+  fi
+  # The parsed table: one "<basename>=<floor>" per line, comments and
+  # blanks dropped.
+  floor_entries="$(sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' "$floors_file")"
+  # Per-file measured percentages keyed by basename, one "<name> <pct>"
+  # line from the merged coverage.json's "files" array.
+  per_file="$(python3 - "$merged_json" <<'PY' 2>/dev/null || true
+import json, os, sys
+try:
+    with open(sys.argv[1]) as f:
+        data = json.load(f)
+except Exception:
+    sys.exit(0)
+for entry in data.get("files") or []:
+    print(os.path.basename(entry.get("file", "")), entry.get("percent_covered", ""))
+PY
+)"
+  # Membership, forward direction: every table entry must name an
+  # existing production shell file. The tree the table is held to is
+  # the scripts tree the gate measures ($floors_tree_root, default
+  # $repo_root/scripts: top level, notify-modes/, patrol-modes/, minus
+  # test_* files); SHELL_FILE_FLOORS_TREE overrides the root so the
+  # suite can drive membership against fixture trees.
+  floors_tree_root="${SHELL_FILE_FLOORS_TREE:-$repo_root/scripts}"
+  tree_files="$(
+    find "$floors_tree_root" \
+         \( -path "$floors_tree_root/notify-modes" -o -path "$floors_tree_root/patrol-modes" \) -prune -o \
+         -maxdepth 1 -type f -name '*.sh' -print 2>/dev/null
+    find "$floors_tree_root/notify-modes" "$floors_tree_root/patrol-modes" \
+         -maxdepth 1 -type f -name '*.sh' -print 2>/dev/null
+  )"
+  # shellcheck disable=SC2034  # tree_list is consumed by grep below
+  tree_list="$tree_files"
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    name="${entry%%=*}"
+    floor="${entry##*=}"
+    case "$name" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
+    case "$floor" in ''|*[!0-9]*) continue ;; esac
+    if ! printf '%s\n' "$tree_files" | grep -qx ".*/${name}\$"; then
+      floors_unenumerated="${floors_unenumerated}${name} (floor-table entry names no script under ${floors_tree_root})
+"
+      continue
+    fi
+    measured_pct="$(printf '%s\n' "$per_file" | awk -v n="$name" '$1 == n { print $2; exit }')"
+    if [ -z "$measured_pct" ]; then
+      floors_breached="${floors_breached}${name} (0.00 measured, floor ${floor}: no suite executed it, so kcov dropped it from the report)
+"
+      continue
+    fi
+    measured_floor_int="$(awk -v p="$measured_pct" 'BEGIN { printf "%d", p }')"
+    if [ "$measured_floor_int" -lt "$floor" ]; then
+      floors_breached="${floors_breached}${name} (${measured_pct}% measured < floor ${floor})
+"
+    fi
+  done <<EOFLOORS
+$(printf '%s\n' "$floor_entries")
+EOFLOORS
+  # Membership, reverse direction: a tree file the table does not
+  # enumerate (a new production script landed without its floor).
+  while IFS= read -r tfile; do
+    [ -n "$tfile" ] || continue
+    tname="$(basename "$tfile")"
+    case "$tname" in test_*) continue ;; esac
+    if ! printf '%s\n' "$floor_entries" | grep -q "^[[:space:]]*${tname}="; then
+      floors_unenumerated="${floors_unenumerated}${tname} (production script with no floor-table entry; add its floor)
+"
+    fi
+  done <<EOFTREE
+$tree_files
+EOFTREE
+
+  floor_count="$(printf '%s\n' "$floor_entries" | grep -c '=')"
+  if [ -n "$floors_breached" ] || [ -n "$floors_unenumerated" ]; then
+    emit_ci_summary SHELL_FILE_FLOORS_SUMMARY \
+      status=fail \
+      files="$floor_count" \
+      below_floor_count="$(printf '%s' "$floors_breached" | grep -c . || true)" \
+      unenumerated_count="$(printf '%s' "$floors_unenumerated" | grep -c . || true)"
+    [ -n "$floors_breached" ] && {
+      echo "shell_coverage_gate: per-file floor breaches:" >&2
+      printf '%s\n' "$floors_breached" | sed '/^$/d;s/^/  - /' >&2
+    }
+    [ -n "$floors_unenumerated" ] && {
+      echo "shell_coverage_gate: floor-table membership breaches:" >&2
+      printf '%s\n' "$floors_unenumerated" | sed '/^$/d;s/^/  - /' >&2
+    }
+    exit 2
+  fi
+  emit_ci_summary SHELL_FILE_FLOORS_SUMMARY \
+    status=pass \
+    files="$floor_count"
+fi
+
+if [ "$aggregate_ok" -eq 0 ]; then
   exit 2
 fi
 
 echo "shell_coverage_gate: coverage $percent% >= threshold $threshold% (over $total test file(s))"
+if [ "$file_floors" -eq 1 ]; then
+  echo "shell_coverage_gate: per-file floors pass ($(printf '%s\n' "$floor_entries" | grep -c '=') files)"
+fi
 exit 0
