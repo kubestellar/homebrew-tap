@@ -30,10 +30,12 @@
 # summary" step of the workflow it records (JOB_NAME=codeql from
 # codeql.yml's analyze job, JOB_NAME=scorecard and JOB_NAME=stale from
 # the post-uses summary jobs the workflow half specs), analogous to
-# actionlint_summary.sh's usage in actionlint.yml. The wiring lives
-# under .github/workflows/ and needs a workflows-capable lane or a
-# maintainer; scripts/test_scan_summary_wiring_doc_drift.py holds the
-# unwired state in both directions until it lands.
+# actionlint_summary.sh's usage in actionlint.yml. The wiring is
+# landed (PR #1060, issue #1059): each of the three workflows carries
+# the summary step on an executed line, and
+# scripts/test_scan_summary_wiring_doc_drift.py holds the wired state
+# in both directions (a dropped step must re-open the pending
+# wording in docs/slo.md, not pass silently).
 #
 # The summary line (and its $GITHUB_STEP_SUMMARY table) is emitted via
 # the shared scripts/lib_emit_summary.sh, which owns the JSON
