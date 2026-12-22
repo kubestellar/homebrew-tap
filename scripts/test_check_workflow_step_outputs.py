@@ -357,15 +357,27 @@ class RepoTests(unittest.TestCase):
 
     def test_real_tree_with_the_write_removed_reports_the_dead_read(self):
         # The other direction, carried from the pre-fix shape: removing
-        # the run_count write from the alert-liveness step re-creates
-        # the dead read, so the clean assertion above is the write
-        # doing its job rather than the gate being blind to the
-        # workflow.
+        # EVERY run_count write from the alert-liveness step re-creates
+        # the dead read (the step wrote the key on its measured-pass
+        # branch only from #1034 until #1172 widened the write to the
+        # alarm branch, so the removal must take both writes), so the
+        # clean assertion above is the write doing its job rather than
+        # the gate being blind to the workflow.
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
         write_ahead = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
         self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
-        broken = text.replace(write_ahead, "", 1)
+        broken = text.replace(write_ahead, "")
+        broken = broken.replace(
+            '          echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n', ""
+        )
         self.assertNotEqual(broken, text, "the write removal must change the file")
+        self.assertNotIn(
+            'echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"',
+            broken,
+            "the removal must take every run_count write (the alarm "
+            "branch's measured-zero write is #1172's; a removal that "
+            "leaves it cannot test the dead-read direction)",
+        )
         root = self._copy_broken_tree(broken)
         try:
             violations = gate.check_all(root)
@@ -375,6 +387,84 @@ class RepoTests(unittest.TestCase):
         self.assertTrue(
             all("steps.alert-liveness.outputs.run_count" in v for v in violations),
             violations,
+        )
+
+    def test_real_tree_run_count_write_covers_the_alarm_branch(self):
+        # The #1082 branch-coverage class on the #1034 leg (issue
+        # #1172): the step-output gate above verifies a read resolves
+        # to SOME write and is green for a pass-branch-only write, so
+        # it cannot see a key written on one measured branch and not
+        # the other. The alert-liveness step measures its count on
+        # BOTH exits (N on the measured pass, 0 on the stale window
+        # the alarm branch files), and the canary-summary mode's
+        # documented contract reads "0 for a stale window, N for a
+        # healthy one, or the literal 'unknown' after a failed query"
+        # - a stale window that reads run_count:unknown (the summary
+        # binding's outcome gate routing the failure away from the
+        # output) is exactly the leg the record cannot distinguish
+        # "measured zero" from "query died" through. This pin holds
+        # the write to the alarm branch: the run_count write must
+        # appear in the step's text AFTER the `if [ "$COUNT" -gt 0 ]`
+        # guard closes and BEFORE the alarm branch's filing begins
+        # (the WORKFLOW_NAME assignment), i.e. on the measured-zero
+        # path, not only inside the guard's pass branch.
+        text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
+        write = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
+        guard_close = "          fi\n"
+        alarm_start = '          WORKFLOW_NAME="Open Issue on Scheduled Workflow Failure"\n'
+        self.assertIn(
+            guard_close, text, "the alert-liveness step's `if` guard must match the real workflow"
+        )
+        self.assertIn(alarm_start, text, "the alarm branch's start must match the real workflow")
+        # The pass-branch write (inside the guard) must exist...
+        self.assertIn(write, text, "the pass-branch run_count write must exist")
+        # ...and the alarm-branch write must exist between the guard's
+        # close and the filing start: slice the window and require a
+        # run_count write inside it.
+        fi_index = text.index(guard_close) + len(guard_close)
+        alarm_index = text.index(alarm_start, fi_index)
+        alarm_window = text[fi_index:alarm_index]
+        self.assertIn(
+            'echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"',
+            alarm_window,
+            "the alert-liveness step's alarm branch (the stale window, "
+            "COUNT=0 by construction) carries no run_count write "
+            "between the guard's close and the filing: the write is "
+            "pass-branch-only, the #1082 branch-coverage class issue "
+            "#1172 filed - the stale window's record reads "
+            "run_count:unknown where the canary-summary contract "
+            "documents 0",
+        )
+
+    def test_real_tree_run_count_binding_has_no_outcome_gate(self):
+        # The summary step's RUN_COUNT binding, the other half of
+        # #1172: with the alarm branch writing its measured zero, the
+        # binding's outcome gate (`outcome == 'success' && outputs...`)
+        # would still route the stale window away from the output and
+        # into the 'unknown' fallback - the exact sibling shape every
+        # other count leg rejects (STUCK_RUN_COUNT, EVENT_CALLER_RUN_
+        # COUNT all read `steps.<id>.outputs.<key> || 'unknown'` with
+        # no outcome gate, because the dead-query arm dies under
+        # bash -e before any write and needs no gate to read unknown).
+        # This pin holds the ungated shape: the binding must read the
+        # output directly with only the || 'unknown' fallback.
+        text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
+        gated = (
+            "RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && "
+            "steps.alert-liveness.outputs.run_count || 'unknown' }}"
+        )
+        ungated = (
+            "RUN_COUNT: ${{ steps.alert-liveness.outputs.run_count || 'unknown' }}"
+        )
+        self.assertIn(ungated, text, "the summary step's RUN_COUNT binding must be the ungated sibling shape")
+        self.assertNotIn(
+            gated,
+            text,
+            "the summary step's RUN_COUNT binding carries the outcome "
+            "gate the #971 wiring added: on the alarm branch the gate "
+            "routes the measured zero into the 'unknown' fallback even "
+            "though the step wrote it - drop the gate, the shape every "
+            "sibling count leg carries",
         )
 
     def test_delegated_mode_file_missing_fails_loudly(self):
@@ -412,12 +502,17 @@ class RepoTests(unittest.TestCase):
 
     def test_main_fail_path_prints_the_violation(self):
         # The fail path exercised on a mutated copy of the real tree
-        # (the run_count write removed, the pre-#1034 shape): main()
-        # exits 1 naming the banner and the dead read.
+        # (every run_count write removed, the pre-#1034 shape - the
+        # removal takes the alarm branch's #1172 write too, or the
+        # remaining write clears the read and the fail path never
+        # fires): main() exits 1 naming the banner and the dead read.
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
         write_ahead = '            echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n'
         self.assertIn(write_ahead, text, "the run_count write must match the real workflow")
-        broken = text.replace(write_ahead, "", 1)
+        broken = text.replace(write_ahead, "")
+        broken = broken.replace(
+            '          echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"\n', ""
+        )
         root = self._copy_broken_tree(broken)
         try:
             with redirect_stderr(io.StringIO()) as err:

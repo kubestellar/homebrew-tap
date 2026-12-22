@@ -3466,6 +3466,22 @@ suites in the same PR) remains for a workflows-capable lane.
   `brew install kcov` and the pinned-commit build, and the header
   states the apt gap instead of contradicting the workflow's install
   step (issue #1170).
+- `alert-canary.yml`'s alert-liveness step wrote its `run_count` output
+on the measured-pass branch only, so the stale window (the canary's
+alarm condition: zero alert-workflow runs in 24h) read
+`run_count:"unknown"` in the `CANARY_SUMMARY` record where the
+canary-summary mode's own documented contract reads `0 for a stale
+window` - the #1082 branch-coverage class on the #1034 leg. The alarm
+branch now writes its measured zero ahead of the filing (the same
+write-ahead every sibling count leg carries), and the summary step's
+`RUN_COUNT` binding drops its outcome gate to the plain
+`steps.alert-liveness.outputs.run_count || 'unknown'` sibling shape,
+so a triager can distinguish "measured zero runs" from "query died"
+through the count leg (issue #1172). The dead-query arm keeps
+`unknown` (the dead query kills the step under `bash -e` before any
+write), and two new pins in
+`scripts/test_check_workflow_step_outputs.py` hold the write's
+branch coverage and the ungated binding in both directions.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

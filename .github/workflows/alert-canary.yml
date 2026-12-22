@@ -85,6 +85,17 @@ jobs:
             exit 0
           fi
 
+          # The stale window's measured count (issue #1172, the #1082
+          # branch-coverage class on the #1034 leg): the mode's
+          # contract documents run_count as 0 for a stale window,
+          # never unknown - the same write-ahead every sibling count
+          # leg carries. $COUNT is 0 here by construction (the
+          # `-gt 0` guard above just failed), written ahead of the
+          # filing so it survives the alarm branch's exit 1 into
+          # steps.alert-liveness.outputs, exactly where the pass
+          # branch's write above already sits for its own exit.
+          echo "run_count=$COUNT" >> "$GITHUB_OUTPUT"
+
           # The alarm-filing decision is delegated to the tested
           # file-alarm mode of scripts/workflow_failure_notify.sh
           # (issue #1084's workflow half, the #1091 shape): the mode
@@ -610,18 +621,25 @@ jobs:
         # (test_workflow_failure_notify_canary_summary.sh). The record
         # reads RUN_COUNT from the alert-liveness step's
         # steps.alert-liveness.outputs.run_count (#1034's workflow
-        # half): the step writes the count ahead of its measured-pass
-        # exit, so this step no longer re-queries the Actions API for
-        # a value its sibling already measured (the re-query existed
-        # only to paper over the unwritten hand-off; the GH_TOKEN
-        # binding that served it went with it - every remaining
-        # query in the job binds its own token in its own step).
+        # half): the step writes the count ahead of both measured
+        # exits (the pass branch and, since #1172, the alarm branch's
+        # measured zero - the #1082 branch-coverage class), so this
+        # step no longer re-queries the Actions API for a value its
+        # sibling already measured (the re-query existed only to
+        # paper over the unwritten hand-off; the GH_TOKEN binding
+        # that served it went with it - every remaining query in the
+        # job binds its own token in its own step). The binding drops
+        # the outcome gate the #971 wiring carried: every sibling
+        # count leg (STUCK_RUN_COUNT, EVENT_CALLER_RUN_COUNT) reads
+        # steps.<id>.outputs.<key> || 'unknown' with no outcome gate,
+        # and the dead-query arm keeps 'unknown' because the dead
+        # query kills the step under bash -e before any write.
         if: always()
         env:
           REPOSITORY: ${{ github.repository }}
           ALERT_FILE: scheduled-workflow-failure-issue.yml
           CANARY_STATUS: ${{ steps.alert-liveness.outcome == 'success' && 'pass' || (steps.alert-liveness.outcome == 'failure' && 'stale' || 'query_error') }}
-          RUN_COUNT: ${{ steps.alert-liveness.outcome == 'success' && steps.alert-liveness.outputs.run_count || 'unknown' }}
+          RUN_COUNT: ${{ steps.alert-liveness.outputs.run_count || 'unknown' }}
           PATROL_LIVENESS: ${{ steps.patrol-liveness.outcome || 'unknown' }}
           # The alert-health window's record legs (the #1019 family's
           # alert-health member, the record half of #1063's health
