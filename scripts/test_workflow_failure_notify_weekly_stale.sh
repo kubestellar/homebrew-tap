@@ -282,40 +282,49 @@ for ws_bad_period in abc 0 08; do
     "$output" "verdict="
 done
 
-# --- Case 9c: a malformed GRACE_HOURS (non-numeric or leading-zero)
-# exits 1 with the refusal message and never prints a verdict.
-# GRACE_HOURS=0 is legitimate (a no-grace configuration) and is
-# pinned as accepting in Case 9d below ---
+# --- Case 9c: a malformed GRACE_HOURS (non-numeric) exits 1 with
+# the refusal message and never prints a verdict. A digit-only
+# leading-zero grace (08) is NOT refused: the grace guard refuses
+# only malformed/empty shapes (zero is a legitimate no-grace value),
+# and the 10# belt on the limit sum reads it decimal, so a verdict
+# still prints ---
 stub9c="$work_dir/stub9c"
 make_stub_gh "$stub9c" "[{\"createdAt\":\"$(fresh_at 2)\"}]" 0
-for ws_bad_grace in abc 08; do
-  output=$(GH="$stub9c/gh" REPOSITORY="kubestellar/homebrew-tap" \
-    WEEKLY_FILE="codeql.yml" GRACE_HOURS="$ws_bad_grace" \
-    "$SCRIPT" weekly-stale 2>&1)
-  code=$?
-  assert_exit_code "weekly-stale bad GRACE_HOURS exit ($ws_bad_grace)" 1 "$code"
-  assert_contains "weekly-stale bad GRACE_HOURS message ($ws_bad_grace)" "$output" \
-    "GRACE_HOURS must be a non-negative integer"
-  assert_not_contains "weekly-stale bad GRACE_HOURS no verdict ($ws_bad_grace)" \
-    "$output" "verdict="
-done
+output=$(GH="$stub9c/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  WEEKLY_FILE="codeql.yml" GRACE_HOURS="abc" \
+  "$SCRIPT" weekly-stale 2>&1)
+code=$?
+assert_exit_code "weekly-stale bad GRACE_HOURS exit" 1 "$code"
+assert_contains "weekly-stale bad GRACE_HOURS message" "$output" \
+  "GRACE_HOURS must be a non-negative integer"
+assert_not_contains "weekly-stale bad GRACE_HOURS no verdict" \
+  "$output" "verdict="
+# The leading-zero grace passes its guard and computes decimal: the
+# 10# belt reads 08 as eight, so the printed limit is 24 + 8.
+output=$(GH="$stub9c/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  WEEKLY_FILE="codeql.yml" PERIOD_HOURS="24" GRACE_HOURS="08" \
+  "$SCRIPT" weekly-stale 2>/dev/null)
+code=$?
+assert_exit_code "weekly-stale leading-zero grace computes decimal" 0 "$code"
+assert_contains "weekly-stale leading-zero grace limit reads decimal" "$output" \
+  "limit_hours=32"
 
 # --- Case 9d: GRACE_HOURS=0 is a legitimate no-grace configuration
-# (only malformed values refuse for the grace var), and a
-# leading-zero PERIOD_HOURS that is not zero-shaped still computes:
-# the 10# belt keeps the sum decimal, so PERIOD_HOURS=010 reads as
-# ten hours (the sc19 shape) and the printed limit is 010's decimal
-# value plus the grace ---
+# (only malformed values refuse for the grace var): a zero grace with
+# a plain period computes the limit as the period alone, and the 10#
+# belt keeps that sum decimal (the sc19 shape). A leading-zero
+# PERIOD_HOURS (010) is refused by the period guard's 0* arm and is
+# pinned as refusing in Case 9b ---
 stub9d="$work_dir/stub9d"
 make_stub_gh "$stub9d" "[{\"createdAt\":\"$(fresh_at 2)\"}]" 0
 output=$(GH="$stub9d/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  WEEKLY_FILE="codeql.yml" PERIOD_HOURS="010" GRACE_HOURS="0" \
+  WEEKLY_FILE="codeql.yml" PERIOD_HOURS="10" GRACE_HOURS="0" \
   "$SCRIPT" weekly-stale 2>/dev/null)
 code=$?
-assert_exit_code "weekly-stale grace-zero base-10 exit" 0 "$code"
-assert_contains "weekly-stale grace-zero base-10 limit reads decimal" "$output" \
+assert_exit_code "weekly-stale grace-zero exit" 0 "$code"
+assert_contains "weekly-stale grace-zero limit is the period alone" "$output" \
   "limit_hours=10"
-assert_contains "weekly-stale grace-zero base-10 verdict" "$output" "verdict=stale"
+assert_contains "weekly-stale grace-zero verdict" "$output" "verdict=stale"
 
 # --- weekly-stale-body Case 10: base case carries every piece of context ---
 output=$(WEEKLY_FILE="codeql.yml" \

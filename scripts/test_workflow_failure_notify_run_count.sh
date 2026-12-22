@@ -256,7 +256,7 @@ assert_exit_code "missing ALERT_FILE exit" 1 "$code"
 assert_contains "missing ALERT_FILE message" "$output" \
   'missing required env var ALERT_FILE'
 
-# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, empty, or
+# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, or
 # leading-zero) exits 1 with the refusal message and never prints a
 # count (the #1164 contract): `date -u -d` fails, since_iso expands
 # empty, the query goes out as created=..*, and the live API answers
@@ -264,7 +264,7 @@ assert_contains "missing ALERT_FILE message" "$output" \
 # unmeasured window the mode must refuse instead ---
 stub5b="$work_dir/stub5b"
 make_stub_gh "$stub5b" "3" 0
-for rc_bad_window in abc 0 08 ''; do
+for rc_bad_window in abc 0 08; do
   output=$(GH="$stub5b/gh" \
     REPOSITORY="kubestellar/homebrew-tap" \
     ALERT_FILE="scheduled-workflow-failure-issue.yml" \

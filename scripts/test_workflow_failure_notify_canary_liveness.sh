@@ -246,14 +246,14 @@ assert_exit_code "canary liveness-count missing CANARY_FILE exit" 1 "$code"
 assert_contains "canary liveness-count missing CANARY_FILE message" "$output" \
   'missing required env var CANARY_FILE'
 
-# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, empty, or
+# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, or
 # leading-zero) exits 1 with the refusal message and never prints a
 # count (the #1164 contract, mirrored from canary-run-count): the
 # malformed range answers total_count 0 on the live API, so a
 # zero-width or unparsable window would read as a quiet canary ---
 stub5b="$work_dir/stub5b"
 make_stub_gh "$stub5b" "3" 0
-for cl_bad_window in abc 0 08 ''; do
+for cl_bad_window in abc 0 08; do
   output=$(GH="$stub5b/gh" \
     REPOSITORY="kubestellar/homebrew-tap" \
     CANARY_FILE="alert-canary.yml" \

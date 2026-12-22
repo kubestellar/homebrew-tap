@@ -258,26 +258,33 @@ assert_contains "list-runs argv tsv projection" "$argv" '@tsv'
 assert_contains "list-runs argv emits page run count" "$argv" '# page_runs'
 
 # --- list-runs: lookback filter drops old runs ---
-# LOOKBACK_HOURS keeps the same wide value as the base case, which
-# still drops the old run: the 2026-10-01 timestamp is over two
-# months behind the 2026-12-05 fresh fixtures, far outside any
-# window the suite's clock (wall-clock at run time) can compute from
-# a 20000-hour lookback, and POLICY_CUTOFF at epoch 0 keeps the
-# cutoff from masking the filter's own drop. (The pre-#1164 fixture
-# used LOOKBACK_HOURS=0; the zero window now refuses by contract.)
+# A narrow positive window (500h) drops the old run while keeping
+# the fresh ones: at any wall-clock the suite can run at after the
+# fixtures were written, the 2026-10-01 timestamp is 1974h old (far
+# outside 500h) while the 2026-12-05 fixtures sit within 500h for
+# runs up to 2026-12-26 - and the suite's own clock cannot drift
+# that far without the fixture files being rewritten. POLICY_CUTOFF
+# at epoch 0 keeps the cutoff from masking the filter's own drop.
+# (The pre-#1164 fixture used LOOKBACK_HOURS=0; the zero window now
+# refuses by contract, so a positive window with hours-apart fixture
+# timestamps replaces it.)
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+  LOOKBACK_HOURS=500 POLICY_CUTOFF=1970-01-01T00:00:00Z \
   "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs lookback-drop exit" 0 "$code"
 assert_not_contains "list-runs lookback-drop drops old" "$output" "branch-old"
+assert_contains "list-runs lookback-drop keeps fresh" "$output" \
+  $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
 
 # --- list-runs: LOOKBACK_HOURS refusal (the #1164 contract) - a
-# non-numeric, zero, empty, or leading-zero value must fail loudly
+# non-numeric, zero, or leading-zero value must fail loudly
 # (exit 1, the refusal message, no run lines), never walk with an
 # empty lower bound or a zero-width window that reads as a clean
-# burst window ---
-for lr_bad_value in abc 0 08 010 ''; do
+# burst window. An UNSET or empty value is the var's 26h default
+# via ${VAR:-26}, which is why no refusal case pins the empty
+# shape ---
+for lr_bad_value in abc 0 08 010; do
   output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
     LOOKBACK_HOURS="$lr_bad_value" "$SCRIPT" list-runs 2>&1)
   code=$?

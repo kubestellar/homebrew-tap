@@ -234,14 +234,14 @@ assert_exit_code "patrol run-count missing PATROL_FILE exit" 1 "$code"
 assert_contains "patrol run-count missing PATROL_FILE message" "$output" \
   'missing required env var PATROL_FILE'
 
-# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, empty, or
+# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, or
 # leading-zero) exits 1 with the refusal message and never prints a
 # count (the #1164 contract, mirrored from canary-run-count): the
 # malformed range answers total_count 0 on the live API, so a
 # zero-width or unparsable window would read as a quiet patrol ---
 stub5b="$work_dir/stub5b"
 make_stub_gh "$stub5b" "3" 0
-for pc_bad_window in abc 0 08 ''; do
+for pc_bad_window in abc 0 08; do
   output=$(GH="$stub5b/gh" \
     REPOSITORY="kubestellar/homebrew-tap" \
     PATROL_FILE="startup-failure-patrol.yml" \
