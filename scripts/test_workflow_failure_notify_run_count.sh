@@ -256,6 +256,28 @@ assert_exit_code "missing ALERT_FILE exit" 1 "$code"
 assert_contains "missing ALERT_FILE message" "$output" \
   'missing required env var ALERT_FILE'
 
+# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, or
+# leading-zero) exits 1 with the refusal message and never prints a
+# count (the #1164 contract): `date -u -d` fails, since_iso expands
+# empty, the query goes out as created=..*, and the live API answers
+# total_count 0 for the malformed range - a false all-clear over an
+# unmeasured window the mode must refuse instead ---
+stub5b="$work_dir/stub5b"
+make_stub_gh "$stub5b" "3" 0
+for rc_bad_window in abc 0 08; do
+  output=$(GH="$stub5b/gh" \
+    REPOSITORY="kubestellar/homebrew-tap" \
+    ALERT_FILE="scheduled-workflow-failure-issue.yml" \
+    WINDOW_HOURS="$rc_bad_window" \
+    "$SCRIPT" canary-run-count 2>&1)
+  code=$?
+  assert_exit_code "run-count bad WINDOW_HOURS exit ($rc_bad_window)" 1 "$code"
+  assert_contains "run-count bad WINDOW_HOURS message ($rc_bad_window)" "$output" \
+    "WINDOW_HOURS must be a positive integer"
+  assert_not_contains "run-count bad WINDOW_HOURS prints no count ($rc_bad_window)" \
+    "$output" "run_count="
+done
+
 # --- Case 6: unknown-mode error message lists canary-run-count ---
 output=$("$SCRIPT" not-a-real-mode 2>&1)
 code=$?

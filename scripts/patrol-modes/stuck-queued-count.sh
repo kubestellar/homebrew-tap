@@ -66,9 +66,13 @@ require REPOSITORY
 # total_count: 0, and the mode would report a clean queue it never
 # checked - the exact false all-clear the exit-1 contract exists to
 # prevent (the LOOKBACK_HOURS guard, applied here the same way).
+# '0' is refused with the same message: a zero-width threshold
+# counts every queued run ever, again a clean-looking number over an
+# unmeasured window. (This mode's `date -d` form cannot octal-read a
+# leading zero, but the zero arm must still refuse.)
 stuck_threshold_hours="${STUCK_THRESHOLD_HOURS:-6}"
 case "$stuck_threshold_hours" in
-  ''|*[!0-9]*)
+  ''|*[!0-9]*|0*)
     echo "startup_failure_patrol.sh: STUCK_THRESHOLD_HOURS must be a positive integer (got '${stuck_threshold_hours}')" >&2
     exit 1
     ;;

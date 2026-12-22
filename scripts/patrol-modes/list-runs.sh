@@ -26,6 +26,20 @@
 #     Prints nothing (exit 0) when the window is clean.
 
 require REPOSITORY
+# A malformed LOOKBACK_HOURS must fail loudly (the refusal contract
+# patrol_lib.sh's env docs already state for this var): a non-numeric
+# value makes `date -u -d` fail and sends the walk out with an empty
+# lower bound, and the client-side filter then crashes on the empty
+# epoch - a broken window computation must not read as a clean burst
+# window. '0' is refused too: a zero-width lookback excludes every
+# run, another clean-looking unmeasured window. (The `date -d` form
+# cannot octal-read a leading zero, so no 10# belt is needed here.)
+case "$lookback_hours" in
+  ''|*[!0-9]*|0*)
+    echo "startup_failure_patrol.sh: list-runs: LOOKBACK_HOURS must be a positive integer (got '${lookback_hours}')" >&2
+    exit 1
+    ;;
+esac
 gh_bin="${GH:-gh}"
 # The burst cutoff (the console #25668 canonical fix, ported): a run
 # created before the repository Actions policy that allows

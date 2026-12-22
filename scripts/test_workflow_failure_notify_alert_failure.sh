@@ -324,6 +324,20 @@ assert_exit_code "alert-failure-count bad WINDOW_HOURS exit" 1 "$code"
 assert_contains "alert-failure-count bad WINDOW_HOURS message" "$output" \
   "WINDOW_HOURS must be a positive integer"
 
+# --- Case 6b: a zero WINDOW_HOURS is refused the same way (the
+# #1164 contract): a zero-width window counts no failures at all and
+# reports a healthy alert over a window it never measured ---
+output=$(GH="$stub6/gh" env REPOSITORY=kubestellar/homebrew-tap \
+  ALERT_FILE=scheduled-workflow-failure-issue.yml \
+  WINDOW_HOURS="0" \
+  "$SCRIPT" alert-failure-count 2>&1)
+code=$?
+assert_exit_code "alert-failure-count zero WINDOW_HOURS exit" 1 "$code"
+assert_contains "alert-failure-count zero WINDOW_HOURS message" "$output" \
+  "WINDOW_HOURS must be a positive integer"
+assert_not_contains "alert-failure-count zero WINDOW_HOURS prints no count" "$output" \
+  "failure_count="
+
 # --- Case 7: gh succeeds but warns on stderr - stdout stays the two
 # clean lines, the warning passes through to stderr, exit stays 0 ---
 stub7="$work_dir/stub7"

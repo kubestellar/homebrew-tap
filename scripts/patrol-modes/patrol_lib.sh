@@ -51,7 +51,11 @@
 # Optional:
 #   LOOKBACK_HOURS    - lookback window for list-runs / window line in
 #                       the body / lookback_hours field in the summary
-#                       (default 26)
+#                       (default 26). A non-numeric, zero, or
+#                       leading-zero value fails loudly (a positive
+#                       integer is required): a broken window
+#                       computation must not read as a clean burst
+#                       window.
 #   POLICY_CUTOFF     - list-runs only: ISO-8601 instant used as the
 #                       burst cutoff when the repository Actions policy
 #                       lookup gives none (the "configurable date"
@@ -65,10 +69,10 @@
 #                       stuck (default 6; this tap's queue latency is
 #                       ~0s, so 6h is far above any legitimate delay
 #                       while still catching a same-day zombie). A
-#                       non-numeric value fails loudly exactly like
-#                       LOOKBACK_HOURS, for the same false-all-clear
-#                       reason: a broken window computation must not
-#                       read as a clean queue.
+#                       non-numeric, zero, or leading-zero value fails
+#                       loudly exactly like LOOKBACK_HOURS, for the
+#                       same false-all-clear reason: a broken window
+#                       computation must not read as a clean queue.
 #   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count only: the
 #                       lookback window for the event-triggered
 #                       reusable-caller class (default 26, a separate
@@ -76,10 +80,11 @@
 #                       evidence window and this class's lookback
 #                       bound different questions, and coupling them
 #                       would widen one by widening another). A
-#                       non-numeric value fails loudly exactly like
-#                       LOOKBACK_HOURS, for the same false-all-clear
-#                       reason: a broken window computation must not
-#                       read as a clean window.
+#                       non-numeric, zero, or leading-zero value
+#                       fails loudly exactly like LOOKBACK_HOURS, for
+#                       the same false-all-clear reason: a broken
+#                       window computation must not read as a clean
+#                       window.
 #   PATROL_ACTION     - patrol-summary only: what the workflow did
 #                       about the window ("none" for a clean window
 #                       with no open tracking issue, "issue" or
@@ -222,7 +227,8 @@ label-helper.yml|Label Helper'
 # and this class's lookback bound different questions, and coupling
 # them would widen one by widening another. Overridable via
 # EVENT_CALLER_WINDOW_HOURS (validated by the same
-# malformed-value-fails-loudly contract the other windows carry).
+# malformed-value-fails-loudly contract the other windows carry:
+# non-numeric, zero and leading-zero values all refuse).
 EVENT_CALLER_DEFAULT_WINDOW_HOURS=26
 
 # The page-walk bound for event-caller-failure-count: how many pages
@@ -282,7 +288,8 @@ EOFJ
 # on open PRs), and coupling it to another window would widen or
 # narrow one by moving another. Overridable via
 # STRANDED_CHECK_WINDOW_HOURS (validated by the same
-# malformed-value-fails-loudly contract the other windows carry).
+# malformed-value-fails-loudly contract the other windows carry:
+# non-numeric, zero and leading-zero values all refuse).
 STRANDED_CHECK_DEFAULT_WINDOW_HOURS=26
 
 # The page-walk bound for stranded-check-count: how many pages of 100

@@ -63,8 +63,10 @@
   # reports a healthy alert it never checked - the exact false
   # all-clear the failed-query-is-fatal contract exists to prevent
   # (the STUCK_THRESHOLD_HOURS guard, applied here the same way).
+  # '0' is the same false all-clear: a zero-width window counts no
+  # failures at all and reports a healthy alert.
   case "$window_hours" in
-    ''|*[!0-9]*)
+    ''|*[!0-9]*|0*)
       echo "workflow_failure_notify.sh: alert-failure-count: WINDOW_HOURS must be a positive integer (got '${window_hours}')" >&2
       exit 1
       ;;

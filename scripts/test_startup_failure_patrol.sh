@@ -258,11 +258,42 @@ assert_contains "list-runs argv tsv projection" "$argv" '@tsv'
 assert_contains "list-runs argv emits page run count" "$argv" '# page_runs'
 
 # --- list-runs: lookback filter drops old runs ---
+# A narrow positive window (500h) drops the old run while keeping
+# the fresh ones: at any wall-clock the suite can run at after the
+# fixtures were written, the 2026-10-01 timestamp is 1974h old (far
+# outside 500h) while the 2026-12-05 fixtures sit within 500h for
+# runs up to 2026-12-26 - and the suite's own clock cannot drift
+# that far without the fixture files being rewritten. POLICY_CUTOFF
+# at epoch 0 keeps the cutoff from masking the filter's own drop.
+# (The pre-#1164 fixture used LOOKBACK_HOURS=0; the zero window now
+# refuses by contract, so a positive window with hours-apart fixture
+# timestamps replaces it.)
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=0 "$SCRIPT" list-runs 2>&1)
+  LOOKBACK_HOURS=500 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+  "$SCRIPT" list-runs 2>&1)
 code=$?
-assert_exit_code "list-runs lookback-0 exit" 0 "$code"
-assert_not_contains "list-runs lookback-0 drops old" "$output" "branch-old"
+assert_exit_code "list-runs lookback-drop exit" 0 "$code"
+assert_not_contains "list-runs lookback-drop drops old" "$output" "branch-old"
+assert_contains "list-runs lookback-drop keeps fresh" "$output" \
+  $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
+
+# --- list-runs: LOOKBACK_HOURS refusal (the #1164 contract) - a
+# non-numeric, zero, or leading-zero value must fail loudly
+# (exit 1, the refusal message, no run lines), never walk with an
+# empty lower bound or a zero-width window that reads as a clean
+# burst window. An UNSET or empty value is the var's 26h default
+# via ${VAR:-26}, which is why no refusal case pins the empty
+# shape ---
+for lr_bad_value in abc 0 08 010; do
+  output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
+    LOOKBACK_HOURS="$lr_bad_value" "$SCRIPT" list-runs 2>&1)
+  code=$?
+  assert_exit_code "list-runs bad-window exit ($lr_bad_value)" 1 "$code"
+  assert_contains "list-runs bad-window message ($lr_bad_value)" "$output" \
+    "LOOKBACK_HOURS must be a positive integer"
+  assert_not_contains "list-runs bad-window prints no run line ($lr_bad_value)" \
+    "$output" "branch-a"
+done
 
 
 # --- list-runs: pagination concatenates pages past the 100-run cap ---
@@ -1260,6 +1291,18 @@ assert_contains "stuck-queued non-numeric-threshold message" "$output" \
   "STUCK_THRESHOLD_HOURS must be a positive integer"
 assert_not_contains "stuck-queued non-numeric-threshold prints no count line" "$output" "run_count="
 
+# --- s7b: a zero threshold is refused the same way (the #1164
+# contract): STUCK_THRESHOLD_HOURS=0 sends the query out as
+# created=*..now with no lower bound, counting every queued run ever
+# as stuck - a clean-looking number over an unmeasured window ---
+output=$(GH="$stub_stuck/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  STUCK_THRESHOLD_HOURS=0 "$SCRIPT" stuck-queued-count 2>&1)
+code=$?
+assert_exit_code "stuck-queued zero-threshold exit" 1 "$code"
+assert_contains "stuck-queued zero-threshold message" "$output" \
+  "STUCK_THRESHOLD_HOURS must be a positive integer"
+assert_not_contains "stuck-queued zero-threshold prints no count line" "$output" "run_count="
+
 # --- s8: missing REPOSITORY is the required-env-var refusal ---
 output=$(GH="$stub_stuck/gh" "$SCRIPT" stuck-queued-count 2>&1)
 code=$?
@@ -1509,6 +1552,45 @@ assert_exit_code "event-caller non-numeric-window exit" 1 "$code"
 assert_contains "event-caller non-numeric-window message" "$output" \
   "EVENT_CALLER_WINDOW_HOURS must be a positive integer"
 assert_not_contains "event-caller non-numeric-window prints no count line" "$output" "run_count="
+
+# --- e7b: an octal-SHAPED EVENT_CALLER_WINDOW_HOURS (digit-only,
+# leading zero) and a zero window are refused the same way (the
+# stranded mode's sc18 contract, ported): bash's arithmetic reads
+# '08' as an octal literal and fails, leaving since_epoch unset and
+# the query going out with no lower bound; '0' is a zero-width
+# window that measures nothing - both are false all-clears ---
+ec_dir3b="$work_dir/ec_octal"
+mkdir -p "$ec_dir3b"
+printf '# page_runs 0\n' > "$ec_dir3b/p0"
+make_event_caller_stub_gh "$ec_dir3b" "$ec_dir3b/p0"
+for ec_octal_value in 08 09 010 0; do
+  output=$(GH="$ec_dir3b/gh" REPOSITORY="kubestellar/homebrew-tap" \
+    EVENT_CALLER_WINDOW_HOURS="$ec_octal_value" \
+    "$SCRIPT" event-caller-failure-count 2>&1)
+  code=$?
+  assert_exit_code "event-caller octal-window exit ($ec_octal_value)" 1 "$code"
+  assert_contains "event-caller octal-window message ($ec_octal_value)" "$output" \
+    "EVENT_CALLER_WINDOW_HOURS must be a positive integer"
+  assert_not_contains "event-caller octal-window prints no count line ($ec_octal_value)" \
+    "$output" "run_count="
+done
+
+# --- e7c: a value that reaches the arithmetic still parses base 10
+# (the 10# belt under the guard's braces, the stranded mode's sc19
+# shape): a plain two-digit window moves the created= bound by
+# exactly that many hours ---
+ec_dir3c="$work_dir/ec_base10"
+mkdir -p "$ec_dir3c"
+printf '# page_runs 0\n' > "$ec_dir3c/p0"
+make_event_caller_stub_gh "$ec_dir3c" "$ec_dir3c/p0"
+output=$(GH="$ec_dir3c/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-08 12:00 UTC" EVENT_CALLER_WINDOW_HOURS=13 \
+  "$SCRIPT" event-caller-failure-count 2>&1)
+code=$?
+assert_exit_code "event-caller base-10 window exit" 0 "$code"
+assert_contains "event-caller base-10 window bound reaches the query" \
+  "$(cat "$ec_dir3c/gh.argv")" \
+  "created=2026-12-07T23:00:00Z..2026-12-08T12:00:00Z"
 
 # --- e8: missing REPOSITORY is the required-env-var refusal ---
 output=$(GH="$ec_dir3/gh" "$SCRIPT" event-caller-failure-count 2>&1)

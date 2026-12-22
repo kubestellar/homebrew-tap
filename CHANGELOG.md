@@ -3431,6 +3431,17 @@ suites in the same PR) remains for a workflows-capable lane.
   that PR's older run (#645's original intent, per-PR). A new
   `scripts/test_pr_target_concurrency_group.py` suite pins the rule for
   every `pull_request_target` workflow that declares a group.
+- All six patrol/notify `_HOURS` window variables (`EVENT_CALLER_WINDOW_HOURS`,
+  `STUCK_THRESHOLD_HOURS`, `LOOKBACK_HOURS`, the canary modes' `WINDOW_HOURS`,
+  `alert-failure-count`'s `WINDOW_HOURS`, `weekly-stale`'s `PERIOD_HOURS` and
+  `GRACE_HOURS`) now refuse zero and leading-zero values in the same breath as
+  non-numeric ones, and every value that reaches `$(( ))` arithmetic carries a
+  `10#` base-10 belt (issue #1164, the #1160 stranded-mode guard ported to its
+  six sibling sites). Before, four of the six sites printed a clean-window
+  count (exit 0) over a window they never measured: a zero window measured
+  nothing, and the live Actions API answers `total_count 0` for the malformed
+  `created=..*` range an empty lower bound produces, so a malformed window
+  read as a healthy canary instead of a refusal.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
