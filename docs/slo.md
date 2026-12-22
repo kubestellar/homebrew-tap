@@ -390,7 +390,12 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (status/threshold/percent_covered — no exporter, no external data flow)
   before every exit path, matching the `SHELL_COVERAGE_SUMMARY:` record its
   sibling `scripts/shell_coverage_gate.sh` already emitted for the shell
-  branch-coverage gate in the same job. Before this, the step's only
+  branch-coverage gate in the same job (which also emits a bounded
+  `SHELL_FILE_FLOORS_SUMMARY:` line — status/files/below_floor_count/
+  unenumerated_count, no exporter, no external data flow — for the
+  per-file floor half of that gate, the console-kb#4149 option-B
+  ruling's port, so a reader can tell the aggregate ratchet's outcome
+  from the per-file ratchet's in the same log). Before this, the step's only
   outcome record was the raw `coverage report` table, so a reader had to
   open the step log to tell whether/why the 100% ratchet passed, failed,
   or could not run at all (missing `coverage` package, missing `scripts/`,

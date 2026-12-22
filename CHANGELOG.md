@@ -1329,6 +1329,29 @@ drift directions before landing.
   `scripts/test_formula_currency_doc_drift.py`'s wired branch enforces
   (verified: 9/9 on the wired tree).
 - Added `stranded-check-count`, a seventh mode of `scripts/startup_failure_patrol.sh`, detecting PR-gating checks stranded by the cross-PR cancellation defect (#1158's `pr-verifier.yml` shared concurrency group): it counts (workflow, head-branch) pairs whose newest `pull_request_target` run concluded `cancelled` while the branch's PR is still open, a state no conclusion- or age-based detector can see. The workflow step that would invoke it (`Check for stranded checks` in `alert-canary.yml`) is parked for a workflows-capable lane or a maintainer; the by-hand form is documented in the failure runbook's 19th triage step.
+- `scripts/shell_coverage_gate.sh` now enforces per-file coverage
+  floors and table membership beside the aggregate ratchet (the
+  console-kb#4149 option-B ruling ported to the tap): every production
+  shell script under `scripts/`, `scripts/notify-modes/` and
+  `scripts/patrol-modes/` carries a floor in the new
+  `scripts/shell_file_floors.txt`, and the gate fails (exit 2, the file
+  named) when a file measures below its floor while the aggregate still
+  passes, when a production script vanishes from kcov's
+  execution-discovered report (the dropped-from-denominator shape), or
+  when the table and the scripts tree disagree in either direction. The
+  floors were measured from validate-formulae run 50879443604 (main
+  `b1408ea`); the gate emits a `SHELL_FILE_FLOORS_SUMMARY:` record and
+  takes `--no-file-floors` as a diagnostics-only escape hatch the CI
+  invocation never passes. Red-first: a stranded-check-count-shaped
+  drop to 84% with the aggregate at 95.33% passed the old gate green
+  and now reddens by name. The gate's kcov invocations (both the
+  direct per-test form and the exported child wrapper) now exclude
+  `\.txt` beside `\.py`: the floor table itself is a data file kcov
+  registered at 0% (47 "lines") the moment it landed, dragging the
+  merged aggregate from 95.31 to 92.47 on the PR's first CI run while
+  measuring nothing — a table row is not executable shell. The gate's
+  own floor entry is re-derived from that run (the grown file measures
+  97.38-97.91%, so its floor is 97, not main's 98).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

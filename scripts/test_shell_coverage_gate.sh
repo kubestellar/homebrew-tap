@@ -32,6 +32,18 @@
 #      file's percent_covered (regression guard for #697 fallout,
 #      where a `grep | head -n1` picked the wrong match and the gate
 #      silently reported 0.00% on every run)
+#  25-34. per-file floors and membership (the console-kb#4149 option-B
+#      port): a merged report whose per-file percentages drop below the
+#      floor table fails exit 2 with the file named even when the
+#      aggregate passes; a table entry naming no script and a tree file
+#      with no entry are both membership breaches; a file missing from
+#      the report entirely reads as the dropped-from-denominator shape;
+#      the checked-in table matches the real scripts tree; the missing
+#      table file is a tooling regression (exit 5); --no-file-floors
+#      restores aggregate-only behaviour; an aggregate breach with every
+#      floor passing still exits 2 (the checks are independent); the
+#      \.,txt exclusion rides both kcov argv shapes (case 24's \.,py pin,
+#      the PR #1163 first-run regression).
 #
 # Usage: scripts/test_shell_coverage_gate.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -192,7 +204,7 @@ assert_contains "no-json-diag" "$output" "no coverage.json"
 make_fake_kcov "$work_dir/kcov_low" "42.00"
 tests11="$work_dir/tests11"
 make_tests_dir "$tests11" 1
-output=$(KCOV="$work_dir/kcov_low" "$GATE" --tests-dir "$tests11" --min 80 --out "$work_dir/out11" 2>&1)
+output=$(KCOV="$work_dir/kcov_low" "$GATE" --tests-dir "$tests11" --min 80 --out "$work_dir/out11" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "below-threshold-exit-2" 2 "$exit_code"
 assert_contains "below-threshold-summary" "$output" "SHELL_COVERAGE_SUMMARY:"
@@ -202,7 +214,7 @@ assert_contains "below-threshold-diag" "$output" "below threshold 80%"
 make_fake_kcov "$work_dir/kcov_ok" "88.50"
 tests12="$work_dir/tests12"
 make_tests_dir "$tests12" 3
-output=$(KCOV="$work_dir/kcov_ok" "$GATE" --tests-dir "$tests12" --min 80 --out "$work_dir/out12" 2>&1)
+output=$(KCOV="$work_dir/kcov_ok" "$GATE" --tests-dir "$tests12" --min 80 --out "$work_dir/out12" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "meets-threshold-exit-0" 0 "$exit_code"
 assert_contains "meets-threshold-summary" "$output" "SHELL_COVERAGE_SUMMARY:"
@@ -210,7 +222,7 @@ assert_grep "meets-threshold-count" "$output" '"tests":3' "expected tests:3 in s
 
 # 13. SHELL_COVERAGE_MIN env override — 50 threshold via env, 42% coverage
 #     should still fail (proves env is picked up as the default).
-output=$(KCOV="$work_dir/kcov_low" SHELL_COVERAGE_MIN=50 "$GATE" --tests-dir "$tests11" --out "$work_dir/out13" 2>&1)
+output=$(KCOV="$work_dir/kcov_low" SHELL_COVERAGE_MIN=50 "$GATE" --tests-dir "$tests11" --out "$work_dir/out13" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "env-min-exit-2" 2 "$exit_code"
 assert_contains "env-min-diag" "$output" "below threshold 50%"
@@ -220,7 +232,7 @@ assert_contains "env-min-diag" "$output" "below threshold 50%"
 make_fake_kcov "$work_dir/kcov_edge" "79.90"
 tests14="$work_dir/tests14"
 make_tests_dir "$tests14" 1
-output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 80 --out "$work_dir/out14" 2>&1)
+output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 80 --out "$work_dir/out14" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "floor-79.9-exit-2" 2 "$exit_code"
 
@@ -272,7 +284,7 @@ EOF
 }
 
 # 15. Same fake, threshold 79 → passes (79.9 floors to 79, which >= 79).
-output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 79 --out "$work_dir/out15" 2>&1)
+output=$(KCOV="$work_dir/kcov_edge" "$GATE" --tests-dir "$tests14" --min 79 --out "$work_dir/out15" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "floor-79.9-vs-79-exit-0" 0 "$exit_code"
 
@@ -284,7 +296,7 @@ assert_exit_code "floor-79.9-vs-79-exit-0" 0 "$exit_code"
 make_fake_kcov_realistic "$work_dir/kcov_realistic" "90.00"
 tests16="$work_dir/tests16"
 make_tests_dir "$tests16" 1
-output=$(KCOV="$work_dir/kcov_realistic" "$GATE" --tests-dir "$tests16" --min 80 --out "$work_dir/out16" 2>&1)
+output=$(KCOV="$work_dir/kcov_realistic" "$GATE" --tests-dir "$tests16" --min 80 --out "$work_dir/out16" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "realistic-json-aggregate-exit-0" 0 "$exit_code"
 assert_grep "realistic-json-aggregate-percent" "$output" '"percent_covered":"90.00"' \
@@ -310,7 +322,7 @@ chmod +x "$probe_prod"
 printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe_prod" \
   >"$tests17/test_wrapper_probe.sh"
 chmod +x "$tests17/test_wrapper_probe.sh"
-output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests17" --min 0 --out "$work_dir/out17" 2>&1)
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests17" --min 0 --out "$work_dir/out17" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "wrapper-contract-gate-exit-0" 0 "$exit_code"
 # The child outdir must exist, and its recorded kcov argv must target
@@ -339,7 +351,7 @@ fi
 #     exercised above. A regression that drops an equals arm would make
 #     the documented `--out=...` invocation fail as an unknown argument
 #     (exit 64) instead of writing the report where the caller asked.
-output=$(KCOV="$work_dir/kcov_ok" "$GATE" "--tests-dir=$tests12" "--out=$work_dir/out18" "--min=80" 2>&1)
+output=$(KCOV="$work_dir/kcov_ok" "$GATE" "--tests-dir=$tests12" "--out=$work_dir/out18" "--min=80" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "equals-form-exit-0" 0 "$exit_code"
 assert_grep "equals-form-count" "$output" '"tests":3' "expected --tests-dir= to be parsed the same as the space form. Got: $output"
@@ -376,7 +388,7 @@ assert_not_contains "missing-arg-tests-dir-not-unknown" "$output" "unknown argum
 #     caller setting only the env var would get the default
 #     coverage/shell under $REPO_ROOT instead of the requested dir.
 env_out="$work_dir/out20"
-output=$(KCOV="$work_dir/kcov_ok" SHELL_COVERAGE_OUT="$env_out" "$GATE" --tests-dir "$tests12" --min 80 2>&1)
+output=$(KCOV="$work_dir/kcov_ok" SHELL_COVERAGE_OUT="$env_out" "$GATE" --tests-dir "$tests12" --min 80 --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "env-out-exit-0" 0 "$exit_code"
 assert_contains "env-out-honored" "$output" "\"report\":\"$env_out/" \
@@ -414,7 +426,7 @@ chmod +x "$probe21_prod"
 printf '#!/usr/bin/env bash\nenv -i PATH="/usr/bin:/bin" bash "%s"\n' "$probe21_prod" \
   >"$tests21/test_env_i_plain_bash_probe.sh"
 chmod +x "$tests21/test_env_i_plain_bash_probe.sh"
-output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests21" --min 0 --out "$work_dir/out21" 2>&1)
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests21" --min 0 --out "$work_dir/out21" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "env-i-plain-bash-gate-exit-0" 0 "$exit_code"
 assert_contains "env-i-plain-bash-named" "$output" "test_env_i_plain_bash_probe.sh" \
@@ -517,7 +529,7 @@ assert_contains "no-percent-diag" "$output" "could not parse percent_covered"
 #     coverage".
 tests24="$work_dir/tests24"
 make_tests_dir "$tests24" 1
-output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24" --min 0 --out "$work_dir/out24" 2>&1)
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24" --min 0 --out "$work_dir/out24" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "py-exclusion-gate-exit-0" 0 "$exit_code"
 per_test_argv="$(find "$work_dir/out24" -maxdepth 2 -name kcov-argv.txt -print 2>/dev/null | head -n1)"
@@ -539,7 +551,7 @@ chmod +x "$probe24_prod"
 printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe24_prod" \
   >"$tests24b/test_py_exclusion_probe.sh"
 chmod +x "$tests24b/test_py_exclusion_probe.sh"
-output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24b" --min 0 --out "$work_dir/out24b" 2>&1)
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests24b" --min 0 --out "$work_dir/out24b" --no-file-floors 2>&1)
 exit_code=$?
 assert_exit_code "py-exclusion-wrapper-gate-exit-0" 0 "$exit_code"
 child_argv_file="$(find "$work_dir/out24b/children" -name kcov-argv.txt -print 2>/dev/null | head -n1)"
@@ -548,6 +560,286 @@ if [ -z "$child_argv_file" ]; then
 else
   assert_grep "py-exclusion-wrapper-argv" "$(cat "$child_argv_file")" '\.py' \
     "expected the child wrapper's kcov argv to carry the .py exclusion. Got: $(cat "$child_argv_file")"
+fi
+
+# --- 25-31: per-file floors and membership (console-kb#4149 option B) ---
+#
+# The floor half of the gate reads the merged report's per-file
+# "files" array and compares each basename's percent_covered against
+# the floor table ($floors_file, overridable via SHELL_FILE_FLOORS_FILE)
+# while the membership half compares the table against the production
+# scripts tree ($floors_tree_root, overridable via
+# SHELL_FILE_FLOORS_TREE). Both env seams exist so these cases can
+# drive the arms against small fixtures; the CI invocation uses the
+# checked-in table and the real tree.
+#
+# make_fake_kcov_perfile <path> <aggregate> <name:percent>...
+# Like make_fake_kcov, but the --merge coverage.json carries one
+# "files" entry per <name:percent> argument, so a case can place each
+# fixture file at a chosen percentage.
+make_fake_kcov_perfile() {
+  local path="$1" aggregate="$2"
+  shift 2
+  mkdir -p "$(dirname "$path")"
+  local entries="" name pct
+  for pair in "$@"; do
+    name="${pair%%:*}"
+    pct="${pair##*:}"
+    entries="${entries}    {\"file\": \"/repo/scripts/${name}\", \"percent_covered\": \"${pct}\", \"covered_lines\": \"1\", \"total_lines\": \"1\"},
+"
+  done
+  cat >"$path" <<EOF
+#!/usr/bin/env bash
+set -u
+if [ "\${1:-}" = "--merge" ]; then
+  out_dir="\$2"
+  mkdir -p "\$out_dir"
+  cat >"\$out_dir/coverage.json" <<JSON
+{
+  "files": [
+${entries}    {"file": "/repo/scripts/filler.sh", "percent_covered": "100.00", "covered_lines": "1", "total_lines": "1"}
+  ],
+  "percent_covered": "$aggregate",
+  "covered_lines": 1,
+  "total_lines": 1
+}
+JSON
+  exit 0
+fi
+out_dir=""
+for arg in "\$@"; do
+  case "\$arg" in
+    -*) ;;
+    *) if [ -z "\$out_dir" ]; then out_dir="\$arg"; fi ;;
+  esac
+done
+mkdir -p "\$out_dir"
+printf '{"percent_covered":"0.00"}\n' > "\$out_dir/coverage.json"
+exit 0
+EOF
+  chmod +x "$path"
+}
+
+# The fixture tree the floor cases hold their tables to: three
+# production scripts (one top-level, one per mode dir) plus a test_
+# file the membership enumeration must ignore.
+floors_tree="$work_dir/floors_tree"
+mkdir -p "$floors_tree/notify-modes" "$floors_tree/patrol-modes"
+printf '#!/usr/bin/env bash\n:\n' >"$floors_tree/prod_alpha.sh"
+printf '#!/usr/bin/env bash\n:\n' >"$floors_tree/notify-modes/mode-beta.sh"
+printf '#!/usr/bin/env bash\n:\n' >"$floors_tree/patrol-modes/mode-gamma.sh"
+printf '#!/usr/bin/env bash\n:\n' >"$floors_tree/test_ignored.sh"
+chmod +x "$floors_tree"/*.sh "$floors_tree"/*/*.sh
+
+# A passing table for the fixture tree: every file enumerated, every
+# floor at or below its measured percentage.
+floors_table_ok="$work_dir/floors_ok.txt"
+cat >"$floors_table_ok" <<'EOF'
+# comment lines and blanks are ignored
+prod_alpha.sh=90
+mode-beta.sh=100
+mode-gamma.sh=85
+EOF
+
+floors_tests="$work_dir/floors_tests"
+make_tests_dir "$floors_tests" 1
+
+# 25. All files at or above their floors: exit 0, pass record.
+make_fake_kcov_perfile "$work_dir/kcov_floors_ok" "95.00" "prod_alpha.sh:90.00" "mode-beta.sh:100.00" "mode-gamma.sh:85.00"
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out25" 2>&1)
+exit_code=$?
+assert_exit_code "floors-pass-exit-0" 0 "$exit_code"
+assert_contains "floors-pass-record" "$output" "SHELL_FILE_FLOORS_SUMMARY:"
+assert_grep "floors-pass-status" "$output" '"status":"pass"' \
+  "expected the pass record when every file clears its floor. Got: $output"
+assert_contains "floors-pass-lists-count" "$output" "per-file floors pass (3 files)"
+
+# 26. One file below its floor: exit 2 with the file named, even though
+# the aggregate (95.00) passes the --min 0 threshold — the exact shape
+# the aggregate ratchet cannot see (the #1099 class: a landed arm
+# unexecuted drops one file while the rest of the tree carries the
+# aggregate).
+make_fake_kcov_perfile "$work_dir/kcov_floors_low" "95.00" "prod_alpha.sh:90.00" "mode-beta.sh:99.00" "mode-gamma.sh:85.00"
+output=$(KCOV="$work_dir/kcov_floors_low" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out26" 2>&1)
+exit_code=$?
+assert_exit_code "floors-breach-exit-2" 2 "$exit_code"
+assert_contains "floors-breach-names-file" "$output" "mode-beta.sh (99.00% measured < floor 100)"
+assert_contains "floors-breach-record" "$output" '"status":"fail"'
+assert_contains "floors-breach-header" "$output" "per-file floor breaches"
+assert_not_contains "floors-breach-no-aggregate-diag" "$output" "below threshold"
+
+# 27. A table entry naming no script in the tree: membership breach
+# (stale entry after a deletion), exit 2.
+floors_table_stale="$work_dir/floors_stale.txt"
+cat >"$floors_table_stale" <<'EOF'
+prod_alpha.sh=90
+mode-beta.sh=100
+mode-gamma.sh=85
+deleted-script.sh=90
+EOF
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_stale" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out27" 2>&1)
+exit_code=$?
+assert_exit_code "floors-stale-entry-exit-2" 2 "$exit_code"
+assert_contains "floors-stale-entry-diag" "$output" "deleted-script.sh (floor-table entry names no script"
+assert_contains "floors-stale-entry-header" "$output" "membership breaches"
+
+# 28. A tree file the table does not enumerate: membership breach (a
+# new production script landed without its floor), exit 2. The test_
+# file in the fixture tree must NOT be named: the enumeration excludes
+# test_* files.
+floors_table_missing="$work_dir/floors_missing.txt"
+cat >"$floors_table_missing" <<'EOF'
+prod_alpha.sh=90
+mode-beta.sh=100
+EOF
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_missing" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out28" 2>&1)
+exit_code=$?
+assert_exit_code "floors-unenumerated-exit-2" 2 "$exit_code"
+assert_contains "floors-unenumerated-diag" "$output" "mode-gamma.sh (production script with no floor-table entry"
+assert_not_contains "floors-unenumerated-ignores-tests" "$output" "test_ignored.sh"
+
+# 29. A table entry whose file appears in NO report entry: the
+# dropped-from-denominator shape (kcov's file set is
+# execution-discovered, so an un-executed production script vanishes
+# from the report rather than reading 0%). The breach must say so and
+# fail exit 2 even with the aggregate green.
+make_fake_kcov_perfile "$work_dir/kcov_floors_vanished" "95.00" "prod_alpha.sh:90.00" "mode-beta.sh:100.00"
+output=$(KCOV="$work_dir/kcov_floors_vanished" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out29" 2>&1)
+exit_code=$?
+assert_exit_code "floors-vanished-exit-2" 2 "$exit_code"
+assert_contains "floors-vanished-diag" "$output" "mode-gamma.sh (0.00 measured, floor 85: no suite executed it"
+
+# 30. The checked-in floor table matches the real scripts tree in both
+# directions: every entry names an existing production script and every
+# production script carries an entry. This is the repo-true membership
+# pin — a new production shell script that lands without its floor
+# reddens here, and a deleted one leaves a stale entry that reddens
+# here. The merged-report contents do not matter (the fake kcov
+# reports an empty files array), so only the membership arms run.
+make_fake_kcov_perfile "$work_dir/kcov_floors_empty" "95.00"
+floors_repo_table="$REPO_ROOT/scripts/shell_file_floors.txt"
+if [ ! -f "$floors_repo_table" ]; then
+  fail "floors-repo-table-exists" "$floors_repo_table not found"
+else
+  repo_entries="$(sed '/^[[:space:]]*#/d;/^[[:space:]]*$/d' "$floors_repo_table")"
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    name="${entry%%=*}"
+    case "$name" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
+    if [ ! -f "$REPO_ROOT/scripts/$name" ] && [ ! -f "$REPO_ROOT/scripts/notify-modes/$name" ] && [ ! -f "$REPO_ROOT/scripts/patrol-modes/$name" ]; then
+      fail "floors-repo-table-entry-names-script ($name)" \
+        "the checked-in floor table names $name, which is not a production script under scripts/, scripts/notify-modes/ or scripts/patrol-modes/ (a stale entry after a deletion)"
+    fi
+  done <<EOF30A
+$(printf '%s\n' "$repo_entries")
+EOF30A
+  repo_tree="$(
+    find "$REPO_ROOT/scripts" \
+         \( -path "$REPO_ROOT/scripts/notify-modes" -o -path "$REPO_ROOT/scripts/patrol-modes" \) -prune -o \
+         -maxdepth 1 -type f -name '*.sh' -print 2>/dev/null
+    find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" \
+         -maxdepth 1 -type f -name '*.sh' -print 2>/dev/null
+  )"
+  while IFS= read -r tfile; do
+    [ -n "$tfile" ] || continue
+    tname="$(basename "$tfile")"
+    case "$tname" in test_*) continue ;; esac
+    if ! printf '%s\n' "$repo_entries" | grep -q "^[[:space:]]*${tname}="; then
+      fail "floors-repo-tree-has-entry ($tname)" \
+        "production script scripts/*/$tname has no floor-table entry in $floors_repo_table (add its floor in the same PR that lands it)"
+    fi
+  done <<EOF30B
+$repo_tree
+EOF30B
+fi
+
+# 31. A missing floor table is a tooling regression (exit 5), not a
+# silent skip: the aggregate still runs, but the run must redden so a
+# deleted or renamed table cannot quietly disable the floor gate.
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$work_dir/does-not-exist-floors.txt" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out31" 2>&1)
+exit_code=$?
+assert_exit_code "floors-missing-table-exit-5" 5 "$exit_code"
+assert_contains "floors-missing-table-diag" "$output" "floor table not found"
+
+# 32. --no-file-floors restores aggregate-only behaviour: the same
+# below-floor fixture as case 26 must pass when the flag is given
+# (diagnostics-only escape hatch; the CI invocation never passes it).
+output=$(KCOV="$work_dir/kcov_floors_low" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 0 --out "$work_dir/out32" --no-file-floors 2>&1)
+exit_code=$?
+assert_exit_code "floors-disabled-exit-0" 0 "$exit_code"
+assert_not_contains "floors-disabled-no-record" "$output" "SHELL_FILE_FLOORS_SUMMARY:"
+
+# 33. Aggregate fails while every floor passes: the floor block's
+# pass record still emits, and the gate exits 2 on the aggregate arm
+# AFTER the floor block (the two checks are independent; a floor-pass
+# must never mask an aggregate breach and vice versa — cases 26/28
+# pin the reverse direction).
+output=$(KCOV="$work_dir/kcov_floors_ok" \
+  SHELL_FILE_FLOORS_FILE="$floors_table_ok" \
+  SHELL_FILE_FLOORS_TREE="$floors_tree" \
+  "$GATE" --tests-dir "$floors_tests" --min 99 --out "$work_dir/out33" 2>&1)
+exit_code=$?
+assert_exit_code "floors-pass-aggregate-fail-exit-2" 2 "$exit_code"
+assert_contains "floors-pass-aggregate-fail-diag" "$output" "below threshold 99%"
+assert_contains "floors-pass-aggregate-fail-floor-record" "$output" '"status":"pass"'
+assert_contains "floors-pass-aggregate-fail-aggregate-diag" "$output" "below threshold"
+
+# 34. The \.txt exclusion (PR #1163's first CI run): kcov registers
+# data files under scripts/ at 0% the moment they land — the floor
+# table itself dragged the merged aggregate from 95.31 to 92.47 while
+# measuring nothing. Both argv shapes the gate produces (the direct
+# per-test invocation and the exported child wrapper) must carry the
+# \.txt token, the same pin case 24 holds for \.py.
+tests34="$work_dir/tests34"
+make_tests_dir "$tests34" 1
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests34" --min 0 --out "$work_dir/out34" --no-file-floors 2>&1)
+exit_code=$?
+assert_exit_code "txt-exclusion-gate-exit-0" 0 "$exit_code"
+per_test_argv34="$(find "$work_dir/out34" -maxdepth 2 -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$per_test_argv34" ]; then
+  fail "txt-exclusion-argv-recorded" "expected a per-test kcov-argv.txt under out34, found none"
+else
+  assert_grep "txt-exclusion-direct-argv" "$(cat "$per_test_argv34")" '\.txt' \
+    "expected the per-test kcov argv to carry the .txt exclusion. Got: $(cat "$per_test_argv34")"
+fi
+tests34b="$work_dir/tests34b"
+mkdir -p "$tests34b"
+probe34_prod="$tests34b/prod_txt_exclusion_target.sh"
+printf '#!/usr/bin/env bash\necho probe34-ok\n' >"$probe34_prod"
+chmod +x "$probe34_prod"
+# shellcheck disable=SC2016  # ${SHELL_COVERAGE_BASH:-bash} must land literally in the generated probe script
+printf '#!/usr/bin/env bash\n"${SHELL_COVERAGE_BASH:-bash}" "%s"\n' "$probe34_prod" \
+  >"$tests34b/test_txt_exclusion_probe.sh"
+chmod +x "$tests34b/test_txt_exclusion_probe.sh"
+output=$(KCOV="$work_dir/kcov_logging" "$GATE" --tests-dir "$tests34b" --min 0 --out "$work_dir/out34b" --no-file-floors 2>&1)
+exit_code=$?
+assert_exit_code "txt-exclusion-wrapper-gate-exit-0" 0 "$exit_code"
+child_argv34="$(find "$work_dir/out34b/children" -name kcov-argv.txt -print 2>/dev/null | head -n1)"
+if [ -z "$child_argv34" ]; then
+  fail "txt-exclusion-child-argv-recorded" "expected a child kcov-argv.txt under out34b/children, found none"
+else
+  assert_grep "txt-exclusion-wrapper-argv" "$(cat "$child_argv34")" '\.txt' \
+    "expected the child wrapper's kcov argv to carry the .txt exclusion. Got: $(cat "$child_argv34")"
 fi
 
 finish "shell_coverage_gate"

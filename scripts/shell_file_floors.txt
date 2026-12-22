@@ -1,0 +1,68 @@
+# Per-file kcov coverage floors for the production shell scripts
+# (console-kb#4149 option B, ported; enforced by
+# scripts/shell_coverage_gate.sh). One "<basename>=<floor>" entry per
+# production shell file under scripts/ (top level, notify-modes/,
+# patrol-modes/), measured at validate-formulae run 50879443604 (main
+# head b1408ea, 2026-12-21, artifact validate-formulae-shell-coverage;
+# the gate's own entry re-derived from PR #1163's first run 50924269451,
+# whose artifact 17491327755 measured the grown file at 97.38-97.91):
+# the floor is the file's measured percentage floored to an integer
+# (sub-point slack). The gate's membership check derives the same tree
+# in both directions, so this list must name every production script:
+# a new script needs its floor added in the same PR, and a deleted one
+# leaves a stale entry that fails until pruned. Bump a floor (never
+# lower it) when a suite lands; the measured value is in the run's
+# uploaded kcov-merged report. Comments and blank lines are ignored.
+# The kcov line-attribution artifacts documented in #1006 (no-op case
+# arms and command-substitution first lines read zero-hit while their
+# arms demonstrably execute) are baked into these measured values and
+# are stable run to run, which is why zero-slack floors do not flake:
+# a new unexecuted arm costs a whole point or more (a 5-10 line guard
+# in a 50-180 line file), far past any rounding noise.
+actionlint_summary.sh=100
+alert-failure-body.sh=100
+alert-failure-count.sh=92
+alert_issue_summary.sh=86
+brew_audit_all.sh=100
+brew_ci_summary.sh=100
+brew_install_smoke.sh=100
+brew_tap_setup.sh=100
+brew_test_installed.sh=100
+brew_untap_self.sh=100
+canary-body.sh=100
+canary-liveness-body.sh=100
+canary-liveness-count.sh=92
+canary-run-count.sh=92
+canary-summary.sh=88
+check-existing-issue.sh=93
+clean-window-body.sh=100
+comment-body.sh=100
+compile_requirements_dev.sh=100
+event-caller-failure-count.sh=95
+failed-jobs.sh=83
+file-alarm.sh=100
+formula_fuzz.sh=97
+fuzz_summary.sh=100
+issue-body.sh=100
+lib_emit_summary.sh=98
+lib_formula_iter.sh=100
+list-runs.sh=87
+notify_lib.sh=100
+patrol-body.sh=100
+patrol-canary-body.sh=100
+patrol-canary-run-count.sh=92
+patrol-summary.sh=88
+patrol_lib.sh=83
+run_shell_tests.sh=93
+scan_summary.sh=100
+shell_coverage_gate.sh=97
+startup_failure_patrol.sh=100
+stranded-check-count.sh=90
+stuck-queued-count.sh=94
+unittest_summary.sh=100
+verify_pr_title.sh=100
+verify_release_artifacts.sh=100
+verify_release_health.sh=97
+weekly-stale-body.sh=100
+weekly-stale.sh=96
+workflow_failure_notify.sh=100
