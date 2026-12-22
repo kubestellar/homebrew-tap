@@ -3482,6 +3482,22 @@ through the count leg (issue #1172). The dead-query arm keeps
 write), and two new pins in
 `scripts/test_check_workflow_step_outputs.py` hold the write's
 branch coverage and the ungated binding in both directions.
+- `scripts/test_jscpd_ratchet.mjs` now pins `lib_emit_summary.mjs`'s
+  escape, type-guard and table arms directly from the Node side
+  (issue #1177): `jsonValue`'s `TypeError` guard for booleans,
+  `undefined`, containers and symbols (the Python owner's `ValueError`
+  twin was unit-tested while the Node one was reachable only through
+  the uninstrumented parity subprocess), `jsonEscape`'s short-escape,
+  `\u00XX` and DEL arms, `formatSummaryLine`'s wire bytes and empty
+  prefix/key guards, `statusCell`'s `success` disjunct, the
+  step-summary table's null cell, and `jscpd-ratchet.mjs`'s
+  spawn-error arm (a runner without `npx` on PATH emits the error
+  record with `clones` null instead of a guessed pass). Measured with
+  Node's built-in coverage flags, both `.mjs` files now read 100%
+  line / 100% branch / 100% function coverage, up from
+  `lib_emit_summary.mjs`'s 97.54% / 78.95% with lines 59, 64 and
+  126-128 never executed; every new assertion was verified to fail
+  against a mutated owner.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
