@@ -210,50 +210,81 @@ esac
 # SIGPIPE (exit 141) and pipefail reports the whole pipeline failed
 # even though the needle IS present. The helpers pipe to plain grep
 # with stdout redirected instead, which reads all stdin and cannot
-# race the writer. Hammer each helper with a large haystack (the
-# usage-header assertions pipe ~30KB scripts through these) and fail
-# on ANY false negative: a regression to `grep -q` flakes at roughly
-# 0.5-1.5% per call, so 2000 iterations per helper make it
-# overwhelmingly likely to catch at least one (measured: the -q shape
-# fails ~30/2000 on this haystack). Each iteration runs in its own
-# sub-shell with `set -uo pipefail` and the sourced library, matching
-# how real test files use the helpers.
-# sigpipe_once <helper-name> <needle> — run one assertion through the
-# sourced library under `set -uo pipefail` and print the exit code.
+# race the writer. Hammer each helper with a large synthetic haystack
+# and fail on ANY false negative. The haystack is generated, not
+# selected from the tree: `ls -S scripts/*.sh | head -1` made the
+# section's cost proportional to whichever test file is currently
+# largest (106KB and growing at 2.8x/14 days), invisible to any CI
+# budget review, while the iteration count was calibrated against a
+# 38KB file that no longer exists (#1171). A generated haystack pins
+# the race's preconditions at a chosen size instead:
+SIGPIPE_HAY_ROWS=11000   # ~451KB; far past the 64KB pipe buffer
+SIGPIPE_NEEDLE_ROW=1     # match the needle on the FIRST row
+# With the needle on row 1 of a >64KB haystack, a `grep -q` regression
+# fails deterministically: grep matches and exits before the writer
+# finishes the first 64KB pipe write, so the writer takes SIGPIPE on
+# EVERY iteration (the moving-target haystack made the same regression
+# probabilistic-or-absent depending on file size). Each iteration runs
+# in its own sub-shell with `set -uo pipefail` and the sourced library,
+# matching how real test files use the helpers.
+# The loop is bounded by wall clock as well as iterations: a slow host
+# must degrade the achieved iteration count, never the suite's own
+# 10-minute CI cap. 2000 iterations per helper still run well inside
+# the budget on a fresh CI runner (the whole section measures in the
+# tens of seconds there); the budget only ever bites on a loaded host.
+SIGPIPE_ITER_PER_HELPER=2000
+SIGPIPE_BUDGET_SECONDS=30
 sigpipe_once() {
   local helper="$1" needle="$2"
   bash -c 'set -uo pipefail; source "$1"; fail_count=0; big="$(cat "$2")"; '"$helper"' sigpipe-race "$big" "$3" "SIGPIPE false negative"; echo "rc=$?"' _ "$LIB" "$sigpipe_tmp" "$needle"
 }
-
-# The haystack must be big for the race to be exercisable: the
-# high-exposure call sites pipe whole scripts (~30-38KB) through these
-# helpers, and the writer's remaining bytes after grep's match are what
-# turn into SIGPIPE. Use the repository's own largest shell script,
-# falling back to the library itself if it is missing.
-# shellcheck disable=SC2012  # sorted-by-size selection is the point; ls -S is the portable tool for it (BSD find has no -printf)
-sigpipe_hay="$(ls -S "$SCRIPT_DIR"/*.sh 2>/dev/null | head -n 1)"
-[ -n "$sigpipe_hay" ] && [ -f "$sigpipe_hay" ] || sigpipe_hay="$LIB"
+sigpipe_hammer() {
+  local helper="$1" needle="$2" deadline="$3"
+  local fails=0 achieved=0
+  for i in $(seq 1 "$SIGPIPE_ITER_PER_HELPER"); do
+    out_i="$(sigpipe_once "$helper" "$needle")"
+    case "$out_i" in *rc=0*) ;; *) fails=$((fails + 1));; esac
+    achieved=$((achieved + 1))
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      break
+    fi
+  done
+  echo "$achieved $fails"
+}
+# The synthetic haystack: SIGPIPE_HAY_ROWS numbered lines of ~20 bytes
+# each, with the needle ('needle-then') embedded in row 1 so every
+# hammer helper matches early and the writer always has >64KB left to
+# write when grep exits. Rebuilding it per run keeps the section
+# independent of every repository file (no growing input, no fallback
+# path), at a size pinned by the constants above.
 sigpipe_tmp="$(mktemp)"
-cat "$sigpipe_hay" >"$sigpipe_tmp"
+{
+  for i in $(seq 1 "$SIGPIPE_HAY_ROWS"); do
+    printf '%05d filler-line-that-stays-fixed-width\n' "$i"
+  done
+  printf '%05d needle-then more-filler-after-the-needle\n' "$SIGPIPE_NEEDLE_ROW"
+} >"$sigpipe_tmp"
+# Move the needle row to the front (its number is the only duplicate;
+# duplicate row numbers do not matter, only the needle's position).
+head -n "$((SIGPIPE_HAY_ROWS - 1))" "$sigpipe_tmp" >"$sigpipe_tmp.body"
+printf '%05d needle-then more-filler-after-the-needle\n' "$SIGPIPE_NEEDLE_ROW" >"$sigpipe_tmp"
+cat "$sigpipe_tmp.body" >>"$sigpipe_tmp"
+rm -f "$sigpipe_tmp.body"
 sigpipe_fails=0
-# shellcheck disable=SC2034  # the loop counter only bounds iteration count; each pass reads its result into out_i
-for i in $(seq 1 2000); do
-  out_i="$(sigpipe_once assert_contains 'then')"
-  case "$out_i" in *rc=0*) ;; *) sigpipe_fails=$((sigpipe_fails + 1));; esac
-done
-# shellcheck disable=SC2034  # iteration counter only; the verdict lands in out_i
-for i in $(seq 1 2000); do
-  out_i="$(sigpipe_once assert_not_contains 'zz-definitely-absent-zz')"
-  case "$out_i" in *rc=0*) ;; *) sigpipe_fails=$((sigpipe_fails + 1));; esac
-done
-# shellcheck disable=SC2034  # iteration counter only; the verdict lands in out_i
-for i in $(seq 1 2000); do
-  out_i="$(sigpipe_once assert_grep 'then')"
-  case "$out_i" in *rc=0*) ;; *) sigpipe_fails=$((sigpipe_fails + 1));; esac
-done
+sigpipe_attempted=0
+sigpipe_hammer_one() {
+  # shellcheck disable=SC2034  # the verdict lands in sigpipe_fails/sigpipe_attempted via read
+  read -r sigpipe_hammer_attempted sigpipe_hammer_failed <<<"$(sigpipe_hammer "$@")"
+  sigpipe_attempted=$((sigpipe_attempted + sigpipe_hammer_attempted))
+  sigpipe_fails=$((sigpipe_fails + sigpipe_hammer_failed))
+}
+sigpipe_budget_start="$(date +%s)"
+sigpipe_hammer_one assert_contains 'needle-then' $((sigpipe_budget_start + SIGPIPE_BUDGET_SECONDS))
+sigpipe_hammer_one assert_not_contains 'zz-definitely-absent-zz' $((sigpipe_budget_start + SIGPIPE_BUDGET_SECONDS))
+sigpipe_hammer_one assert_grep 'needle-then' $((sigpipe_budget_start + SIGPIPE_BUDGET_SECONDS))
 rm -f "$sigpipe_tmp"
 if [ "$sigpipe_fails" -gt 0 ]; then
-  note "assert_*/sigpipe-race" "$sigpipe_fails/6000 iterations returned a wrong verdict (SIGPIPE race in a helper's grep pipeline)"
+  note "assert_*/sigpipe-race" "$sigpipe_fails/$sigpipe_attempted iterations returned a wrong verdict (SIGPIPE race in a helper's grep pipeline)"
 fi
 
 # ------------------------------------------------------------------
