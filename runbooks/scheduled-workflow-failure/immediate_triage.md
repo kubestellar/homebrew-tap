@@ -419,3 +419,26 @@
    mode stays as the coverage for the class (a re-introduction
    of a shared `pull_request_target` group, on this workflow or any
    other) and for stranded residue a burst leaves behind.
+
+19. For a `Workflow failure: Validate Formulae` tracker whose failed
+   run's log carries `AssertionError: Lists differ: ['vX.Y.Z'] != []`
+   from `test_console_quickstart_tag_matches_kc_agent_formula_tag`
+   (the quick-start pin drift class, [issue
+   #1179](https://github.com/kubestellar/homebrew-tap/issues/1179)):
+   a console stable release landed, `goreleaserbot` pushed the
+   `Formula/kc-agent.rb` bump to `main`, and the README quick-start
+   still names the previous tag — the fourth-recurrence class the
+   [Known Recurring Failure
+   Signatures](./README.md#known-recurring-failure-signatures) table
+   row and the nightly-clobber postmortem record (#819, #834, #1001,
+   #1150). User installs are unaffected (`brew install kc-agent`
+   reads the formula, not the README). The repair is one command:
+   `python3 scripts/repin_quickstart_tag.py` rewrites the README
+   quick-start pin(s) to the tag the formula serves (refusing on any
+   shape it does not fully recognize, printing a `REPIN_SUMMARY:`
+   record; `--check` reports without editing), then open the two-line
+   diff as a PR citing the tracker — the drift test itself stays
+   untouched and goes green on the merged re-run of `Validate
+   Formulae` on `main`. Do not weaken the drift test to quiet the
+   red: the postmortem's action-item wording is that the module is
+   the guard that makes the repin mandatory.
