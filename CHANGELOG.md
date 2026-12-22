@@ -3442,6 +3442,15 @@ suites in the same PR) remains for a workflows-capable lane.
   nothing, and the live Actions API answers `total_count 0` for the malformed
   `created=..*` range an empty lower bound produces, so a malformed window
   read as a healthy canary instead of a refusal.
+- `scripts/shell_coverage_gate.sh`'s exit-3 diagnostic and header no
+  longer teach `sudo apt-get install -y kcov` as the kcov install
+  remedy: Ubuntu dropped kcov from the archive after jammy (22.04), so
+  the command fails with "Unable to locate package" on every image this
+  repository's CI can run (its own workflow builds the pinned kcov v43
+  commit for that reason, issue #694). The stderr remedy now points at
+  `brew install kcov` and the pinned-commit build, and the header
+  states the apt gap instead of contradicting the workflow's install
+  step (issue #1170).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
