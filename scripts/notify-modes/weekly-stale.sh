@@ -67,7 +67,32 @@
   gh_bin="${GH:-gh}"
   period_hours="${PERIOD_HOURS:-168}"
   grace_hours="${GRACE_HOURS:-60}"
-  limit_hours=$((period_hours + grace_hours))
+  # PERIOD_HOURS and GRACE_HOURS reach bare $(( )) arithmetic: a
+  # non-numeric value is an unbound-variable crash with the wrong
+  # diagnostic, and a leading-zero value crashes the limit
+  # computation mid-run. Refuse both vars loudly before any query
+  # (the canary count modes' WINDOW_HOURS refusal shape). The
+  # asymmetry is deliberate: GRACE_HOURS=0 is a legitimate no-grace
+  # configuration (only malformed/empty refuse), while
+  # PERIOD_HOURS=0 would make every workflow instantly stale, so it
+  # refuses zero too.
+  case "$period_hours" in
+    ''|*[!0-9]*|0*)
+      echo "workflow_failure_notify.sh: weekly-stale: PERIOD_HOURS must be a positive integer (got '${period_hours}')" >&2
+      exit 1
+      ;;
+  esac
+  case "$grace_hours" in
+    ''|*[!0-9]*)
+      echo "workflow_failure_notify.sh: weekly-stale: GRACE_HOURS must be a non-negative integer (got '${grace_hours}')" >&2
+      exit 1
+      ;;
+  esac
+  # The 10# belt keeps the arithmetic base 10 for every shape that
+  # reaches it (a leading-zero digit-only value passes the guards
+  # above only when the octal read is harmless, but the belt makes
+  # the sum decimal regardless).
+  limit_hours=$(( 10#$period_hours + 10#$grace_hours ))
   gh_stderr="$(mktemp)"
   trap 'rm -f "$gh_stderr"' EXIT
   # newest run of ANY event: a push/PR run proves the workflow itself

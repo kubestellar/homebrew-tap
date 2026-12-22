@@ -40,7 +40,8 @@
 #     0 on a successful query whether the count is zero or non-zero
 #     (a non-zero count is the detected state; the alarm branch
 #     belongs to the caller), exit 1 on a failed or unparsable query,
-#     a malformed EVENT_CALLER_WINDOW_HOURS, or a page-cap-exhausted
+#     a malformed EVENT_CALLER_WINDOW_HOURS (non-numeric, zero, or
+#     leading-zero - all three refuse the same way), or a page-cap-exhausted
 #     walk, with NO count line, so a dead query can never read as a
 #     clean window. The workflow half is landed (issue #1108's
 #     wiring, the summary record legs issue #1110 added): the
@@ -69,8 +70,15 @@ require REPOSITORY
 # contract exists to prevent (the LOOKBACK_HOURS and
 # STUCK_THRESHOLD_HOURS guards, applied here the same way).
 event_caller_window_hours="${EVENT_CALLER_WINDOW_HOURS:-$EVENT_CALLER_DEFAULT_WINDOW_HOURS}"
+# '0' and leading-zero shapes are refused in the same breath as the
+# non-numeric shape (the stranded mode's sc18 contract): '08'/'09'
+# pass a bare digit guard but bash's arithmetic reads a leading-zero
+# literal as OCTAL, leaving since_epoch unset and the query going out
+# with no lower bound; '0' is a zero-width window that measures
+# nothing and prints a false all-clear. The 10# belt below keeps the
+# arithmetic base 10 for every shape that reaches it.
 case "$event_caller_window_hours" in
-  ''|*[!0-9]*)
+  ''|*[!0-9]*|0*)
     echo "startup_failure_patrol.sh: event-caller-failure-count: EVENT_CALLER_WINDOW_HOURS must be a positive integer (got '${event_caller_window_hours}')" >&2
     exit 1
     ;;
@@ -89,7 +97,7 @@ gh_bin="${GH:-gh}"
 # precision), so the mode cannot drift onto a different clock
 # shape.
 now_epoch="$(date -u -d "$now" +%s)"
-since_epoch="$(( now_epoch - event_caller_window_hours * 3600 ))"
+since_epoch="$(( now_epoch - 10#$event_caller_window_hours * 3600 ))"
 event_since="$(date -u -d "@${since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 event_until="$(date -u -d "@${now_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 event_caller_jq_program="$(event_caller_jq)"

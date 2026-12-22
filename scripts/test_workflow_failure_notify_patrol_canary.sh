@@ -234,6 +234,27 @@ assert_exit_code "patrol run-count missing PATROL_FILE exit" 1 "$code"
 assert_contains "patrol run-count missing PATROL_FILE message" "$output" \
   'missing required env var PATROL_FILE'
 
+# --- Case 5b: a malformed WINDOW_HOURS (non-numeric, zero, empty, or
+# leading-zero) exits 1 with the refusal message and never prints a
+# count (the #1164 contract, mirrored from canary-run-count): the
+# malformed range answers total_count 0 on the live API, so a
+# zero-width or unparsable window would read as a quiet patrol ---
+stub5b="$work_dir/stub5b"
+make_stub_gh "$stub5b" "3" 0
+for pc_bad_window in abc 0 08 ''; do
+  output=$(GH="$stub5b/gh" \
+    REPOSITORY="kubestellar/homebrew-tap" \
+    PATROL_FILE="startup-failure-patrol.yml" \
+    WINDOW_HOURS="$pc_bad_window" \
+    "$SCRIPT" patrol-canary-run-count 2>&1)
+  code=$?
+  assert_exit_code "patrol run-count bad WINDOW_HOURS exit ($pc_bad_window)" 1 "$code"
+  assert_contains "patrol run-count bad WINDOW_HOURS message ($pc_bad_window)" "$output" \
+    "WINDOW_HOURS must be a positive integer"
+  assert_not_contains "patrol run-count bad WINDOW_HOURS prints no count ($pc_bad_window)" \
+    "$output" "run_count="
+done
+
 # --- Case 6: setting ALERT_FILE instead of PATROL_FILE must NOT
 # satisfy the mode — the patrol liveness step must fail loudly, not
 # silently fall back to counting the alert workflow's runs (the exact

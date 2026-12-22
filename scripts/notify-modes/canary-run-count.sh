@@ -40,6 +40,18 @@
   require ALERT_FILE
   gh_bin="${GH:-gh}"
   window_hours="${WINDOW_HOURS:-24}"
+  # A malformed WINDOW_HOURS must fail loudly (the stuck mode's
+  # refusal shape): `date -u -d` fails, since_iso expands empty, and
+  # the query goes out as created=..* - which the live API answers
+  # with total_count 0 (it rejects the malformed range), so the
+  # canary reads healthy over a window it never measured. '0' is the
+  # same false all-clear (a zero-width window measures nothing).
+  case "$window_hours" in
+    ''|*[!0-9]*|0*)
+      echo "workflow_failure_notify.sh: canary-run-count: WINDOW_HOURS must be a positive integer (got '${window_hours}')" >&2
+      exit 1
+      ;;
+  esac
   # Same capture-into-variable contract as startup_failure_patrol.sh's
   # list-runs (and the opposite swallow policy from failed-jobs above):
   # a failed query is FATAL here, because the workflow's inline
