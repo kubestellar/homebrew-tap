@@ -324,7 +324,9 @@ code=$?
 assert_exit_code "weekly-stale grace-zero exit" 0 "$code"
 assert_contains "weekly-stale grace-zero limit is the period alone" "$output" \
   "limit_hours=10"
-assert_contains "weekly-stale grace-zero verdict" "$output" "verdict=stale"
+# The fixture run is 2h old against a 10h limit (no grace), so the
+# verdict is fresh: grace zero narrows the limit to the period alone.
+assert_contains "weekly-stale grace-zero verdict" "$output" "verdict=fresh"
 
 # --- weekly-stale-body Case 10: base case carries every piece of context ---
 output=$(WEEKLY_FILE="codeql.yml" \
