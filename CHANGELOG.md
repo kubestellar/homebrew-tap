@@ -1352,6 +1352,21 @@ drift directions before landing.
   measuring nothing — a table row is not executable shell. The gate's
   own floor entry is re-derived from that run (the grown file measures
   97.38-97.91%, so its floor is 97, not main's 98).
+- `scripts/test_startup_failure_patrol.sh`: three new cases (e10a,
+  sc10a, sc10b) for the guard arms #1162 measured unexecuted on main
+  `b1408ea` - the event-caller walk's warn-on-stderr passthrough
+  (`event-caller-failure-count.sh:114`), the stranded mode's two
+  warn-passthrough arms (the walk at `:169` and the open-PR
+  resolution at `:272`), and the stranded unparsable open-PR answer
+  guard (`:277-278`). Each case drives a stub `gh` that succeeds
+  while writing to stderr (or answers a non-numeric open-PR count)
+  and pins the #1538 contract: the warning passes through, stdout
+  stays exactly the count line, and a garbage resolution answer
+  fails loudly naming the branch instead of crashing the `-gt`
+  comparison or silently dropping the candidate. The measured kcov
+  per-file floors for `event-caller-failure-count.sh` (95) and
+  `stranded-check-count.sh` (90) still hold - the new tests only add
+  executed lines to both files, never remove any.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
