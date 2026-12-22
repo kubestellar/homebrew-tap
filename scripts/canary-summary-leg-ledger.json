@@ -1,1 +1,24 @@
-{}
+{
+  "STRANDED_CHECK_STATUS": [
+    {
+      "site": "workflow-env",
+      "reason": "record-side first (the #1111 event-caller order): the leg reads and guards landed in the canary-summary mode while the stranded-check step and the summary step's STRANDED_CHECK_* bindings wait on a workflows-capable lane (the #1147 folded finding's parked workflow half); test_canary_summary_stranded_wiring_doc_drift.py holds the recorded unwired state and must flip with the landing"
+    },
+    {
+      "site": "wiring-suite",
+      "reason": "record-side first: the wiring suite is test_canary_summary_stranded_wiring_doc_drift.py (the census token for the STRANDED_CHECK_* family derives as 'stranded'); retire this exemption in the same PR that renames either"
+    }
+  ],
+  "STRANDED_CHECK_RUN_COUNT": [
+    {
+      "site": "workflow-env",
+      "reason": "record-side first (the #1111 event-caller order): the count leg lands with its status sibling; the stranded-check step's capture-then-branch write is the parked workflow half's spec"
+    }
+  ],
+  "STRANDED_CHECK_ACTION": [
+    {
+      "site": "workflow-env",
+      "reason": "record-side first (the #1111 event-caller order): the action leg lands with its status sibling; the stranded-check step's write-ahead action output is the parked workflow half's spec"
+    }
+  ]
+}

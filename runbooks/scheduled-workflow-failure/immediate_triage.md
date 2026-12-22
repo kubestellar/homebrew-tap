@@ -368,7 +368,17 @@
    push workflow files): a `Check for stranded checks` step of
    `alert-canary.yml` reading the count and filing on a detected
    window, with `STRANDED_CHECK_*` legs in the `CANARY_SUMMARY`
-   record. The by-hand backstop works between schedules from the day
+   record. The record half has landed: the `canary-summary` mode
+   reads `STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
+   `STRANDED_CHECK_ACTION` (each defaulting to the literal `unknown`
+   until the step lands, guarded by the vocabulary and coherence
+   checks the stuck legs established, case 21 of
+   `scripts/test_workflow_failure_notify_canary_summary.sh`), so
+   the wiring PR inherits a tested contract instead of inventing one
+   - the record-side-first order every window family took, held to
+   the unwired state in both directions by
+   `scripts/test_canary_summary_stranded_wiring_doc_drift.py`.
+   The by-hand backstop works between schedules from the day
    the script half merges:
 
    ```bash

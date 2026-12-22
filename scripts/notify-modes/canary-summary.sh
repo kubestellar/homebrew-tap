@@ -181,6 +181,43 @@
 #                       "unknown" action keeps every status, so the
 #                       guards are safe ahead of the workflow half
 #                       that will bind the env.
+#   STRANDED_CHECK_STATUS - the stranded-check step's status
+#                       vocabulary ("clean"/"stranded"/"query_error"),
+#                       or "unknown" when not bound. The seventh
+#                       detector window: the stranded-check-count mode
+#                       of scripts/startup_failure_patrol.sh (the
+#                       cross-PR cancellation class, issue #1158's
+#                       detection half landed as PR #1160, folded into
+#                       tracker #1147) counts PR-gating checks
+#                       stranded by a cancelled `pull_request_target`
+#                       run that is the newest run of its (workflow,
+#                       head-branch) pair on an open PR - the state no
+#                       conclusion- or age-based detector can see. The
+#                       legs land record-side first, exactly the order
+#                       the stuck (case 13/16), alert-health (case 19)
+#                       and event-caller (case 20) families took, so
+#                       the binding the workflow half will supply is
+#                       already held to the vocabulary and the
+#                       coherence guards.
+#   STRANDED_CHECK_RUN_COUNT - the stranded-check step's count, or
+#                       "unknown"
+#   STRANDED_CHECK_ACTION - what the stranded-check arm DID about its
+#                       window ("none" for a measured clean window it
+#                       filed nothing about, "comment" or "issue" when
+#                       it commented on or filed the stranded-check
+#                       tracker), or "unknown" when not bound - never
+#                       "none": the absent binding is not a measured
+#                       did-nothing (the same polarity every action
+#                       leg carries). Guarded by
+#                       STRANDED_CHECK_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "stranded" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a query
+#                       that died before any branch ran). An "unknown"
+#                       action keeps every status, so the guards are
+#                       safe ahead of the workflow half that will bind
+#                       the env.
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -267,6 +304,25 @@
   # literal "unknown" - never "none" - the same polarity every
   # action leg carries.
   event_caller_action="${EVENT_CALLER_ACTION:-unknown}"
+  # The stranded-check window's legs (the #1019 family's
+  # stranded-check member, the record half the #1147 folded finding
+  # scopes): the stranded-check-count mode of
+  # scripts/startup_failure_patrol.sh (issue #1158's detection half,
+  # landed as PR #1160) is invoked by no workflow yet, so no step
+  # writes these outputs; the legs land record-side first - exactly
+  # the order the stuck, alert-health and event-caller legs took - so
+  # the binding the workflow half will supply is already held to the
+  # vocabulary and coherence guards below. Each leg defaults to the
+  # literal "unknown" - never a clean-looking value - so an absent
+  # binding (a by-hand run, a sibling port, a future workflow edit
+  # that drops the binding) can never read as a measured clean window.
+  stranded_check_status="${STRANDED_CHECK_STATUS:-unknown}"
+  stranded_check_run_count="${STRANDED_CHECK_RUN_COUNT:-unknown}"
+  # The stranded-check arm's action leg: the record must say what the
+  # arm DID, not only what it measured. The absent binding is the
+  # literal "unknown" - never "none" - the same polarity every action
+  # leg carries.
+  stranded_check_action="${STRANDED_CHECK_ACTION:-unknown}"
   # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
   # an out-of-vocabulary value is a caller bug, and the record must
   # not silently carry it as though it were measured. The guard fires
@@ -585,6 +641,94 @@
     echo "workflow_failure_notify.sh: canary-summary: a query_error EVENT_CALLER_STATUS requires the EVENT_CALLER_ACTION literal unknown (got '${event_caller_action}')" >&2
     exit 1
   fi
+  # The stranded-check window's guards, the same fail-fast contract the
+  # event-caller legs carry: the legs read the step the workflow half
+  # (alert-canary.yml's future stranded-check step) will write, so a
+  # binding that half supplies must already be held to the vocabulary
+  # and the status/count and status/action coherence the stuck pair
+  # established - a typo'd or incoherent binding exits 1 without
+  # printing a record that reads as a run that happened.
+  case "$stranded_check_status" in
+    clean|stranded|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_STATUS '$stranded_check_status' is not in the stranded-check vocabulary (clean|stranded|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The stranded-check action leg's own vocabulary guard. The case
+  # spelling mirrors STRANDED_CHECK_ACTION_VOCABULARY's members
+  # exactly.
+  case "$stranded_check_action" in
+    none|issue|comment|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_ACTION must be one of ${STRANDED_CHECK_ACTION_VOCABULARY} (got '${stranded_check_action}')" >&2
+      exit 1
+      ;;
+  esac
+  # The count keeps the tallies' contract: a measured count is a
+  # non-negative integer, an absent one is the literal "unknown", and
+  # nothing else may parse as a count.
+  if [ "$stranded_check_run_count" != "unknown" ]; then
+    case "$stranded_check_run_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_RUN_COUNT must be a non-negative integer or 'unknown', got '$stranded_check_run_count'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The status/count coherence, the same broken-hand-off class the
+  # stuck pair checks reject: a measured clean window has the count
+  # at zero, and a measured stranded window has a non-zero count,
+  # because the step derives its status from the same count. A
+  # query_error status carries the literal "unknown" count (the
+  # query died before any count existed).
+  if [ "$stranded_check_status" = "clean" ] && [ "$stranded_check_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_STATUS 'clean' with STRANDED_CHECK_RUN_COUNT '$stranded_check_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$stranded_check_status" = "stranded" ] && [ "$stranded_check_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_STATUS 'stranded' with STRANDED_CHECK_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$stranded_check_status" = "query_error" ] && [ "$stranded_check_run_count" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_STATUS 'query_error' with STRANDED_CHECK_RUN_COUNT '$stranded_check_run_count' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # every pair check above rejects): a measured stranded_check_status
+  # pins what the arm's action leg may say, because the workflow
+  # half will write stranded_check_action on the exit path its
+  # measurement selected - a clean window only reaches the arm that
+  # filed nothing (none), a stranded window always reaches a filing
+  # arm (never none: the arm that measured a stranded window and did
+  # nothing about it is the invisible-action shape this leg exists
+  # to prevent), and a query_error status never reached a filing
+  # branch (the arm died before acting, so only unknown can describe
+  # it). An unknown status keeps any action (the
+  # unbound-measurement case), the same one-sided rule every pair
+  # check carries.
+  if [ "$stranded_check_status" = "clean" ]; then
+    case "$stranded_check_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean STRANDED_CHECK_STATUS requires STRANDED_CHECK_ACTION none (got '${stranded_check_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stranded_check_status" = "stranded" ]; then
+    case "$stranded_check_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a stranded STRANDED_CHECK_STATUS requires a filing STRANDED_CHECK_ACTION, not none (got '${stranded_check_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stranded_check_status" = "query_error" ] && [ "$stranded_check_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error STRANDED_CHECK_STATUS requires the STRANDED_CHECK_ACTION literal unknown (got '${stranded_check_action}')" >&2
+    exit 1
+  fi
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
@@ -667,6 +811,9 @@
     event_caller_status:str="${event_caller_status}" \
     event_caller_run_count:str="${event_caller_run_count}" \
     event_caller_action:str="${event_caller_action}" \
+    stranded_check_status:str="${stranded_check_status}" \
+    stranded_check_run_count:str="${stranded_check_run_count}" \
+    stranded_check_action:str="${stranded_check_action}" \
     window_hours="${WINDOW_HOURS:-24}" \
     action:str="${CANARY_ACTION:-unknown}"
   # A query_error (or an unexpected status value) must not read as a
@@ -695,6 +842,9 @@
     exit_code=1
   fi
   if [ "$event_caller_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$stranded_check_status" = "query_error" ]; then
     exit_code=1
   fi
   exit "$exit_code"

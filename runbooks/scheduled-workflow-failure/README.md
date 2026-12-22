@@ -251,9 +251,11 @@ carries all six detector windows the run measured (issue
 (`weekly_fresh`/`weekly_stale`/`weekly_error`), the alert-health legs
 (`alert_failure_status`/`alert_failure_count`/
 `alert_failure_startup_count`/`alert_failure_action`), the stuck
-legs (`stuck_status`/`stuck_run_count`) and the event-caller legs
+legs (`stuck_status`/`stuck_run_count`), the event-caller legs
 (`event_caller_status`/`event_caller_run_count`/
-`event_caller_action`), each leg `unknown` when its
+`event_caller_action`) and the stranded-check legs
+(`stranded_check_status`/`stranded_check_run_count`/
+`stranded_check_action`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
@@ -279,6 +281,21 @@ by #1066, #1030/#1039 and #1076, and the event-caller legs
 `EVENT_CALLER_*` wired by #1112), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
+
+**The stranded-check legs are record-side only**: the mode behind
+them (`stranded-check-count`, the 19th triage step's detector) is
+landed and tested, but no canary step invokes it yet — the
+`Check for stranded checks` step waits on a workflows-capable lane
+(the parked workflow half), so the summary step binds nothing and
+every wired run reads `stranded_check_*: "unknown"` until it lands.
+The legs landed first so the binding that step will supply is
+already held to the vocabulary and coherence guards (case 21 of
+`scripts/test_workflow_failure_notify_canary_summary.sh`), the same
+record-side-first order the stuck, alert-health and event-caller
+families took;
+`scripts/test_canary_summary_stranded_wiring_doc_drift.py` holds
+this paragraph to the unwired state in both directions, and the
+wiring PR flips it with the step.
 
 **The stuck arm's action leg** (`stuck_action`, the console #25766
 record-contract class, this repository's 6th sibling instance): the

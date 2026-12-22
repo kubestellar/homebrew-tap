@@ -577,10 +577,13 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `alert_failure_startup_count`/`alert_failure_action`, the #1067
   record half whose workflow binding landed with #1076), the
   run-that-never-starts window
-  (`stuck_status`/`stuck_run_count`, the console #25737 shape), and
-  the event-caller window (`event_caller_status`/
+  (`stuck_status`/`stuck_run_count`, the console #25737 shape), the
+  event-caller window (`event_caller_status`/
   `event_caller_run_count`/`event_caller_action`, the #1111 record
-  half whose workflow binding landed with #1112), each
+  half whose workflow binding landed with #1112), and the
+  stranded-check window (`stranded_check_status`/
+  `stranded_check_run_count`/`stranded_check_action`, the #1147
+  folded finding's record half landed record-side first), each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
@@ -603,6 +606,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
+  The `stranded_check_status`/`stranded_check_run_count`/`stranded_check_action`
+  legs are record-side only: the summary
+  step does not yet bind them, because the stranded-check-count
+  mode's step (the #1147 folded finding's parked workflow half)
+  waits on a workflows-capable lane - the legs landed first so the
+  binding that step will supply is already held to the vocabulary
+  and coherence guards (case 21 of
+  `scripts/test_workflow_failure_notify_canary_summary.sh`), the
+  same record-side-first order the stuck, alert-health and
+  event-caller families took, and
+  `scripts/test_canary_summary_stranded_wiring_doc_drift.py` holds
+  this paragraph to the unwired state in both directions.
   The canary's detector steps (alert-liveness, alert-failure,
   patrol-liveness, weekly-stale, stuck, event-caller) each carry
   `if: always()` themselves
@@ -1403,7 +1418,15 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   token cannot push workflow files): a `Check for stranded checks`
   step of `alert-canary.yml` reading the count and filing on a
   detected window, with `STRANDED_CHECK_*` legs in the summary
-  record; `scripts/test_stranded_check_wiring_doc_drift.py` holds
+  record. The record half has landed: the `canary-summary` mode
+  reads `STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
+  `STRANDED_CHECK_ACTION` (each defaulting to the literal `unknown`,
+  guarded by the vocabulary and status/count and status/action
+  coherence checks the stuck legs established, case 21 of
+  `scripts/test_workflow_failure_notify_canary_summary.sh`), so the
+  binding the step will supply is already held to a tested contract
+  - the record-side-first order every window family took.
+  `scripts/test_stranded_check_wiring_doc_drift.py` holds
   both docs to the unwired state in both directions until it lands,
   and the mode header is held by the fourth site of
   `scripts/test_script_docstring_wiring_doc_drift.py` (the #1152
