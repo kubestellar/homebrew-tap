@@ -47,9 +47,18 @@
 # kcov is NOT preinstalled on GitHub-hosted ubuntu-latest runners (the
 # image moved to Ubuntu 24.04 in Dec 2024/Jan 2025 and trimmed its
 # preinstalled package set — see actions/runner-images'
-# Ubuntu2404-Readme.md, which lists no kcov). An explicit
-# `sudo apt-get install -y kcov` step is required; omitting it makes
-# this gate hard-fail with exit code 3 ("kcov not found") on every run.
+# Ubuntu2404-Readme.md, which lists no kcov), and `apt-get install
+# kcov` is not a remedy on any image this repository's CI can run:
+# Ubuntu dropped kcov from the archive after jammy (22.04 still ships
+# 38+dfsg-1; 24.04 and every later suite report "Package not
+# available"), which is why validate-formulae.yml's "Install kcov
+# (shell branch coverage)" step builds kcov from the pinned commit
+# a39874f938ce13f7a65f253120d1ec946b349ffe instead of using apt
+# (issue #694 recorded the always-failing apt fallback). Running this
+# gate outside CI needs kcov from somewhere else: `brew install kcov`
+# (homebrew-core) or the same pinned-commit build, then
+# KCOV=/path/to/kcov if it is not on $PATH. Without kcov the gate
+# hard-fails with exit code 3 ("kcov not found") on every run.
 #
 # Per-file floors (console-kb#4149's accepted option B, ported): the
 # aggregate 95 ratchet absorbs one file's drop when the rest of the tree
@@ -241,7 +250,8 @@ fi
 # of degrading to "no coverage measurement" without a signal.
 if ! command -v "$kcov_bin" >/dev/null 2>&1; then
   echo "shell_coverage_gate: kcov not found (looked for: $kcov_bin)" >&2
-  echo "  install with: sudo apt-get install -y kcov" >&2
+  echo "  install with: brew install kcov (apt does not carry kcov past Ubuntu 22.04;" >&2
+  echo "                CI builds the pinned commit named in the header)" >&2
   echo "  or set KCOV=/path/to/kcov" >&2
   exit 3
 fi
