@@ -2304,6 +2304,20 @@ the landed shape. CONTRIBUTING.md's suite count moves 1102 -> 1105
   carries for `notify-modes` (issue #1132's workflow half, landed with
   this split so the sourced mode files stay shellcheck'd after they leave
   the dispatcher).
+- `scripts/test_test_lib.sh`'s SIGPIPE-race regression section no longer
+selects its haystack at run time (`ls -S scripts/*.sh | head -1`, i.e.
+"whatever the largest test file is today"): the section now generates a
+fixed-size synthetic haystack (11,000 rows, ~451KB, needle on row 1),
+so its cost is independent of the repository's fastest-growing test
+file (the patrol suite, 2.8x in 14 days) and a `grep -q` regression
+fails deterministically on every iteration instead of
+probabilistically on the size it was last calibrated against. The
+hammer loop is also bounded by a 30-second wall-clock budget in
+addition to its per-helper iteration count, so a slow host degrades
+the achieved iteration count (recorded in the section's failure
+message) instead of the `unit tests + drift check` job's own 10-minute
+cap. The section's exit contract and the helpers under test are
+unchanged (issue #1171).
 
 ### Fixed
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
