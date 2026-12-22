@@ -382,18 +382,30 @@
    resolves it — a fork-head run's `<owner>` is the fork's owner,
    `kubestellar` for same-repo heads), confirm the run never started
    (its jobs endpoint returns zero jobs — a run the runner never
-   picked up cannot re-fail), then clear it one of two ways: a
+   picked up cannot re-fail), then clear it one of three ways: a
    maintainer re-runs the cancelled run (`gh run rerun <id>`, or the
    Actions UI's re-run button; agent tokens are denied the Actions
-   write endpoints), or the branch moves (a new push re-triggers the
-   workflow fresh). The
+   write endpoints), the branch moves (a new push re-triggers the
+   workflow fresh), or **any update to the PR itself re-triggers the
+   workflow** (a title edit or any other `pull_request_target`
+   activity on the PR supersedes the cancelled run as the pair's
+   newest; this is the one path that needs no Actions write access
+   at all, so it is the path an agent or a reviewer without
+   maintainer rights can take). The
    titles of the affected PRs pass the title gate locally before any
    re-run (`PR_TITLE='<title>' scripts/verify_pr_title.sh`), so a
    re-run is safe to perform. The structural fix has landed: PR
    #1159 (issue #1158) re-keyed `pr-verifier.yml`'s group on
    `github.event.pull_request.number`, so future bursts no longer
-   cancel across PRs; the two 2026-12-21 stranded checks are
-   pre-fix residue that still clears by re-run or branch push, and
-   the mode stays as the coverage for the class (a re-introduction
+   cancel across PRs. The two 2026-12-21 stranded checks are
+   cleared (issue #1168): the dependabot PRs #1154 and #1155 merged
+   at 18:56-18:57Z on 2026-12-21, and each branch's newest run
+   turned `success` first — the PR title edits at 18:56Z re-triggered
+   `pull_request_target` (the third clear path above), then the
+   merges retired the branches. The mode's clean-window proof on
+   main is `run_count=0` (verified 2026-12-22 on `e4e5aa1`: the
+   count is zero because the strands cleared, not because the mode
+   is blind). The
+   mode stays as the coverage for the class (a re-introduction
    of a shared `pull_request_target` group, on this workflow or any
    other) and for stranded residue a burst leaves behind.
