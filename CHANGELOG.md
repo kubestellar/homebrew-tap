@@ -1353,6 +1353,19 @@ drift directions before landing.
   own floor entry is re-derived from that run (the grown file measures
   97.38-97.91%, so its floor is 97, not main's 98).
 - The `CANARY_SUMMARY` record gained the stranded-check window's three legs (`stranded_check_status`/`stranded_check_run_count`/`stranded_check_action`, the #1147 folded finding's record half): the cross-PR cancellation class's detector (the `stranded-check-count` mode, PR #1160) landed with no legs in the canary's one grep-able record line, so a run could never say whether it measured the window at all. Each leg defaults to the literal `unknown` - never a clean-looking value - and carries the family's fail-fast guards (`STRANDED_CHECK_ACTION_VOCABULARY`, non-negative-integer count, status/count coherence where `clean` requires 0 and `stranded` requires non-zero, status/action coherence where `clean` requires `none` and `stranded` requires a filing action); a `query_error` status reds the summary step so an `if: always()` record cannot wash the stranded step's dead query out. Case 21 in `scripts/test_workflow_failure_notify_canary_summary.sh` (absent/clean/stranded/query_error arms, the incoherent and non-integer refusals, the vocabulary guards, the step-summary columns, the fully-bound record), red-first on the pristine tree. The workflow half stays parked (this lane's token cannot push workflow files): the `Check for stranded checks` step and the summary step's `STRANDED_CHECK_*` bindings wait on a workflows-capable lane, held to the unwired state in both directions by the new `scripts/test_canary_summary_stranded_wiring_doc_drift.py` (`STRANDED_CHECK_LEGS_WIRED = False`) with ledgered exemptions in `scripts/canary-summary-leg-ledger.json` for the two sites the record-side-first order leaves open - the same order the stuck, alert-health and event-caller legs took, so the wiring PR inherits a tested contract instead of inventing one.
+- `scripts/repin_quickstart_tag.py`: the one-command repair half of the
+  quick-start pin drift class (issue #1179). Every console stable
+  release makes goreleaserbot repin `Formula/kc-agent.rb` while the
+  README quick-start keeps the previous tag, reddening `Validate
+  Formulae` on `main` (four cycles: #819, #834, #1001, #1150); the
+  script rewrites the README pin(s) to the tag the formula serves,
+  refuses on unrecognized shapes, and emits a `REPIN_SUMMARY:` record
+  (`--check` reports drift without editing). Covered by
+  `scripts/test_repin_quickstart_tag.py` (27 tests, including the
+  Dec-20 v0.4.2 -> v0.4.3 cycle shape), and wired into the
+  scheduled-workflow-failure runbook (signatures-table row plus
+  triage step 19) so the next cycle's responder runs it instead of
+  hand-editing.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
