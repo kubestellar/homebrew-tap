@@ -1798,7 +1798,7 @@ assert_exit_code "stranded-check pr-shape exit" 0 "$code"
 assert_contains "stranded-check count after resolution" "$output" "run_count=1"
 sc_last_argv="$(cat "$sc_dir2/pr.argv")"
 assert_contains "stranded-check resolution queries the pulls-by-head endpoint" "$sc_last_argv" \
-  "repos/kubestellar/homebrew-tap/pulls?head=kubestellar:dependabot/github_actions/example-bump"
+  "repos/kubestellar/homebrew-tap/pulls?head=kubestellar%3Adependabot/github_actions/example-bump"
 assert_contains "stranded-check resolution filters open PRs" "$sc_last_argv" "state=open"
 
 # --- sc3: a cancelled-newest pair whose PR is NOT open is benign
@@ -2042,9 +2042,9 @@ assert_exit_code "stranded-check fork-head exit" 0 "$code"
 assert_contains "stranded-check fork-head count line" "$output" "run_count=1"
 sc16_pr_argv="$(cat "$sc_dir16/pr.argv")"
 assert_contains "stranded-check fork-head resolution uses the fork owner" "$sc16_pr_argv" \
-  "pulls?head=kr-subh:fix/issue-858"
+  "pulls?head=kr-subh%3Afix/issue-858"
 assert_not_contains "stranded-check fork-head never queries the repo owner" "$sc16_pr_argv" \
-  "head=kubestellar:fix/issue-858"
+  "head=kubestellar%3Afix/issue-858"
 
 # --- sc17: a run whose head owner is EMPTY (the API omitted the
 # head-repository object) falls back to REPOSITORY's owner half - the
@@ -2061,7 +2061,7 @@ assert_exit_code "stranded-check ownerless exit" 0 "$code"
 assert_contains "stranded-check ownerless count line" "$output" "run_count=1"
 sc17_pr_argv="$(cat "$sc_dir17/pr.argv")"
 assert_contains "stranded-check ownerless resolution falls back to the repo owner" "$sc17_pr_argv" \
-  "pulls?head=kubestellar:dependabot/github_actions/ownerless-bump"
+  "pulls?head=kubestellar%3Adependabot/github_actions/ownerless-bump"
 
 # --- sc18: an octal-SHAPED STRANDED_CHECK_WINDOW_HOURS (a digit-only
 # value with a leading zero) is rejected, not silently octal-read:
@@ -2102,6 +2102,50 @@ assert_exit_code "stranded-check base-10 window exit" 0 "$code"
 assert_contains "stranded-check base-10 window bound reaches the query" \
   "$(cat "$sc_dir19/gh.argv")" \
   "created=2026-12-20T23:00:00Z..2026-12-21T12:00:00Z"
+
+# --- sc20: a crafted branch name cannot inject a query parameter into
+# the resolution URL (issue #1166: the head value must be percent-
+# encoded, because git ref rules allow & = ? and GitHub honors the
+# FIRST duplicate query parameter - a branch named evil&state=closed
+# otherwise flips the resolution to state=closed, the open PR reads
+# as absent, and the stranded check silently drops from the count) ---
+sc_dir20="$work_dir/sc_inject"
+mkdir -p "$sc_dir20"
+printf '# page_runs 1\n227616943|evil&state=closed|kubestellar|cancelled\n' > "$sc_dir20/p0"
+printf '1\n' > "$sc_dir20/pr_answer"
+make_stranded_stub_gh "$sc_dir20" "$sc_dir20/p0"
+output=$(GH="$sc_dir20/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check crafted-branch exit" 0 "$code"
+assert_contains "stranded-check crafted-branch count line" "$output" "run_count=1"
+sc20_pr_argv="$(cat "$sc_dir20/pr.argv")"
+assert_contains "stranded-check crafted-branch encodes the head value" "$sc20_pr_argv" \
+  "pulls?head=kubestellar%3Aevil%26state%3Dclosed&state=open&per_page=1"
+# The injected separator must NOT reach the URL raw: the encoded form
+# is the only place the branch's & can appear, so a raw
+# `:evil&state=` substring in the resolution argv is the injection
+# itself (the first-duplicate-wins flip GitHub applies).
+assert_not_contains "stranded-check crafted-branch never sends the raw ampersand" "$sc20_pr_argv" \
+  ":evil&state="
+
+# --- sc21: the percent-encoded head value still resolves an honest
+# branch (the encoding is transport-only: every legal branch name
+# must answer identically through it, the live-verified contract the
+# kb sibling's buildPullsByHeadUrl records) ---
+sc_dir21="$work_dir/sc_encoded_ok"
+mkdir -p "$sc_dir21"
+printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n' > "$sc_dir21/p0"
+printf '1\n' > "$sc_dir21/pr_answer"
+make_stranded_stub_gh "$sc_dir21" "$sc_dir21/p0"
+output=$(GH="$sc_dir21/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check encoded-honest-branch exit" 0 "$code"
+assert_contains "stranded-check encoded-honest-branch count line" "$output" "run_count=1"
+sc21_pr_argv="$(cat "$sc_dir21/pr.argv")"
+assert_contains "stranded-check honest branch encodes its colon" "$sc21_pr_argv" \
+  "pulls?head=kubestellar%3Adependabot/github_actions/example-bump&state=open&per_page=1"
 
 # --- no-mode (empty-argument) error contract: the dispatcher with no
 # argument at all exits 1 naming the empty mode (restored here after

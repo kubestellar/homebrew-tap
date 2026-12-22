@@ -3445,4 +3445,5 @@ suites in the same PR) remains for a workflows-capable lane.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
+- Percent-encode the `head` parameter of the stranded-check mode's open-PR resolution query (issue #1166): the branch name is an outside PR author's chosen git ref, and git ref rules allow `&`/`=`/`?`, so a branch like `evil&state=closed` previously reached `gh api` raw, flipped the resolution to `state=closed` (GitHub honors the first duplicate query parameter, verified live) and made the mode print a false `run_count=0` for the exact class it exists to detect. The value now rides the URL percent-encoded (the console-kb sibling's `encodeURIComponent` contract), with sc20/sc21 red-first suite cases pinning the encoded form and the honest-branch answer.
 

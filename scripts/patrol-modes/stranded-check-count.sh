@@ -244,6 +244,43 @@ if [ "$stranded_page" -gt "$STRANDED_CHECK_MAX_PAGES" ]; then
   echo "startup_failure_patrol.sh: stranded-check-count: page cap exhausted for repo=${REPOSITORY} window=${stranded_since}..${stranded_until}: fetched ${STRANDED_CHECK_MAX_PAGES} full pages (${stranded_fetched_total} raw runs) without a partial page; raise STRANDED_CHECK_MAX_PAGES (currently ${STRANDED_CHECK_MAX_PAGES} pages x 100 runs) so the mode reports the whole window - a truncated window must never read as a clean one (#846's page-ceiling class)" >&2
   exit 1
 fi
+# stranded_urlencode <string> - percent-encode <string> for ONE query
+# parameter value (issue #1166, the console-kb buildPullsByHeadUrl
+# encodeURIComponent port the tap mode dropped). The head_branch is an
+# outside PR author's chosen git ref name: git ref rules allow & = ? #
+# + % (only space, ~ ^ : ? [ \, .., @{ and a trailing .lock are
+# forbidden), and jq's string interpolation carries them through
+# verbatim, so an unencoded branch named `evil&state=closed` makes the
+# resolution query read
+#   pulls?head=<owner>:evil&state=closed&state=open&per_page=1
+# and GitHub honors the FIRST duplicate query parameter (verified live
+# against this repository, read-only): state flips to closed, the open
+# PR reads as absent, the candidate drops from the count and the mode
+# prints run_count=0 - a false clean window for the exact class this
+# mode exists to detect. Encoding the reserved set makes the branch
+# inert: %26state%3Dclosed is one literal head value, not a second
+# parameter. The encoded form answers identically for every legal
+# branch name (verified live: head=kr-subh:fix%2Fissue-858 returns the
+# same row the raw form does, and gh's own client accepts both; only
+# the encoded form is correct for EVERY caller, the URI-spec argument
+# the kb sibling records on its own builder). The space-only replace
+# shape is deliberately NOT used: spaces are already impossible in a
+# git ref, and the reserved set below is what actually changes the
+# query's meaning. printf %s, not echo: a branch like `-n` must never
+# read as a flag. sed over a byte stream, not bash ${var//}: a literal
+# & in a replacement is special under bash 5.2's patsub_replacement,
+# and the replacements here contain % (md_escape_field's rule).
+stranded_urlencode() {
+  printf '%s' "$1" | sed \
+    -e 's/%/%25/g' \
+    -e 's/&/%26/g' \
+    -e 's/+/%2B/g' \
+    -e 's/?/%3F/g' \
+    -e 's/#/%23/g' \
+    -e 's/;/%3B/g' \
+    -e 's/:/%3A/g' \
+    -e 's/=/%3D/g'
+}
 # Open-PR resolution: one bounded query per candidate. A non-empty
 # answer (the API returns the open PR rows) is a stranded check; an
 # empty array is a benign supersede on a closed or merged PR's
@@ -255,14 +292,17 @@ fi
 # same-repo default). The failed query is fatal like the walk's own
 # (a dead resolution query must not read as "no open PR" - the
 # candidate would be dropped from the count, and the count is the
-# alarm).
+# alarm). The head value is percent-encoded (issue #1166, the
+# stranded_urlencode contract above): the branch is attacker-chosen
+# and rides inside ONE query parameter, so no character of it may
+# reach the URL as a parameter separator.
 stranded_count=0
 while IFS='|' read -r stranded_wf_key stranded_branch stranded_head_owner; do
   [ -n "$stranded_wf_key" ] || continue
   stranded_owner="${stranded_head_owner:-${REPOSITORY%%/*}}"
   stranded_pr_stderr="$(mktemp)"
   if ! stranded_pr_json="$("$gh_bin" api \
-    "repos/${REPOSITORY}/pulls?head=${stranded_owner}:${stranded_branch}&state=open&per_page=1" \
+    "repos/${REPOSITORY}/pulls?head=$(stranded_urlencode "${stranded_owner}:${stranded_branch}")&state=open&per_page=1" \
     --jq 'length' 2>"$stranded_pr_stderr")"; then
     echo "startup_failure_patrol.sh: stranded-check-count: gh api failed resolving open PR for branch=${stranded_branch} repo=${REPOSITORY}: $(cat "$stranded_pr_stderr")" >&2
     rm -f "$stranded_pr_stderr"
