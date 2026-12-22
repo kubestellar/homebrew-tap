@@ -113,6 +113,20 @@ ALERT_FAILURE_ACTION_VOCABULARY='none|issue|comment|unknown'
 # same rule STUCK_ACTION_VOCABULARY follows).
 EVENT_CALLER_ACTION_VOCABULARY='none|issue|comment|unknown'
 
+# The stranded-check arm's action vocabulary (canary-summary's
+# STRANDED_CHECK_ACTION leg, the #1019 family's stranded-check member,
+# the record half of the stranded-check-count mode's future step
+# outputs): the arm's two measured actions plus the absent binding.
+# "none" is a MEASURED clean stranded-check window the arm filed
+# nothing about (the step's exit 0 path); "unknown" is the absent
+# binding; never the other way round. No "skipped" member: like the
+# stuck and event-caller arms, the stranded step's capture-then-branch
+# read writes the status before any fatal exit, so there is no
+# skipped-alarm state to record. One shared constant so the mode's
+# case spelling and the tests cannot drift apart (the same rule
+# STUCK_ACTION_VOCABULARY follows).
+STRANDED_CHECK_ACTION_VOCABULARY='none|issue|comment|unknown'
+
 require() {
   local var_name="$1"
   if [ -z "${!var_name:-}" ]; then

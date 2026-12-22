@@ -74,7 +74,18 @@
 #     maintainer (this lane's token cannot push workflow files): a
 #     `Check for stranded checks` step of `alert-canary.yml` reading
 #     the count and filing the tracker, with `STRANDED_CHECK_*` legs
-#     in the CANARY_SUMMARY record; scripts/test_script_docstring_
+#     in the CANARY_SUMMARY record. The record half HAS landed: the
+#     canary-summary mode of scripts/workflow_failure_notify.sh
+#     reads STRANDED_CHECK_STATUS / STRANDED_CHECK_RUN_COUNT /
+#     STRANDED_CHECK_ACTION (each defaulting to the literal unknown,
+#     guarded by the vocabulary and status/count and status/action
+#     coherence checks the stuck legs established, case 21 of
+#     scripts/test_workflow_failure_notify_canary_summary.sh), so
+#     the wiring PR inherits a tested contract instead of inventing
+#     one - the record-side-first order every window family took,
+#     held to the unwired state in both directions by
+#     scripts/test_canary_summary_stranded_wiring_doc_drift.py.
+#     scripts/test_script_docstring_
 #     wiring_doc_drift.py holds this header to the parked state in
 #     both directions until it lands, and the landing PR flips the
 #     header with it. The structural fix landed as PR #1159
