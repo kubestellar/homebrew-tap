@@ -564,7 +564,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all six detector windows** (issue
+  line. **The record carries all six detector windows the summary step
+  wires, plus the stranded-check window's record-side legs** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
   patrol): one canary run measures the alert-liveness window

@@ -50,9 +50,20 @@ integer word (digits), duplicate claims in one document, a new window
 landing that moves the derived count, and a split-runbook page
 renamed away. One case pins the reflow property itself: a cosmetic
 re-wrap of the claim sentence must not fail the pin.
+
+``RecordSideClauseSiteTests`` holds the sixth site (issue #1184): the
+window integer counts wired windows only, so a record-side landing
+(the #1173 stranded-check shape) moves no integer - this site pins the
+"plus ... record-side legs" clause that names those families to the
+families the derivation holds (read, unbound, ledgered), in both
+directions. The pre-existing ledgered-exemption case grew the clause
+with the site: an exemption that carries the docs is the recorded
+decision; an exemption whose docs still count only the wired windows
+is the drift PR #1173 shipped.
 """
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -355,6 +366,227 @@ class ProseIntegerSiteTests(unittest.TestCase):
             )
 
 
+class RecordSideClauseSiteTests(unittest.TestCase):
+    """Site 6 (issue #1184): the docs' record-side clause vs the derived
+    record-side families.
+
+    The synthetic tree's baseline holds NO record-side families (every
+    leg the mode reads is wired), so the baseline documents carry no
+    clause - and the first case below adds one, the #1173 shape: a leg
+    family landing record-side (ledgered exemption, no env binding)
+    while the docs still count only the wired windows.
+    """
+
+    def _tree(
+        self, slo: str = SLO_DOC, runbook: str = RUNBOOK_PAGE,
+        mode: str = MODE_SCRIPT, steps: str = SUMMARY_STEP,
+        ledger: dict | None = None,
+    ) -> list[str]:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, steps, mode)
+            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
+            (runbook_dir / "README.md").write_text(runbook, encoding="utf-8")
+            if ledger is not None:
+                (root / "scripts" / "canary-summary-leg-ledger.json").write_text(
+                    json.dumps(ledger), encoding="utf-8"
+                )
+            return gate.check_all(root)
+
+    def _record_side_tree(self, slo: str, runbook: str) -> list[str]:
+        """A tree whose OTHER_* legs land record-side (unbound, ledgered)."""
+        steps = SUMMARY_STEP.replace(
+            "          OTHER_STATUS: ${{ steps.other.outputs.status || 'unknown' }}\n",
+            "",
+            1,
+        )
+        ledger = {
+            "OTHER_STATUS": [
+                {"site": "workflow-env", "reason": "record-side first"}
+            ]
+        }
+        return self._tree(
+            slo=slo, runbook=runbook, steps=steps, ledger=ledger
+        )
+
+    def test_wired_baseline_needs_no_clause(self) -> None:
+        # No record-side families: the baseline documents carry no
+        # clause and the tree passes clean.
+        self.assertEqual(self._tree(), [])
+
+    def test_stale_clause_without_families_fails(self) -> None:
+        # The reverse direction: every family's workflow half landed
+        # (the exemption retired) but a document still names one.
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "demo window's record-side legs and the summary step",
+            1,
+        )
+        violations = self._tree(slo=slo)
+        self.assertTrue(
+            any(
+                "slo.md" in v and "no record-side window family" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_record_side_family_without_clause_fails(self) -> None:
+        # The #1173 shape: the legs landed record-side, the window
+        # claim still counts only wired windows and names nothing.
+        violations = self._record_side_tree(
+            slo=SLO_DOC, runbook=RUNBOOK_PAGE
+        )
+        for doc in ("slo.md", "scheduled-workflow-failure"):
+            self.assertTrue(
+                any(
+                    doc in v and "record-side window families (other)" in v
+                    for v in violations
+                ),
+                violations,
+            )
+
+    def test_clause_naming_the_family_passes(self) -> None:
+        # The fixed shape: the window claim names the record-side
+        # family beside its wired count, in both documents.
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "other window's record-side legs and the summary step",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus "
+            "the other window's record-side legs.",
+            1,
+        )
+        # Site 3's ledgered exemption keeps the unbound leg out of the
+        # env-map violations, so the only difference from clean is the
+        # docs: both name the family, so no violation names either doc.
+        violations = self._record_side_tree(slo=slo, runbook=runbook)
+        self.assertFalse(
+            any("record-side" in v for v in violations),
+            violations,
+        )
+
+    def test_clause_naming_the_wrong_family_fails(self) -> None:
+        # A clause that names a family the derivation does not hold:
+        # the stale-name arm (a landed workflow half or a retired
+        # exemption left the name behind).
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "demo window's record-side legs and the summary step",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus "
+            "the demo window's record-side legs.",
+            1,
+        )
+        violations = self._record_side_tree(slo=slo, runbook=runbook)
+        for doc in ("slo.md", "scheduled-workflow-failure"):
+            self.assertTrue(
+                any(
+                    doc in v and "omits" in v and "other" in v
+                    for v in violations
+                ),
+                violations,
+            )
+            self.assertTrue(
+                any(
+                    doc in v and "no longer holds" in v and "demo" in v
+                    for v in violations
+                ),
+                violations,
+            )
+
+    def test_reflowed_clause_still_matches(self) -> None:
+        # A cosmetic re-wrap of the clause (line breaks inside the
+        # sentence, wording unchanged) must not fail the pin.
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the\n"
+            "other window's\nrecord-side legs and the summary step",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus\n"
+            "the other window's record-side legs.",
+            1,
+        )
+        violations = self._record_side_tree(slo=slo, runbook=runbook)
+        self.assertFalse(
+            any("record-side" in v for v in violations),
+            violations,
+        )
+
+    def test_duplicate_clauses_in_one_doc_fail(self) -> None:
+        # Two clauses in one document: the record-side families are
+        # stated once per document, and two clauses can disagree with
+        # each other even when one is right (the prose-integer site's
+        # duplicate-claim rule, applied to the clause).
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "other window's record-side legs and the summary step\n"
+            "binds all six detector legs. Again: plus the other "
+            "window's record-side legs.",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus "
+            "the other window's record-side legs.",
+            1,
+        )
+        violations = self._record_side_tree(slo=slo, runbook=runbook)
+        self.assertTrue(
+            any(
+                "slo.md" in v and "2 'record-side legs' clauses" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_unmapped_prefix_falls_back_to_family_token(self) -> None:
+        # A record-side family whose prefix the name map does not
+        # carry: the fallback derives the hyphenated census token, so
+        # the docs' clause can name it without the map growing first
+        # (the map exists for spellings the tokens cannot derive, the
+        # WEEKLY -> weekly-stale shape; a token-shaped window like
+        # OTHER_STATUS -> "other" needs no entry).
+        # OTHER_STATUS is the unmapped shape: its family token is
+        # "other", and the clause names "the other window's".
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "other window's record-side legs and the summary step",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus "
+            "the other window's record-side legs.",
+            1,
+        )
+        violations = self._record_side_tree(slo=slo, runbook=runbook)
+        # The family derives as "other" (the fallback), the clause
+        # names "other", so no record-side violation fires - the
+        # fallback path resolving a name the map does not hold.
+        self.assertFalse(
+            any("record-side" in v for v in violations),
+            violations,
+        )
+
+
+
+
 class CheckAllTests(unittest.TestCase):
     """The gate's violations, on synthetic trees."""
 
@@ -580,6 +812,32 @@ class CheckAllTests(unittest.TestCase):
                 '{"site": "workflow-env", "reason": "record-side first"}, '
                 '{"site": "wiring-suite", "reason": "wiring half pending"}'
                 "]}\n",
+                encoding="utf-8",
+            )
+            # Site 6 (issue #1184): the ledgered record-side family must
+            # be NAMED in both documents' window claims, not only
+            # exempted - the clause the docs carry beside the wired
+            # count. The pre-#1184 shape of this case (exemption alone,
+            # docs untouched) is the drift PR #1173 shipped; the ledger
+            # carries it, the docs do not.
+            (root / "docs" / "slo.md").write_text(
+                SLO_DOC.replace(
+                    "The record carries all three detector windows and the "
+                    "summary step",
+                    "The record carries all three detector windows plus the "
+                    "sixth window's record-side legs and the summary step",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
+            (runbook_dir / "README.md").write_text(
+                RUNBOOK_PAGE.replace(
+                    "carries all three detector windows the run measured.",
+                    "carries all three detector windows the run measured "
+                    "plus the sixth window's record-side legs.",
+                    1,
+                ),
                 encoding="utf-8",
             )
             self.assertEqual(gate.check_all(root), [])

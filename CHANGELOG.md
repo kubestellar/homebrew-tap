@@ -3511,6 +3511,42 @@ branch coverage and the ungated binding in both directions.
   `lib_emit_summary.mjs`'s 97.54% / 78.95% with lines 59, 64 and
   126-128 never executed; every new assertion was verified to fail
   against a mutated owner.
+- `docs/slo.md` and `runbooks/scheduled-workflow-failure/README.md`:
+  the CANARY_SUMMARY coverage sentences said "all six detector
+  windows" while their own enumerations listed seven - PR #1173
+  (merge d1db116) landed the stranded-check legs record-side first,
+  updated both enumerations to name them, and left the aggregate
+  window integer in front untouched, the #1078/#1119 recount class
+  fired by the record-side half of a landing. Both sentences now say
+  "all six detector windows the summary step wires, plus the
+  stranded-check window's record-side legs" (issue #1184): the
+  integer keeps counting the wired windows the derivation gate
+  derives (the stranded-check binding is parked with a ledgered
+  exemption), and the clause names the record-side family the integer
+  cannot count.
+- `scripts/check_canary_summary_legs.py`: the gate gained the sixth
+  site (issue #1184): the docs' "plus ... record-side legs" clause is
+  pinned to the record-side window families the derivation holds
+  (legs the mode reads, the summary step's env map binds none of, and
+  the ledger exempts from the workflow-env site), in both directions
+  - a family the derivation holds but no clause names fails, and a
+  clause naming a family the derivation no longer holds fails with
+  it. The window-name resolution carries a documented prefix map
+  (`RECORD_SIDE_WINDOW_NAMES`, the `LEG_KEY_RENAMES` shape: WEEKLY is
+  the weekly-stale window, a spelling the census token cannot derive)
+  with a hyphenated-family-token fallback. Red-first on the pristine
+  tree: the unfixed docs fail the new site on both documents; the
+  fixed tree passes.
+- `scripts/test_check_canary_summary_legs.py`: 6 new cases for the
+  sixth site (the wired baseline, the stale clause after a landing,
+  the missing clause on a record-side landing, the naming-family
+  pass, the wrong-family double failure, the duplicate-clause and
+  reflow arms, and the fallback path), plus the pre-existing
+  ledgered-exemption case now carries the clause its ledgered family
+  requires - the pre-#1184 shape of that case (exemption alone, docs
+  untouched) is the exact drift PR #1173 shipped. CONTRIBUTING.md's
+  local-gates comment follows the suite count (1288) and names the
+  sixth site.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

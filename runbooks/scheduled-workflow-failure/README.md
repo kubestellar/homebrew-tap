@@ -244,7 +244,8 @@ wording in the same change.
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all six detector windows the run measured (issue
+carries all six detector windows the summary step wires plus the
+stranded-check window's record-side legs (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
