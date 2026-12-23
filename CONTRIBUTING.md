@@ -51,8 +51,8 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1280 tests at the
-# 2026-12-22 count; scripts/unittest_summary.sh prints the live tests_run
+# "unit tests + drift check": all scripts/test_*.py (1288 tests at the
+# 2026-12-23 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
 # from the suite) + coverage ratchet
@@ -85,7 +85,9 @@ python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 # the wiring-suite census, in both directions; the same gate also pins the
 # SLO and runbook prose integers ("carries all N detector windows" /
 # "binds all N detector legs") to the counts the env map derives
-# (issue #1144, the fifth site)
+# (issue #1144, the fifth site) and the "plus ... record-side legs"
+# clause to the ledgered record-side families the mode reads
+# (issue #1184, the sixth site)
 python3 scripts/check_canary_summary_legs.py
 
 # "Verify PR Title" (pr-verifier.yml): same check the PR gate runs

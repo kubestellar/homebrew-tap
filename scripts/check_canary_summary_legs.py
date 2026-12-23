@@ -52,6 +52,18 @@ the accepted ruling names.
   integers from the summary step's ``env:`` map - the same source site 3
   reads - and fails when either document's integer disagrees, in both
   directions (a stale over-claim and an under-claim after a new leg).
+- **Docs record-side clause -> derived families** (issue #1184, the sixth
+  site): the window integer above counts WIRED windows only, so a window
+  family landing record-side first (legs read and emitted, workflow
+  binding parked with a ledgered exemption) moves no integer the fifth
+  site pins - and PR #1173 (the stranded-check legs) showed the docs then
+  drift from their own enumerations: both said "all six detector windows"
+  while the enumeration that followed named seven. The site derives the
+  record-side families (read, unbound, ledgered) and requires each
+  document's "plus ... record-side legs" clause to name exactly them, in
+  both directions: a family the derivation holds but no clause names
+  fails, and a clause naming a family the derivation no longer holds (its
+  workflow half landed, its exemption retired) fails with it.
 
 Usage: ``python3 scripts/check_canary_summary_legs.py [--root DIR]``
 """
@@ -192,6 +204,63 @@ BOUND_LEGS_CLAIM_RE = re.compile(
     r"binds\s+all\s+([a-z0-9]+)\s+detector\s+legs"
 )
 
+# --- The sixth site: the record-side window families (issue #1184) ---
+#
+# The window claim above derives the WIRED windows from the summary
+# step's env map, so a window family landing record-side first (its
+# legs read and emitted by the mode, its workflow binding parked with
+# a ledgered exemption) moves no integer the gate pins - and PR #1173
+# (the stranded-check legs) showed the docs then drift from their own
+# enumerations: both documents said "all six detector windows" while
+# the enumeration that followed named seven, the #1078/#1119 recount
+# class fired by the record-side half of a landing. The site derives
+# the record-side families (leg families whose legs the mode reads,
+# the env map binds none of, and the ledger exempts from the
+# workflow-env site - the deliberate unbound state) and requires each
+# document's window claim to name them, so the wired count and the
+# record-side names cannot disagree again. The wording anchor is the
+# "plus ... record-side legs" clause both documents carry beside the
+# window claim; a family the derivation adds needs its name in that
+# clause in the same PR, and a clause naming a family the derivation
+# no longer holds (the workflow half landed, the exemption retired)
+# fails so the clause moves with the wiring.
+# The clause's family list is one name followed by zero or more
+# separator-plus-name repetitions, each repetition REQUIRING its
+# separator token (a comma or the word "and") so the group can never
+# match empty - the linear-time shape the ReDoS-safe rule requires
+# (a repeated group whose inner parts can all match empty is the
+# exponential-backtracking class CodeQL's inefficient-regex query
+# flags, and the clause regex's first cut was exactly that shape).
+RECORD_SIDE_CLAUSE_RE = re.compile(
+    r"plus\s+the\s+"
+    r"([a-z0-9-]+(?:(?:,\s*|\s+and\s+)[a-z0-9-]+)*)"
+    r"(?:\s+windows?)?(?:'s)?'?\s+"
+    r"record-side\s+legs"
+)
+# The window names the docs' clause may state, keyed by leg-var
+# prefix: the derivation walks leg VARS (STRANDED_CHECK_STATUS), the
+# clause names WINDOWS ("stranded-check"), and the two spellings are
+# not derivable from each other (WEEKLY_* is the weekly-stale window,
+# CANARY_STATUS the alert-liveness window) - the same hand-maintained
+# shape LEG_KEY_RENAMES takes, so an unmapped prefix fails loudly with
+# extend-the-map guidance instead of silently passing. A family whose
+# legs land record-side needs its mapping entry in the same PR.
+RECORD_SIDE_WINDOW_NAMES = {
+    "CANARY": "alert-liveness",
+    "ALERT_FAILURE": "alert-failure",
+    "PATROL_LIVENESS": "patrol-liveness",
+    "WEEKLY": "weekly-stale",
+    "STUCK": "stuck-queued",
+    "EVENT_CALLER": "event-caller",
+    "STRANDED_CHECK": "stranded-check",
+}
+# The measurement suffixes a leg var carries under its window prefix
+# (STATUS/RUN_COUNT/COUNT/ACTION, the #1019 family's vocabulary);
+# stripping the longest one yields the prefix the map above keys on.
+_LEG_MEASUREMENT_SUFFIXES = (
+    "_STARTUP_COUNT", "_RUN_COUNT", "_STATUS", "_COUNT", "_ACTION",
+)
+
 # The integer words the docs may state, per the house prose style
 # (spelled-out integers through twenty, the range the record's counts
 # live in). An integer word outside the map fails as an unknown claim
@@ -309,6 +378,51 @@ def derived_bound_legs(step_body: str) -> int:
     return len(keys - ENV_PLUMBING)
 
 
+def derived_record_side_families(
+    mode_text: str, env_map: set[str], ledger: dict[str, list[dict[str, str]]]
+) -> set[str]:
+    """The record-side window families: read, unbound, ledgered (site 6).
+
+    A record-side family is a leg family whose legs the mode reads,
+    the summary step's env map binds none of, and the ledger exempts
+    from the workflow-env site - the deliberate parked state a
+    record-side-first landing leaves (#1111's event-caller shape,
+    #1173's stranded-check shape). The return is the family's window
+    name, the form the docs' "plus ... record-side legs" clause
+    carries: RECORD_SIDE_WINDOW_NAMES resolves a mapped prefix to its
+    window name, and an unmapped prefix falls back to its hyphenated
+    family token (the census token with "_" joined by "-"), so a new
+    family's clause pins to a derivable name even before the map
+    grows - the map exists for the spellings the tokens cannot derive
+    (WEEKLY -> weekly-stale), the same split LEG_KEY_RENAMES takes.
+    """
+    families: set[str] = set()
+    for leg in mode_legs(mode_text):
+        if leg in env_map:
+            continue
+        if not exempt(ledger, leg, "workflow-env"):
+            # An unbound, unledgered leg is a violation site 3 already
+            # reports; treating it as record-side here would double-
+            # count a defect as a documented state.
+            continue
+        prefix = next(
+            (
+                leg[: -len(suffix)]
+                for suffix in _LEG_MEASUREMENT_SUFFIXES
+                if leg.endswith(suffix)
+            ),
+            None,
+        )
+        name = RECORD_SIDE_WINDOW_NAMES.get(prefix or "")
+        if name is None:
+            # An unmapped prefix derives its hyphenated census token
+            # (leg_family's "_" joined by "-"); the map covers the
+            # spellings the tokens cannot derive.
+            name = leg_family(leg).replace("_", "-")
+        families.add(name)
+    return families
+
+
 def _doc_texts(root: Path) -> list[tuple[str, str]]:
     """The (label, text) pairs the prose-integer site reads.
 
@@ -402,6 +516,79 @@ def check_prose_integers(
                     "CI-observability summary' step); update the doc "
                     "integer in the same PR that changes the count"
                 )
+    return violations
+
+
+def check_record_side_clause(
+    root: Path, families: set[str]
+) -> list[str]:
+    """The docs' record-side clause vs the derived families (site 6).
+
+    Each document must carry the "plus ... record-side legs" clause
+    beside its window claim when the derivation holds record-side
+    families, naming every derived family; with no record-side
+    families the clause must be gone (a family whose workflow half
+    landed, or a leg whose exemption was retired, leaves a stale
+    clause behind). Both directions fail, the same one-claim-per-doc
+    rule the prose-integer site applies.
+    """
+    violations: list[str] = []
+    for doc_label, text in _doc_texts(root):
+        matches = list(RECORD_SIDE_CLAUSE_RE.finditer(text))
+        if not families:
+            if matches:
+                violations.append(
+                    f"{doc_label}: a 'record-side legs' clause names "
+                    f"'{matches[0].group(1)}' but the derivation holds no "
+                    "record-side window family (every leg the mode reads "
+                    "is wired or unledgered); remove the clause in the "
+                    "same PR that lands the last family's workflow half"
+                )
+            continue
+        if not matches:
+            violations.append(
+                f"{doc_label}: the derivation holds record-side window "
+                f"families ({', '.join(sorted(families))}) but no 'plus "
+                "... record-side legs' clause names them; the window "
+                "claim's wired count and the record-side names must "
+                "move together (the #1078/#1119 recount class, issue "
+                "#1184's record-side arm)"
+            )
+            continue
+        if len(matches) > 1:
+            violations.append(
+                f"{doc_label}: {len(matches)} 'record-side legs' clauses "
+                "found; the record-side families are stated once per "
+                "document"
+            )
+            continue
+        # The clause may name one family ("stranded-check") or a list
+        # ("stranded-check and event-caller"); the derived set and the
+        # named set must agree exactly, in both directions.
+        named = {
+            name.strip()
+            for name in re.split(r",\s+|\s+and\s+", matches[0].group(1))
+            if name.strip()
+        }
+        missing = families - named
+        stale = named - families
+        if missing:
+            violations.append(
+                f"{doc_label}: the 'record-side legs' clause omits "
+                f"{', '.join(sorted(missing))}, which the derivation "
+                "holds (the mode reads the family's legs, the summary "
+                "step binds none, and the ledger exempts the family "
+                "from the workflow-env site); name it in the same PR "
+                "that lands the family record-side"
+            )
+        if stale:
+            violations.append(
+                f"{doc_label}: the 'record-side legs' clause names "
+                f"{', '.join(sorted(stale))}, which the derivation no "
+                "longer holds; update the clause in the same PR that "
+                "lands the family's workflow half or retires its "
+                "exemption"
+            )
     return violations
 
 
@@ -535,6 +722,19 @@ def check_all(root: Path) -> list[str]:
             root,
             derived_detector_windows(summary_step_body(root)),
             derived_bound_legs(summary_step_body(root)),
+        )
+    )
+
+    # Site 6 (issue #1184): the docs' record-side clause vs the
+    # derived record-side families. The window claim's integer counts
+    # wired windows only, so a record-side landing moves no integer -
+    # this site is what keeps the clause that names those families
+    # moving with the landings (PR #1173 left both docs saying "six"
+    # over a seven-window enumeration until this site pinned it).
+    violations.extend(
+        check_record_side_clause(
+            root,
+            derived_record_side_families(mode_text, env_map, ledger),
         )
     )
 
