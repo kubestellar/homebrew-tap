@@ -43,6 +43,22 @@ convention for shared non-test code, established by
 collected: nothing exercises it, which the discovery-time import scan
 reports separately as dead code to delete, not to ratchet.
 
+#1188 widened that second source beyond the ``lib_`` prefix. A hand-run
+production tool (a runbook repair script no workflow ever names) whose
+own discovered suite imports it under a non-``lib_`` name is invisible
+to both sources at once: the workflow-named set by construction, the
+discovery scan by the prefix. ``repin_quickstart_tag.py`` (landed with
+#1181) shipped exactly that way - 100% exercised by
+``test_repin_quickstart_tag.py`` yet un-ratcheted with every gate
+green, the same hand-add-by-luck shape ``check_formula_currency.py``
+escaped by (its PR happened to edit both lists). The duty set therefore
+now includes every non-test ``scripts/*.py`` module at least one
+discovered ``scripts/test_*.py`` suite imports, prefix or not. A module
+no suite imports and no workflow invokes is still not collected (dead
+code to delete, not to ratchet), and ``scripts/__init__.py`` stays a
+named exclusion: suites import it only transitively via the package
+form, and it carries the import-path shim, not production logic.
+
 Runs as part of the existing ``scripts/test_*.py`` discovery in
 ``.github/workflows/validate-formulae.yml``'s "Run all scripts/test_*.py
 unit tests" step: no new workflow job, no new tooling.
@@ -95,18 +111,27 @@ def _ci_invoked_scripts(root: Path) -> dict[str, set[str]]:
     return collected
 
 
-def _discovery_imported_libs(root: Path) -> dict[str, set[str]]:
-    """Map each non-test ``scripts/lib_*.py`` module to its importing suites.
+def _discovery_imported_modules(root: Path) -> dict[str, set[str]]:
+    """Map each non-test ``scripts/*.py`` module to its importing suites.
 
-    The second duty-set source (#880): a workflow never names a
-    ``test_*.py`` suite (unittest discovers it), so a ``lib_`` helper
-    only those suites import is invisible to
-    ``_ci_invoked_scripts``'s one-import-level expansion. Importers are
-    found with the same ``PY_IMPORT_RE`` extraction
+    The second duty-set source (#880, widened by #1188): a workflow
+    never names a ``test_*.py`` suite (unittest discovers it), so a
+    helper only those suites import is invisible to
+    ``_ci_invoked_scripts``'s one-import-level expansion - regardless
+    of the helper's name. The #880 form collected only ``lib_``
+    helpers; that prefix was the repository's stated convention for
+    shared non-test code, but a hand-run production tool whose own
+    suite imports it under a plain name (``repin_quickstart_tag.py``,
+    landed with #1181) is the same blindness, so the scan now collects
+    every non-test module a discovered suite imports, prefix or not.
+    Importers are found with the same ``PY_IMPORT_RE`` extraction
     ``check_workflow_paths.py`` applies to production scripts, so the
     two scans cannot disagree about what an import statement is. Only
-    suites that exist on disk count; a ``lib_`` module with no importer
-    is dead code (delete it), not a ratchet duty.
+    suites that exist on disk count; a module with no importer is dead
+    code (delete it), not a ratchet duty. ``__init__.py`` is filtered
+    here because the package form imports it transitively for the
+    sys.path shim it carries (a named RATCHET_EXCLUSIONS entry, so the
+    stale-exclusion test keeps holding it to a real duty).
     """
     scripts_dir = root / "scripts"
     collected: dict[str, set[str]] = {}
@@ -114,7 +139,11 @@ def _discovery_imported_libs(root: Path) -> dict[str, set[str]]:
         body = suite.read_text(encoding="utf-8", errors="replace")
         for a, b in workflow_paths.PY_IMPORT_RE.findall(body):
             helper = scripts_dir / f"{a or b}.py"
-            if helper.is_file() and helper.name.startswith("lib_"):
+            if (
+                helper.is_file()
+                and not helper.name.startswith("test_")
+                and helper.name != "__init__.py"
+            ):
                 ref = f"scripts/{helper.name}"
                 collected.setdefault(ref, set()).add(f"scripts/{suite.name}")
     return collected
@@ -133,12 +162,14 @@ def _duty_set(root: Path) -> dict[str, set[str]]:
     """Modules the ratchet must cover, mapped to what makes each a duty.
 
     Union of the two sources: workflow-invoked scripts (#816) and
-    discovery-imported ``lib_`` helpers (#880). A module found by both
-    keeps both evidence sets (the workflow names and the importing
-    suites), so the failure message can say why each module is a duty.
+    discovery-imported modules (#880, widened by #1188: every
+    non-test ``scripts/*.py`` module a discovered suite imports,
+    prefix or not). A module found by both keeps both evidence sets
+    (the workflow names and the importing suites), so the failure
+    message can say why each module is a duty.
     """
     duty: dict[str, set[str]] = {}
-    for source in (_ci_invoked_scripts(root), _discovery_imported_libs(root)):
+    for source in (_ci_invoked_scripts(root), _discovery_imported_modules(root)):
         for module, evidence in source.items():
             duty.setdefault(module, set()).update(evidence)
     return duty
@@ -296,7 +327,7 @@ class MechanismTests(unittest.TestCase):
             )
             self.assertEqual(_ci_invoked_scripts(root).keys(), {"scripts/entry.py"})
             self.assertEqual(
-                _discovery_imported_libs(root),
+                _discovery_imported_modules(root),
                 {"scripts/lib_shared_drift.py": {"scripts/test_uses_lib_shared.py"}},
             )
             self.assertEqual(
@@ -315,15 +346,18 @@ class MechanismTests(unittest.TestCase):
                 invoked="entry.py",
                 extra_files={"lib_orphan.py": "VALUE = 1\n"},
             )
-            self.assertEqual(_discovery_imported_libs(root), {})
+            self.assertEqual(_discovery_imported_modules(root), {})
             self.assertEqual(_missing_ratchet_modules(root), [])
 
-    def test_non_lib_helper_imported_by_suite_is_not_collected(self):
-        # The discovery scan is scoped to the lib_ prefix, this
-        # repository's convention for shared non-test code: a helper
-        # with another name imported by a suite only is out of scope
-        # here (the workflow-named source governs production scripts;
-        # suites importing arbitrary modules is a different question).
+    def test_non_lib_helper_imported_by_suite_is_collected(self):
+        # The #1188 widening: a hand-run production tool whose suite
+        # imports it under a non-lib_ name (repin_quickstart_tag.py's
+        # exact #1181 shape) is invisible to the workflow-named source
+        # by construction, so the discovery scan must report it as a
+        # duty too - the #880 blindness with the prefix removed. This
+        # test is the red-first half of the widening: against the
+        # lib_-scoped scan it fails (helper_mod collected as nothing),
+        # which is how #1181 landed green.
         with tempfile.TemporaryDirectory() as tmp:
             root = _make_repo(
                 tmp,
@@ -334,8 +368,48 @@ class MechanismTests(unittest.TestCase):
                     "test_uses_helper_mod.py": "import helper_mod\n",
                 },
             )
-            self.assertEqual(_discovery_imported_libs(root), {})
+            self.assertEqual(
+                _discovery_imported_modules(root),
+                {"scripts/helper_mod.py": {"scripts/test_uses_helper_mod.py"}},
+            )
+            self.assertEqual(_missing_ratchet_modules(root), ["scripts/helper_mod.py"])
+
+    def test_non_lib_helper_imported_by_suite_is_not_reported_when_ratcheted(self):
+        # The same widened collection with the helper on the synthetic
+        # ratchet: collecting the module is a duty question, not a
+        # verdict, so a ratcheted non-lib_ helper passes.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_repo(
+                tmp,
+                ratchet=["scripts/entry.py", "scripts/helper_mod.py"],
+                invoked="entry.py",
+                extra_files={
+                    "helper_mod.py": "VALUE = 1\n",
+                    "test_uses_helper_mod.py": "import helper_mod\n",
+                },
+            )
             self.assertEqual(_missing_ratchet_modules(root), [])
+
+    def test_init_shim_imported_by_suite_is_not_collected(self):
+        # scripts/__init__.py is the package/sys.path shim, not
+        # production logic: the widened scan filters it so the duty
+        # question never depends on the package import form (it stays
+        # a workflow-named duty through its paths-filter entry, and a
+        # named RATCHET_EXCLUSIONS entry, so the stale-exclusion test
+        # still holds it to a real duty).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _make_repo(
+                tmp,
+                ratchet=["scripts/entry.py"],
+                invoked="entry.py",
+                extra_files={
+                    "__init__.py": "import sys\n",
+                    "test_uses_package.py": "import __init__\n",
+                },
+            )
+            self.assertNotIn(
+                "scripts/__init__.py", _discovery_imported_modules(root)
+            )
 
     def test_repo_without_workflows_collects_nothing(self):
         # An empty workflow directory must not crash the collection (and
@@ -359,12 +433,13 @@ class RealRepoTests(unittest.TestCase):
         # would go green while checking nothing (the same silent-skip
         # class the parity test's non-empty assertion guards against).
         self.assertTrue(duty, "no workflows scanned; repository layout changed?")
-        # Layout guard for the second source (#880): the repo carries
-        # discovered lib_ helpers today, so an empty discovery scan
-        # means the glob or the import regex stopped matching.
+        # Layout guard for the second source (#880, widened by #1188):
+        # the repo carries discovered suite-imported helpers today, so
+        # an empty discovery scan means the glob or the import regex
+        # stopped matching.
         self.assertTrue(
-            _discovery_imported_libs(REPO_ROOT),
-            "no discovered lib_ helper collected; repository layout changed?",
+            _discovery_imported_modules(REPO_ROOT),
+            "no discovered suite-imported helper collected; repository layout changed?",
         )
         missing = _missing_ratchet_modules(REPO_ROOT)
         self.assertEqual(missing, [], msg=_remedy(missing, duty))
