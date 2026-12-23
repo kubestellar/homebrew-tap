@@ -63,6 +63,11 @@ python3 scripts/coverage_gate.py --min 100 --report-only
 # "unit tests + drift check": all scripts/test_*.sh (42 tests)
 bash scripts/run_shell_tests.sh
 
+# "unit tests + drift check": all scripts/test_jscpd_ratchet.mjs Node
+# regression tests (29 tests, Node's built-in runner; no package.json
+# and no dependency to install - the suite puts a fake `npx` on PATH)
+node --test scripts/test_jscpd_ratchet.mjs
+
 # "unit tests + drift check": duplication ratchet (fails only above jscpd-baseline.json)
 node scripts/jscpd-ratchet.mjs
 

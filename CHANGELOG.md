@@ -1366,6 +1366,7 @@ drift directions before landing.
   scheduled-workflow-failure runbook (signatures-table row plus
   triage step 20) so the next cycle's responder runs it instead of
   hand-editing.
+- CONTRIBUTING.md's local-gates block now reproduces the `Validate Formulae` job's Node regression-suite step (`node --test scripts/test_jscpd_ratchet.mjs`, 29 tests) alongside the Python, shell, and gate commands it already listed, so a contributor reproducing the required check locally no longer misses one of the job's steps.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
