@@ -420,7 +420,7 @@
    of a shared `pull_request_target` group, on this workflow or any
    other) and for stranded residue a burst leaves behind.
 
-19. For a `Workflow failure: Validate Formulae` tracker whose failed
+20. For a `Workflow failure: Validate Formulae` tracker whose failed
    run's log carries `AssertionError: Lists differ: ['vX.Y.Z'] != []`
    from `test_console_quickstart_tag_matches_kc_agent_formula_tag`
    (the quick-start pin drift class, [issue
