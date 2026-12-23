@@ -51,7 +51,7 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1290 tests at the
+# "unit tests + drift check": all scripts/test_*.py (1302 tests at the
 # 2026-12-23 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
@@ -89,6 +89,19 @@ python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 # clause to the ledgered record-side families the mode reads
 # (issue #1184, the sixth site)
 python3 scripts/check_canary_summary_legs.py
+
+# "unit tests + drift check": action-vocabulary derivation (issue
+# #1192): the canary-summary action guards must derive from their
+# *_ACTION_VOCABULARY constants through the shared
+# in_action_vocabulary helper (an exact-string membership walk over
+# the pipe-separated members - `case` cannot interpolate an
+# alternation); a guard reverted to a hand-copied case spelling, an
+# orphaned constant, or a call naming the wrong leg's constant fails
+# in both directions. No workflow step runs it (its live surface is
+# its suite's real-repo test in the daily validate-formulae unittest
+# discovery, the #1042-before-wiring shape), so this local command
+# is how a red banner is reproduced.
+python3 scripts/check_action_vocabulary_derivation.py
 
 # "Verify PR Title" (pr-verifier.yml): same check the PR gate runs
 PR_TITLE='fix: correct typo' scripts/verify_pr_title.sh

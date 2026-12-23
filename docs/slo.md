@@ -696,7 +696,27 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   state in both directions by
   `scripts/test_canary_summary_runwide_action_wiring_doc_drift.py`
   (the `CANARY_ACTION_WIRED` constant flipped in the same change that
-  landed the wiring). The same family's **patrol-liveness member**
+  landed the wiring). The guards themselves derive from the constants
+  they name (issue
+  [#1192](https://github.com/kubestellar/homebrew-tap/issues/1192)):
+  every action leg's fail-fast check calls the shared
+  `in_action_vocabulary` helper with its `*_ACTION_VOCABULARY`
+  constant - an exact-string membership walk over the pipe-separated
+  members, the mechanical form the derivation takes because `case`
+  cannot interpolate an alternation (an unquoted expansion's `|` is
+  a literal pattern character, not an arm separator) - so the
+  constant a refusal message interpolates is also the set the guard
+  enforces; before that derivation the guards hand-copied the
+  spellings into `case` arms and the widening direction (a typo'd
+  member admitted to a spelling) was invisible to every gate.
+  `scripts/check_action_vocabulary_derivation.py` (tested in
+  `scripts/test_check_action_vocabulary_derivation.py`, which runs
+  in the daily `validate-formulae` unittest discovery) fails with an
+  `action-vocabulary derivation gate: FAIL` banner when a guard
+  reverts to a hand-copied spelling, a constant loses its guard, or
+  a call names the wrong leg's constant; the runbook's "Immediate
+  Triage" step 21 names the banner and the remedy. The same family's
+  **patrol-liveness member**
   (`patrol_liveness_action`, the leg that says what the
   patrol-liveness arm did about the dead-patrol window it measured -
   `none` for a measured healthy patrol window it filed nothing about,

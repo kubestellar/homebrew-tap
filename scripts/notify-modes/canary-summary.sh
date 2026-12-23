@@ -338,15 +338,13 @@
   # The patrol-liveness action leg's own vocabulary guard, the same
   # fail-fast contract the stuck and run-wide action legs carry: a
   # typo'd binding exits 1 without printing a record that reads as a
-  # run that happened. The case spelling mirrors
-  # PATROL_LIVENESS_ACTION_VOCABULARY's members exactly.
-  case "$patrol_liveness_action" in
-    none|issue|comment|unknown) ;;
-    *)
+  # run that happened. The membership test derives from
+  # PATROL_LIVENESS_ACTION_VOCABULARY itself (issue #1192), so the
+  # constant is the guard's source, not just its message text.
+  if ! in_action_vocabulary "$patrol_liveness_action" "$PATROL_LIVENESS_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS_ACTION must be one of ${PATROL_LIVENESS_ACTION_VOCABULARY} (got '${patrol_liveness_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   # The patrol-liveness status/action pair coherence (the same
   # broken-hand-off class the stuck pair checks reject): a measured
   # patrol_liveness pins what the arm's action leg may say, because
@@ -425,15 +423,13 @@
   # The alert-health action leg's own vocabulary guard, the same
   # fail-fast contract every action leg carries: a typo'd binding
   # exits 1 without printing a record that reads as a run that
-  # happened. The case spelling mirrors
-  # ALERT_FAILURE_ACTION_VOCABULARY's members exactly.
-  case "$alert_failure_action" in
-    none|issue|comment|unknown) ;;
-    *)
+  # happened. The membership test derives from
+  # ALERT_FAILURE_ACTION_VOCABULARY itself (issue #1192), so the
+  # constant is the guard's source, not just its message text.
+  if ! in_action_vocabulary "$alert_failure_action" "$ALERT_FAILURE_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_ACTION must be one of ${ALERT_FAILURE_ACTION_VOCABULARY} (got '${alert_failure_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   # The alert-health status/count coherence, the same broken-hand-off
   # class the stuck pair checks reject: a measured clean window has
   # both counts at zero, and a measured failing window has at least
@@ -500,15 +496,13 @@
   esac
   # The stuck action leg's own vocabulary guard, the same fail-fast
   # contract: a typo'd binding exits 1 without printing a record that
-  # reads as a run that happened. The case spelling mirrors
-  # STUCK_ACTION_VOCABULARY's members exactly.
-  case "$stuck_action" in
-    none|issue|comment|unknown) ;;
-    *)
+  # reads as a run that happened. The membership test derives from
+  # STUCK_ACTION_VOCABULARY itself (issue #1192), so the constant is
+  # the guard's source, not just its message text.
+  if ! in_action_vocabulary "$stuck_action" "$STUCK_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: STUCK_ACTION must be one of ${STUCK_ACTION_VOCABULARY} (got '${stuck_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   if [ "$stuck_status" = "clean" ] && [ "$stuck_run_count" != "0" ]; then
     echo "workflow_failure_notify.sh: canary-summary: STUCK_STATUS 'clean' with STUCK_RUN_COUNT '$stuck_run_count' (expected 0) would emit an incoherent record" >&2
     exit 1
@@ -567,16 +561,14 @@
       exit 1
       ;;
   esac
-  # The event-caller action leg's own vocabulary guard. The case
-  # spelling mirrors EVENT_CALLER_ACTION_VOCABULARY's members
-  # exactly.
-  case "$event_caller_action" in
-    none|issue|comment|unknown) ;;
-    *)
+  # The event-caller action leg's own vocabulary guard. The
+  # membership test derives from EVENT_CALLER_ACTION_VOCABULARY
+  # itself (issue #1192), so the constant is the guard's source,
+  # not just its message text.
+  if ! in_action_vocabulary "$event_caller_action" "$EVENT_CALLER_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_ACTION must be one of ${EVENT_CALLER_ACTION_VOCABULARY} (got '${event_caller_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   # The count keeps the tallies' contract: a measured count is a
   # non-negative integer, an absent one is the literal "unknown", and
   # nothing else may parse as a count.
@@ -655,16 +647,14 @@
       exit 1
       ;;
   esac
-  # The stranded-check action leg's own vocabulary guard. The case
-  # spelling mirrors STRANDED_CHECK_ACTION_VOCABULARY's members
-  # exactly.
-  case "$stranded_check_action" in
-    none|issue|comment|unknown) ;;
-    *)
+  # The stranded-check action leg's own vocabulary guard. The
+  # membership test derives from STRANDED_CHECK_ACTION_VOCABULARY
+  # itself (issue #1192), so the constant is the guard's source,
+  # not just its message text.
+  if ! in_action_vocabulary "$stranded_check_action" "$STRANDED_CHECK_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_ACTION must be one of ${STRANDED_CHECK_ACTION_VOCABULARY} (got '${stranded_check_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   # The count keeps the tallies' contract: a measured count is a
   # non-negative integer, an absent one is the literal "unknown", and
   # nothing else may parse as a count.
@@ -732,19 +722,17 @@
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
-  # record that reads as a run that happened. The case spelling
-  # mirrors CANARY_ACTION_VOCABULARY's members exactly. The leg has
-  # one member more than the stuck vocabulary: "skipped", the
-  # alarm-steps-skipped-after-query-error state the mode's contract
-  # has documented since #839.
+  # record that reads as a run that happened. The membership test
+  # derives from CANARY_ACTION_VOCABULARY itself (issue #1192), so
+  # the constant is the guard's source, not just its message text.
+  # The leg has one member more than the stuck vocabulary:
+  # "skipped", the alarm-steps-skipped-after-query-error state the
+  # mode's contract has documented since #839.
   canary_action="${CANARY_ACTION:-unknown}"
-  case "$canary_action" in
-    none|issue|comment|skipped|unknown) ;;
-    *)
+  if ! in_action_vocabulary "$canary_action" "$CANARY_ACTION_VOCABULARY"; then
       echo "workflow_failure_notify.sh: canary-summary: CANARY_ACTION must be one of ${CANARY_ACTION_VOCABULARY} (got '${canary_action}')" >&2
       exit 1
-      ;;
-  esac
+  fi
   # The run-wide status/action pair coherence (the same broken-hand-off
   # class the stuck pair checks above reject): a measured CANARY_STATUS
   # pins what the run-wide action leg may say, because the workflow

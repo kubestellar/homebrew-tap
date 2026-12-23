@@ -127,6 +127,31 @@ EVENT_CALLER_ACTION_VOCABULARY='none|issue|comment|unknown'
 # STUCK_ACTION_VOCABULARY follows).
 STRANDED_CHECK_ACTION_VOCABULARY='none|issue|comment|unknown'
 
+# The membership test the six vocabulary guards below derive from
+# (issue #1192): a guard must accept exactly the members its
+# *_ACTION_VOCABULARY constant names, nothing wider, nothing
+# narrower - and until this helper every guard hand-copied the
+# spelling into a `case` arm, so the constant was the error message's
+# text but never the guard's source. `case` cannot interpolate a
+# pipe-separated alternation (an unquoted expansion's `|` is a
+# literal pattern character in POSIX and bash, not an arm separator),
+# so the derivation is an exact-string membership walk over the
+# constant's members instead: each member is compared whole
+# (`[ "$member" = "$value" ]`), so a member carrying glob
+# metacharacters still matches only itself. Exit status only; the
+# caller's diagnostic keeps interpolating the constant, the message
+# every existing suite pin reads.
+in_action_vocabulary() {
+  local value="$1" vocabulary="$2" member
+  local IFS='|'
+  for member in $vocabulary; do
+    if [ "$member" = "$value" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 require() {
   local var_name="$1"
   if [ -z "${!var_name:-}" ]; then

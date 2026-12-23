@@ -208,6 +208,18 @@ branch = True
 #     the exact #1181 state this entry closes. Measured 100% line and
 #     branch by its own suite (scripts/test_repin_quickstart_tag.py,
 #     77 stmts / 24 branches).
+#   * check_action_vocabulary_derivation.py - the action-guard
+#     derivation gate added for issue #1192 (the canary-summary action
+#     guards must derive from their *_ACTION_VOCABULARY constants
+#     through the shared in_action_vocabulary helper; the widening
+#     direction - a typo'd member admitted to a hand-copied case
+#     spelling - was invisible to every gate on main before it). No
+#     workflow names it (its live surface is its suite's real-repo
+#     test in the daily validate-formulae unittest discovery, the
+#     #1042-before-wiring shape), so the discovery-imported duty
+#     source is what holds it to the ratchet. A silent regression
+#     here could let the next guard revert to a hand-copied spelling
+#     and widen a vocabulary while every behavior suite stays green.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -236,6 +248,7 @@ include =
     scripts/check_canary_summary_legs.py
     scripts/check_formula_currency.py
     scripts/repin_quickstart_tag.py
+    scripts/check_action_vocabulary_derivation.py
 
 [report]
 show_missing = True
