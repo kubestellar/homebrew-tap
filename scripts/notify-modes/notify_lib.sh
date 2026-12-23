@@ -6,6 +6,12 @@
 # vocabularies) and the require() helper are consumed by the mode files
 # the dispatcher sources after this file; shellcheck cannot see use
 # across a source boundary.
+
+# extglob: the canary-summary action guards use @(alternation) case
+# patterns derived from the vocabulary constants below (issue #1192);
+# the shell parses a sourced mode file in this same shell, so enabling
+# it here makes those patterns parse for every mode body.
+shopt -s extglob
 # notify_lib.sh - the shared half of workflow_failure_notify.sh
 # (issue #1077, the per-mode split, the console-marketplace #1386
 # shape ported to this repository's notify dispatch).

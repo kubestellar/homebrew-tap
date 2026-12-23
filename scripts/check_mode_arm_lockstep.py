@@ -29,6 +29,20 @@ The arm parser is the same line-structured, nested-case-aware walk
 opens at ``  mode-name)`` and closes at the next ``;;`` that closes no
 nested ``case``; ``*)`` is the error arm, not a mode.
 
+The fourth lockstep site (issue #1192): the canary-summary mode's
+action guards must derive their case patterns from the vocabulary
+constants ``notify_lib.sh`` defines (``@($CONST)`` with extglob),
+not hand-copy the member spelling. A hand-copied spelling that
+widens (admitting a typo'd binding as a measured action) or narrows
+against its constant is invisible to every other gate: the suites
+pin refusals of out-of-vocabulary values, never that the spelling
+equals the constant. This check derives every action-vocabulary
+constant's members from ``notify_lib.sh`` and fails any
+``case "$<x>_action" in @($<X>_ACTION_VOCABULARY))`` guard whose
+constant is missing, and any hand-copied literal member spelling
+left beside a known constant name (the pre-#1192 shape), so the
+derivation cannot regress silently.
+
 Stdout-only: one verdict line, no off-box data flow.
 """
 from __future__ import annotations
@@ -65,6 +79,33 @@ SUITE_CORPORA = {
 # followed by a non-name character or end of line, so a mode name that
 # prefixes another cannot satisfy its neighbor's pin).
 INVOCATION_RE_TEMPLATE = r'"\$SCRIPT" {mode}(?![a-z0-9-])'
+
+# The fourth lockstep site (#1192): the shared vocabulary constants
+# notify_lib.sh owns, and the mode file whose action guards must use
+# them as derived case patterns. Keyed by the constant's basename.
+NOTIFY_LIB = "scripts/notify-modes/notify_lib.sh"
+CANARY_SUMMARY = "scripts/notify-modes/canary-summary.sh"
+
+# A vocabulary constant's definition: ``NAME='member|member|...'``.
+VOCAB_CONST_RE = re.compile(r"^([A-Z][A-Z0-9_]*_VOCABULARY)='([a-z|]+)'$", re.M)
+
+# A derived guard: ``case "$var" in @($CONST))``. The constant must be
+# one the library defines.
+DERIVED_GUARD_RE = re.compile(
+    r'case "\$([a-z_]+)" in\n\s+@\(\$([A-Z][A-Z0-9_]*_VOCABULARY)\)\) ;;'
+)
+
+# A hand-copied member spelling where a derivation should be: the
+# pre-#1192 shape, e.g. ``    none|issue|comment|unknown) ;;`` under
+# a two-space-indented top-level ``case`` (its arm at four). The
+# status/action COHERENCE sub-cases (``case`` itself four-space
+# indented, inside ``if`` blocks)
+# deliberately restrict to subsets of a vocabulary - success requires
+# none, failure requires a filing action - so only the two-space
+# top-level guards are the derivation's site.
+HAND_COPIED_GUARD_RE = re.compile(
+    r'case "\$([a-z_]+_action)" in\n    ([a-z|]+\)) ;;'
+)
 
 DISPATCH_SCRIPTS = (
     "scripts/workflow_failure_notify.sh",
@@ -208,6 +249,53 @@ def check_invocations(root: Path, rel: str, arms: list[str]) -> list[str]:
     return violations
 
 
+def check_action_vocab_derivations(root: Path) -> list[str]:
+    """The fourth lockstep site (#1192): action guards derive their patterns.
+
+    Two failure shapes, both directions of the derivation:
+
+    - a ``case "$<x>_action" in @($<X>_ACTION_VOCABULARY))`` guard in
+      canary-summary.sh whose constant notify_lib.sh does not define
+      (a rename on one side only: the guard silently matches nothing,
+      refusing every binding including the honest ones);
+    - a ``case "$<x>_action" in`` guard in canary-summary.sh that
+      still hand-copies a literal member spelling where the derived
+      ``@($CONST))`` shape should be (the pre-#1192 shape: the
+      widening direction - a member added to the spelling but not the
+      constant - is invisible to every other gate).
+    """
+    violations: list[str] = []
+    lib_path = root / NOTIFY_LIB
+    mode_path = root / CANARY_SUMMARY
+    if not lib_path.exists() or not mode_path.exists():
+        # A repository without the notify split is not this gate's
+        # concern; report so the constant cannot silently go stale.
+        return [f"{NOTIFY_LIB}: notify library not found (update "
+                f"NOTIFY_LIB in scripts/check_mode_arm_lockstep.py if it moved)"]
+
+    lib_text = lib_path.read_text(encoding="utf-8")
+    mode_text = mode_path.read_text(encoding="utf-8")
+    vocabularies = dict(VOCAB_CONST_RE.findall(lib_text))
+
+    for var, const in DERIVED_GUARD_RE.findall(mode_text):
+        if const not in vocabularies:
+            violations.append(
+                f"{CANARY_SUMMARY}: action guard for '{var}' uses "
+                f"@(${const}) but notify_lib.sh defines no such constant - "
+                f"the guard matches nothing and refuses every binding "
+                f"(the #1192 derivation's missing-constant direction)"
+            )
+    for var, spelling in HAND_COPIED_GUARD_RE.findall(mode_text):
+        violations.append(
+            f"{CANARY_SUMMARY}: action guard for '{var}' hand-copies the "
+            f"member spelling '{spelling}' instead of deriving it from its "
+            f"*_ACTION_VOCABULARY constant (the pre-#1192 shape: a member "
+            f"added here but not in notify_lib.sh is invisible to every "
+            f"gate - derive the pattern, see issue #1192)"
+        )
+    return violations
+
+
 def check_all(root: Path) -> list[str]:
     violations: list[str] = []
     for rel in DISPATCH_SCRIPTS:
@@ -225,6 +313,7 @@ def check_all(root: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
         violations.extend(check_script(text, rel))
         violations.extend(check_invocations(root, rel, mode_arms(text)))
+    violations.extend(check_action_vocab_derivations(root))
     return violations
 
 

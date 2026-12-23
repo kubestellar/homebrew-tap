@@ -3562,6 +3562,14 @@ branch coverage and the ungated binding in both directions.
   every non-test `scripts/*.py` module a discovered suite imports,
   prefix or not, with a red-first mechanism test for the non-`lib_`
   shape (#1188).
+- The six canary-summary action-vocabulary guards now derive their case
+  patterns from the `*_ACTION_VOCABULARY` constants `notify_lib.sh`
+  owns (extglob `@($CONST)` alternations) instead of hand-copying the
+  member spellings, and the mode-arm lockstep gate fails both drift
+  directions: a hand-copied spelling and a guard whose constant the
+  library does not define. Before this, a member added to a case
+  spelling but not its constant (the widening direction) was invisible
+  to every gate on main - verified red-first (issue #1192).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

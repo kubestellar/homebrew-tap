@@ -22,6 +22,10 @@ tree and on synthetic trees, mirroring how
 - the ``*)`` error arm is not a mode;
 - a script with no error string reports the missing-string violation
   rather than crashing.
+- the fourth lockstep site (#1192): the real tree's canary-summary
+  action guards derive their case patterns from the notify_lib.sh
+  vocabulary constants; a hand-copied spelling and a guard whose
+  constant the library does not define both fail.
 
 Standard-library ``unittest`` only, matching the sibling gate suites.
 """
@@ -166,6 +170,142 @@ class LockstepTests(unittest.TestCase):
         self.assertIn("different order", stdout.getvalue())
 
 
+class ActionVocabDerivationTests(unittest.TestCase):
+    """The fourth lockstep site (#1192): derived action-vocabulary guards."""
+
+    @staticmethod
+    def _stub_action_guard(pattern_line: str) -> str:
+        """A top-level action guard with the given arm pattern line.
+
+        The two red-first fixtures (hand-copied spelling, unknown
+        constant) and the green fixture differ only in that line, so
+        the surrounding guard shape is shared once - the same rule
+        the b70c55a stub-403-arm extraction follows for the shell
+        suites.
+        """
+        return (
+            '  case "$stuck_action" in\n'
+            f"    {pattern_line}\n"
+            "    *)\n"
+            '      echo refused >&2\n'
+            "      exit 1\n"
+            "      ;;\n"
+            "  esac\n"
+        )
+
+    def _synthetic_root(self, mode_text: str, lib_text: str):
+        import tempfile
+
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        for rel in gate.DISPATCH_SCRIPTS:
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Arms and error string in lockstep, so only the vocabulary
+            # derivation's violations reach the assertions.
+            path.write_text(
+                _synthetic_script(["alpha-mode"], ["alpha-mode"]), encoding="utf-8"
+            )
+        lib_path = root / gate.NOTIFY_LIB
+        lib_path.parent.mkdir(parents=True, exist_ok=True)
+        lib_path.write_text(lib_text, encoding="utf-8")
+        mode_path = root / gate.CANARY_SUMMARY
+        mode_path.parent.mkdir(parents=True, exist_ok=True)
+        mode_path.write_text(mode_text, encoding="utf-8")
+        return tmp, root
+
+    def test_real_tree_derivation_is_clean(self):
+        # The held statement: every canary-summary action guard derives
+        # its pattern from a constant notify_lib.sh defines. The green
+        # side of the derivation pin - the pre-#1192 hand-copied shape
+        # (which main carried until this issue's fix) turns this red.
+        self.assertEqual(gate.check_action_vocab_derivations(REPO_ROOT), [])
+
+    def test_hand_copied_spelling_fails_with_the_guard_named(self):
+        # The widening direction: a member added to the case spelling
+        # but not the constant is invisible to every other gate (the
+        # suites pin refusals of out-of-vocabulary values, never that
+        # the spelling equals the constant).
+        mode_text = self._stub_action_guard(
+            "none|issue|comment|coment|unknown) ;;"
+        )
+        lib_text = "STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'\n"
+        tmp, root = self._synthetic_root(mode_text, lib_text)
+        try:
+            violations = gate.check_action_vocab_derivations(root)
+        finally:
+            tmp.cleanup()
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("stuck_action", violations[0])
+        self.assertIn("hand-copies", violations[0])
+        self.assertIn("coment", violations[0])
+
+    def test_unknown_constant_fails_with_the_constant_named(self):
+        # The missing-constant direction: a guard deriving from a
+        # constant notify_lib.sh does not define matches nothing and
+        # refuses every binding, honest ones included.
+        mode_text = self._stub_action_guard("@($STUCK_ACTIN_VOCABULARY)) ;;")
+        lib_text = "STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'\n"
+        tmp, root = self._synthetic_root(mode_text, lib_text)
+        try:
+            violations = gate.check_action_vocab_derivations(root)
+        finally:
+            tmp.cleanup()
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("STUCK_ACTIN_VOCABULARY", violations[0])
+        self.assertIn("no such constant", violations[0])
+
+    def test_derived_guard_against_defined_constant_passes(self):
+        mode_text = self._stub_action_guard("@($STUCK_ACTION_VOCABULARY)) ;;")
+        lib_text = "STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'\n"
+        tmp, root = self._synthetic_root(mode_text, lib_text)
+        try:
+            violations = gate.check_action_vocab_derivations(root)
+        finally:
+            tmp.cleanup()
+        self.assertEqual(violations, [])
+
+    def test_coherence_subsets_are_not_hand_copies(self):
+        # The status/action coherence sub-cases deliberately restrict
+        # to subsets (success requires none, failure a filing action)
+        # at a deeper indent; they are not the vocabulary guard's
+        # site and must not be flagged.
+        mode_text = (
+            '  case "$stuck_action" in\n'
+            "    @($STUCK_ACTION_VOCABULARY)) ;;\n"
+            "    *)\n"
+            '      echo refused >&2\n'
+            "      ;;\n"
+            "  esac\n"
+            '  if true; then\n'
+            '    case "$stuck_action" in\n'
+            "      unknown|none) ;;\n"
+            "      *)\n"
+            '        echo refused >&2\n'
+            "        ;;\n"
+            "    esac\n"
+            "  fi\n"
+        )
+        lib_text = "STUCK_ACTION_VOCABULARY='none|issue|comment|unknown'\n"
+        tmp, root = self._synthetic_root(mode_text, lib_text)
+        try:
+            violations = gate.check_action_vocab_derivations(root)
+        finally:
+            tmp.cleanup()
+        self.assertEqual(violations, [])
+
+    def test_missing_notify_library_is_reported_not_skipped(self):
+        # A root without the notify split reports it, so NOTIFY_LIB
+        # cannot silently go stale after a move.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            violations = gate.check_action_vocab_derivations(root)
+        self.assertEqual(len(violations), 1)
+        self.assertIn("notify library not found", violations[0])
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -228,7 +368,11 @@ class CliAndMissingFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             violations = gate.check_all(root)
-        self.assertEqual(len(violations), len(gate.DISPATCH_SCRIPTS))
+        # The empty root also lacks the notify library, so the
+        # vocabulary-derivation check adds its own report (#1192).
+        self.assertEqual(
+            len(violations), len(gate.DISPATCH_SCRIPTS) + 1, violations
+        )
         for rel in gate.DISPATCH_SCRIPTS:
             self.assertTrue(
                 any(

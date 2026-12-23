@@ -338,10 +338,10 @@
   # The patrol-liveness action leg's own vocabulary guard, the same
   # fail-fast contract the stuck and run-wide action legs carry: a
   # typo'd binding exits 1 without printing a record that reads as a
-  # run that happened. The case spelling mirrors
+  # run that happened. The case pattern is the shared constant itself (the extglob alternation expands it at run time - the derivation the #1192 gate pins), not a hand copy of
   # PATROL_LIVENESS_ACTION_VOCABULARY's members exactly.
   case "$patrol_liveness_action" in
-    none|issue|comment|unknown) ;;
+    @($PATROL_LIVENESS_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: PATROL_LIVENESS_ACTION must be one of ${PATROL_LIVENESS_ACTION_VOCABULARY} (got '${patrol_liveness_action}')" >&2
       exit 1
@@ -425,10 +425,10 @@
   # The alert-health action leg's own vocabulary guard, the same
   # fail-fast contract every action leg carries: a typo'd binding
   # exits 1 without printing a record that reads as a run that
-  # happened. The case spelling mirrors
+  # happened. The case pattern is the shared constant itself (the extglob alternation expands it at run time - the derivation the #1192 gate pins), not a hand copy of
   # ALERT_FAILURE_ACTION_VOCABULARY's members exactly.
   case "$alert_failure_action" in
-    none|issue|comment|unknown) ;;
+    @($ALERT_FAILURE_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: ALERT_FAILURE_ACTION must be one of ${ALERT_FAILURE_ACTION_VOCABULARY} (got '${alert_failure_action}')" >&2
       exit 1
@@ -500,10 +500,10 @@
   esac
   # The stuck action leg's own vocabulary guard, the same fail-fast
   # contract: a typo'd binding exits 1 without printing a record that
-  # reads as a run that happened. The case spelling mirrors
+  # reads as a run that happened. The case pattern is the shared constant itself (the extglob alternation expands it at run time - the derivation the #1192 gate pins), not a hand copy of
   # STUCK_ACTION_VOCABULARY's members exactly.
   case "$stuck_action" in
-    none|issue|comment|unknown) ;;
+    @($STUCK_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: STUCK_ACTION must be one of ${STUCK_ACTION_VOCABULARY} (got '${stuck_action}')" >&2
       exit 1
@@ -571,7 +571,7 @@
   # spelling mirrors EVENT_CALLER_ACTION_VOCABULARY's members
   # exactly.
   case "$event_caller_action" in
-    none|issue|comment|unknown) ;;
+    @($EVENT_CALLER_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: EVENT_CALLER_ACTION must be one of ${EVENT_CALLER_ACTION_VOCABULARY} (got '${event_caller_action}')" >&2
       exit 1
@@ -659,7 +659,7 @@
   # spelling mirrors STRANDED_CHECK_ACTION_VOCABULARY's members
   # exactly.
   case "$stranded_check_action" in
-    none|issue|comment|unknown) ;;
+    @($STRANDED_CHECK_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: STRANDED_CHECK_ACTION must be one of ${STRANDED_CHECK_ACTION_VOCABULARY} (got '${stranded_check_action}')" >&2
       exit 1
@@ -739,7 +739,7 @@
   # has documented since #839.
   canary_action="${CANARY_ACTION:-unknown}"
   case "$canary_action" in
-    none|issue|comment|skipped|unknown) ;;
+    @($CANARY_ACTION_VOCABULARY)) ;;
     *)
       echo "workflow_failure_notify.sh: canary-summary: CANARY_ACTION must be one of ${CANARY_ACTION_VOCABULARY} (got '${canary_action}')" >&2
       exit 1
