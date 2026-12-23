@@ -442,3 +442,32 @@
    Formulae` on `main`. Do not weaken the drift test to quiet the
    red: the postmortem's action-item wording is that the module is
    the guard that makes the repin mandatory.
+
+21. For an `action-vocabulary derivation gate: FAIL` banner from
+   `scripts/check_action_vocabulary_derivation.py` (the action-guard
+   derivation gate, [issue
+   #1192](https://github.com/kubestellar/homebrew-tap/issues/1192)):
+   a `canary-summary` action guard stopped deriving from its
+   `*_ACTION_VOCABULARY` constant — the banner names the file and
+   line of a hand-copied `case` spelling (the pre-fix shape, where a
+   typo'd member admitted to the spelling widens the guard while
+   every behavior suite stays green), an orphaned constant no guard
+   enforces, a guard naming an undefined or another leg's constant,
+   or a helper that stopped comparing members whole. Convert the
+   guard to the shared `in_action_vocabulary` call naming its own
+   leg's constant (the helper lives in
+   `scripts/notify-modes/notify_lib.sh` beside the constants) — do
+   not delete the guard or widen a spelling to quiet the gate: the
+   constants exist so the guards and the tests cannot drift apart,
+   and the refusal message interpolates the constant, so a guard
+   wider than its constant names a vocabulary it does not enforce.
+   The gate runs in the daily `validate-formulae` unittest discovery
+   through its real-repo test
+   (`scripts/test_check_action_vocabulary_derivation.py`), and a
+   local run —
+   `python3 scripts/check_action_vocabulary_derivation.py` —
+   reproduces the same banner. `case` cannot interpolate the
+   constants' pipe-separated spelling (an unquoted expansion's `|`
+   is a literal pattern character, not an arm separator), so the
+   derivation is the helper's exact-string membership walk, never a
+   `case` pattern built from the constant.

@@ -3562,6 +3562,23 @@ branch coverage and the ungated binding in both directions.
   every non-test `scripts/*.py` module a discovered suite imports,
   prefix or not, with a red-first mechanism test for the non-`lib_`
   shape (#1188).
+- The `canary-summary` mode's six action-leg guards now derive from
+  the `*_ACTION_VOCABULARY` constants their refusal messages name
+  (issue #1192): each guard calls the shared `in_action_vocabulary`
+  helper with its constant, an exact-string membership walk over the
+  pipe-separated members, so the constant is the guard's source and
+  not just its message text. Until this fix the guards hand-copied
+  the spellings into `case` arms, and the widening direction (a
+  typo'd member admitted to a spelling, verified red-first on main)
+  was invisible to every gate. A new derivation gate,
+  `scripts/check_action_vocabulary_derivation.py` (with its suite
+  `scripts/test_check_action_vocabulary_derivation.py`, run in the
+  daily `validate-formulae` unittest discovery), fails when a guard
+  reverts to a hand-copied spelling, a constant loses its guard, or
+  a call names the wrong leg's constant. No behavior change: every
+  accepted and refused value, and every refusal message byte, is
+  unchanged (the full canary-summary behavior suite passes
+  unmodified).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
