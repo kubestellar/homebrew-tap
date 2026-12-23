@@ -194,6 +194,20 @@ branch = True
 #     workflows-capable lane or a maintainer, so the script and its
 #     suite are the landed half. A silent regression here could let
 #     the next missed update serve stale binaries with no signal.
+#   * repin_quickstart_tag.py - the one-command quick-start repin
+#     repair (issue #1179's repair half, landed with #1181) a
+#     responder runs from the runbook when goreleaserbot's formula
+#     bump reddens main. No workflow invokes it (it is hand-run by
+#     design, the check_formula_currency.py before-wiring shape), so
+#     the #816 workflow-named duty source cannot see it, and the #880
+#     discovery source skipped its non-lib_ name until the widened
+#     suite-imported duty source landed (issue #1188). A silent
+#     regression here could break the repair mid-red-main - a refusal
+#     verdict (no_pins/parse_error), the REPIN_SUMMARY record or the
+#     two rewritten pins themselves - while every gate stays green,
+#     the exact #1181 state this entry closes. Measured 100% line and
+#     branch by its own suite (scripts/test_repin_quickstart_tag.py,
+#     77 stmts / 24 branches).
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -221,6 +235,7 @@ include =
     scripts/lib_runbook_pages.py
     scripts/check_canary_summary_legs.py
     scripts/check_formula_currency.py
+    scripts/repin_quickstart_tag.py
 
 [report]
 show_missing = True

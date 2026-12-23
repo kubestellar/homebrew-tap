@@ -3545,8 +3545,23 @@ branch coverage and the ungated binding in both directions.
   ledgered-exemption case now carries the clause its ledgered family
   requires - the pre-#1184 shape of that case (exemption alone, docs
   untouched) is the exact drift PR #1173 shipped. CONTRIBUTING.md's
-  local-gates comment follows the suite count (1288) and names the
-  sixth site.
+  local-gates comment follows the suite count (1288 at #1185's
+  landing, 1290 after #1190's two membership-mechanism tests) and
+  names the sixth site.
+- The 100% coverage ratchet's mandatory-membership gate can no longer
+  miss a hand-run repair tool: `scripts/repin_quickstart_tag.py`
+  (#1181, the quick-start repin a responder runs from the runbook when
+  goreleaserbot's formula bump reddens main) landed fully exercised by
+  its own suite yet on neither ratchet list, invisible to both of the
+  #816 gate's duty sources at once - no workflow invokes it (it is
+  hand-run by design) and its suite imports it under a non-`lib_`
+  name the #880 discovery scan skipped. The module joins the ratchet
+  in both places (`.coveragerc` and `coverage_gate.py`'s `--include`
+  default, measured 100% line and branch: 77 stmts / 24 branches),
+  and the membership gate's discovery source is widened to collect
+  every non-test `scripts/*.py` module a discovered suite imports,
+  prefix or not, with a red-first mechanism test for the non-`lib_`
+  shape (#1188).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
