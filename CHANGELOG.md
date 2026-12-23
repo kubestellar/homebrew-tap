@@ -1364,7 +1364,7 @@ drift directions before landing.
   `scripts/test_repin_quickstart_tag.py` (27 tests, including the
   Dec-20 v0.4.2 -> v0.4.3 cycle shape), and wired into the
   scheduled-workflow-failure runbook (signatures-table row plus
-  triage step 19) so the next cycle's responder runs it instead of
+  triage step 20) so the next cycle's responder runs it instead of
   hand-editing.
 
 ### Changed
