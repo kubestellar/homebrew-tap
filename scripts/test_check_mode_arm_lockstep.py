@@ -307,7 +307,9 @@ class InvocationPinTests(unittest.TestCase):
             'SCRIPT="scripts/startup_failure_patrol.sh"',
             'output=$("$SCRIPT" p-one 2>&1)',
         ]
-        (scripts / "test_startup_failure_patrol.sh").write_text(
+        # The patrol suite's family-part name (issue #1213's split); the
+        # corpus glob matches test_startup_failure_patrol.*.sh.
+        (scripts / "test_startup_failure_patrol.parts.sh").write_text(
             "\n".join(patrol_lines) + "\n", encoding="utf-8"
         )
 

@@ -15,7 +15,8 @@ that never starts has no conclusion, no jobs and no events, so the
 alert workflow's ``workflow_run`` arm, the canary's patrol-liveness
 step, ``list-runs``' concluded-``startup_failure`` query and the
 weekly-stale modes are all blind to it. The mode's behavior is
-regression-tested in ``scripts/test_startup_failure_patrol.sh`` (ten
+regression-tested in
+``scripts/test_startup_failure_patrol.stuck.sh`` (ten
 red-first cases); the workflow step that would alarm on a non-zero
 count (a ``Check for stuck queued runs`` step in
 ``.github/workflows/alert-canary.yml``, deduping onto a stable
@@ -102,7 +103,7 @@ RUNBOOK_BACKSTOP_RE = reflow_safe(
 # The regression suite both docs must keep naming, so an operator
 # triaging a stuck-queued alarm (or reading the pending entry) can
 # find the mode's guarantees in one hop.
-REGRESSION_SUITE = "test_startup_failure_patrol.sh"
+REGRESSION_SUITE = "test_startup_failure_patrol.stuck.sh"
 
 
 class StuckQueuedWiringDocDriftTests(unittest.TestCase):

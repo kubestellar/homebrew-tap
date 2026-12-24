@@ -60,7 +60,9 @@ scripts/unittest_summary.sh
 coverage run --source=scripts -m unittest discover --buffer -s scripts -p 'test_*.py'
 python3 scripts/coverage_gate.py --min 100 --report-only
 
-# "unit tests + drift check": all scripts/test_*.sh (42 tests)
+# "unit tests + drift check": all scripts/test_*.sh (50 tests;
+# the patrol suite split into 8 family parts and the file-size ratchet
+# gate gained its suite, issue #1213)
 bash scripts/run_shell_tests.sh
 
 # "unit tests + drift check": all scripts/test_jscpd_ratchet.mjs Node

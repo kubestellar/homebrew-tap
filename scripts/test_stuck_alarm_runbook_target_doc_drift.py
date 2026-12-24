@@ -37,7 +37,7 @@ together, in both directions.
   repoints the body at the split page's exact anchor must update
   this suite's pointer pin in the same PR.
 - The runbook's paragraph must name the mode's regression suite
-  (``test_startup_failure_patrol.sh``), the same one-hop rule
+  (``test_startup_failure_patrol.stuck.sh``), the same one-hop rule
   ``test_stuck_queued_wiring_doc_drift.py`` enforces for the SLO
   doc.
 
@@ -99,7 +99,7 @@ RECORD_LEGS_RE = reflow_safe(
 ACTION_LEG_RE = reflow_safe(
     "`stuck_action` carries what the arm did"
 )
-REGRESSION_SUITE = "test_startup_failure_patrol.sh"
+REGRESSION_SUITE = "test_startup_failure_patrol.stuck.sh"
 
 
 class StuckAlarmRunbookTargetDocDriftTests(unittest.TestCase):

@@ -115,6 +115,20 @@ for tfile in "${test_files[@]}"; do
   fi
 done
 
+# File-size ratchet (issue #1213, the kubestellar-mcp #1800 port): the
+# battery's hot-file ceiling, run after the suites so a PR that pushes a
+# watched file past its seed fails the same check the landing runs.
+# Strict mode fails an over-800-line file whose manifest row was deleted
+# (the un-watch-by-deletion hole).
+if [ -f "$repo_root/.github/file-size-ratchet.txt" ]; then
+  if ! bash "$repo_root/scripts/check_file_size_ratchet.sh" \
+      "$repo_root/.github/file-size-ratchet.txt" --strict; then
+    emit_ci_summary RUN_SHELL_TESTS_SUMMARY \
+      status="fail" pass="$pass" fail="$fail" total="$total"
+    exit 1
+  fi
+fi
+
 echo
 echo "run_shell_tests.sh summary: $pass passed, $fail failed, $total total"
 if [ "$fail" -ne 0 ]; then

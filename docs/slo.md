@@ -429,7 +429,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   grepping `SUMMARY:` across the job log got six records and a gap.
 - **Burst-patrol health** has the matching structured-summary record
   for the patrol itself: `scripts/startup_failure_patrol.sh` (tested in
-  `scripts/test_startup_failure_patrol.sh`) gained a `patrol-summary`
+  `scripts/test_startup_failure_patrol.patrol-summary.sh`) gained a
+  `patrol-summary`
   mode that emits a bounded `PATROL_SUMMARY:` line
   (status/run_count/lookback_hours/action — no exporter, no external
   data flow) via `scripts/lib_emit_summary.sh`, the bash owner of the
@@ -578,7 +579,10 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `alert_failure_startup_count`/`alert_failure_action`, the #1067
   record half whose workflow binding landed with #1076), the
   run-that-never-starts window
-  (`stuck_status`/`stuck_run_count`, the console #25737 shape), the
+  (`stuck_status`/`stuck_run_count`, the console #25737 shape; the
+  mode behind the leg is regression-tested in
+  `scripts/test_startup_failure_patrol.stuck.sh`, the issue #1213
+  split family part), the
   event-caller window (`event_caller_status`/
   `event_caller_run_count`/`event_caller_action`, the #1111 record
   half whose workflow binding landed with #1112), and the
@@ -1222,7 +1226,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   constraint that ruled out the `workflow_run`-arm alternative; the
   patrol's query, window filter and body rendering are regression-tested
   in `scripts/startup_failure_patrol.sh`
-  (`scripts/test_startup_failure_patrol.sh`). One property of that
+  (`scripts/test_startup_failure_patrol.list-runs.sh`, the split family
+  part that carries them). One property of that
   coverage is worth reading before relying on it during a burst: the
   26-hour lookback is measured **from run time**, so the patrol's record
   of a burst is only as complete as its own run cadence — every day the
@@ -1378,7 +1383,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   automates. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `event-caller-failure-count`
   mode (eleven red-first cases in
-  `scripts/test_startup_failure_patrol.sh`, e1–e11) counts the watch
+  `scripts/test_startup_failure_patrol.event-caller.sh`, e1–e11) counts the watch
   table's (`EVENT_CALLER_WATCH_TABLE`) runs concluded
   `startup_failure` in a 26-hour window (`EVENT_CALLER_WINDOW_HOURS`,
   overridable), with both window bounds stated server-side, the name
@@ -1430,7 +1435,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   Actions-API analysis found them. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `stranded-check-count` mode
   (nineteen red-first cases in
-  `scripts/test_startup_failure_patrol.sh`, sc1–sc19) counts
+  `scripts/test_startup_failure_patrol.stranded.sh`, sc1–sc19) counts
   (workflow, head-branch) pairs whose **newest** run concluded
   `cancelled` **and** whose branch still has an **open PR** — the
   same-PR supersede is excluded by construction (the walk is

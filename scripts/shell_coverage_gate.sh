@@ -572,7 +572,12 @@ EOFLOORS
   while IFS= read -r tfile; do
     [ -n "$tfile" ] || continue
     tname="$(basename "$tfile")"
-    case "$tname" in test_*) continue ;; esac
+    case "$tname" in
+      # Sourced scaffolds, not production scripts: their coverage rides
+      # the suites that source them under kcov (startup_failure_patrol-
+      # helpers.sh, the issue #1213 split scaffold, joins test_lib.sh).
+      test_*|test_lib.sh|startup_failure_patrol-helpers.sh) continue ;;
+    esac
     if ! printf '%s\n' "$floor_entries" | grep -q "^[[:space:]]*${tname}="; then
       floors_unenumerated="${floors_unenumerated}${tname} (production script with no floor-table entry; add its floor)
 "

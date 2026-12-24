@@ -175,7 +175,7 @@ md_escape_field() {
 # Sourced lazily (only the patrol-summary mode needs it) so the other
 # modes keep working unchanged in fixture trees where a test copies
 # this script without scripts/lib_emit_summary.sh - the same
-# standalone-fixture discipline test_startup_failure_patrol.sh's
+# standalone-fixture discipline test_startup_failure_patrol.list-runs.sh's
 # stub-driven cases already rely on.
 emit_summary_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lib_emit_summary.sh"
 

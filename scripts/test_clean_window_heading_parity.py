@@ -38,7 +38,7 @@ Two assertions:
      single source of the rendered text).
 
 Runs the real script with the same env-var discipline
-test_startup_failure_patrol.sh uses (NOW/LOOKBACK_HOURS/REPOSITORY
+test_startup_failure_patrol.clean-window.sh uses (NOW/LOOKBACK_HOURS/REPOSITORY
 pinned, no network: the mode only renders text).
 """
 

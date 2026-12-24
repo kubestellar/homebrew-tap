@@ -526,7 +526,7 @@ existing open burst issue per repo - was already in place (the patrol's
 Dec-10 was the clean-window/comment distinction, not the dedup.
 
 The regression checks live in
-`scripts/test_startup_failure_patrol.sh` (the drop-pre-policy /
+`scripts/test_startup_failure_patrol.list-runs.sh` (the drop-pre-policy /
 keep-post-policy split, the all-pre-policy clean window, the
 disallowing-policy no-cutoff arm, the 403 fallback and the
 recorded-default arm, and the malformed-override refusal), and the
@@ -658,7 +658,7 @@ done
    runs daily (08:13 UTC), queries `startup_failure` runs over a 26-hour
    lookback, and its query, window filter and issue body are
    regression-tested in `scripts/startup_failure_patrol.sh` (see
-   `scripts/test_startup_failure_patrol.sh`). The response in step 2 (no
+   the split family parts, chiefly `test_startup_failure_patrol.list-runs.sh`). The response in step 2 (no
    workflow churn during a sibling-correlated burst) remains correct; the
    patrol detects, a human still classifies using the ladder above.
 

@@ -85,7 +85,8 @@ make_work_dir
 # deprecation notices) and exits <exit_code>. Only a `gh api`
 # invocation is expected; anything else is an error so a regression
 # that starts calling `gh` from an unexpected code path is caught here
-# (the same stub contract test_startup_failure_patrol.sh uses). The
+# (the same stub contract startup_failure_patrol-helpers.sh's
+# make_stub_gh uses). The
 # count query moved from `gh run list` to `gh api` when it started
 # reading the API's server-computed `.total_count`: a run-list page
 # can only ever be counted, and counting a page is what capped the

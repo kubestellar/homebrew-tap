@@ -52,13 +52,17 @@ ERROR_STRING_RE = re.compile(r"unknown mode '\$mode' \(expected ([a-z0-9|-]+)\)"
 # The third lockstep site's corpus: the regression suites that invoke
 # each dispatch script's modes. Keyed the same as DISPATCH_SCRIPTS so a
 # split that moves a script re-points its corpus entry mechanically.
-# The notify script's suites are split per concern (11 files today); the
-# patrol script's is one file. A suite glob that matches nothing reads
+# Both scripts' suites are split per concern (the notify script's into
+# test_workflow_failure_notify*.sh, the patrol's into family parts,
+# issue #1213). A suite glob that matches nothing reads
 # as a coverage-empty corpus and fails every arm - the empty-corpus
 # shape cannot silently read as a green pin.
 SUITE_CORPORA = {
     "scripts/workflow_failure_notify.sh": "test_workflow_failure_notify*.sh",
-    "scripts/startup_failure_patrol.sh": "test_startup_failure_patrol.sh",
+    # The patrol suite split into family parts (issue #1213); the glob
+    # covers the parts, and the shared scaffold
+    # (startup_failure_patrol-helpers.sh) is sourced, not a test.
+    "scripts/startup_failure_patrol.sh": "test_startup_failure_patrol.*.sh",
 }
 
 # The invocation shape: `"$SCRIPT" <mode>` inside a suite (the arm name

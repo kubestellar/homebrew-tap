@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# test_check_file_size_ratchet.sh - regression tests for
+# scripts/check_file_size_ratchet.sh, the per-file line-count ceiling
+# gate ported from kubestellar-mcp #1800 (issue #1213's second
+# deliverable).
+#
+# The gate holds the hot-file ratchet: a manifest row names a file and
+# its ceiling, a PR that pushes the file past the ceiling fails, and
+# strict mode fails any over-800-line file whose row was deleted (the
+# un-watch-by-deletion hole). These tests drive all three arms against
+# fixture trees, plus the real manifest's coherence (every row names an
+# existing file; the real tree passes in strict mode).
+#
+# Usage: scripts/test_check_file_size_ratchet.sh
+# Exit status: 0 if all assertions pass, 1 otherwise.
+
+set -uo pipefail
+
+# shellcheck source=scripts/test_lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test_lib.sh"
+
+REPO_ROOT="$(repo_root)"
+GATE="$REPO_ROOT/scripts/check_file_size_ratchet.sh"
+
+make_work_dir
+
+# --- over-ceiling: a file past its row fails, naming file and numbers ---
+fx="$work_dir/over"
+mkdir -p "$fx"
+seq 1 12 > "$fx/hot.sh"
+printf 'hot.sh 10\n' > "$fx/manifest.txt"
+output=$(bash "$GATE" "$fx/manifest.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "over-ceiling exit" 1 "$code"
+assert_contains "over-ceiling names the file" "$output" "hot.sh is 12 lines"
+assert_contains "over-ceiling names the ceiling" "$output" "over its 10-line ceiling"
+
+# --- within-ceiling: a file at its row passes ---
+seq 1 10 > "$fx/ok.sh"
+printf 'ok.sh 10\n' > "$fx/manifest-ok.txt"
+output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "within-ceiling exit" 0 "$code"
+assert_contains "within-ceiling verdict" "$output" "file-size-ratchet: OK (1 row(s) checked"
+
+# --- missing file: a row naming a deleted file fails (split cleanup) ---
+printf 'gone.sh 100\n' > "$fx/manifest-gone.txt"
+output=$(bash "$GATE" "$fx/manifest-gone.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "missing-file exit" 1 "$code"
+assert_contains "missing-file message" "$output" "manifest row names a missing file"
+
+# --- strict: an unlisted over-default file fails; a listed one passes ---
+# The strict walk scans <root>/scripts/ (the gate's real layout), so the
+# fixture carries its hot file there - the honest shape, not a vacuous
+# walk over a root with no scanned directories.
+sx="$work_dir/strict"
+mkdir -p "$sx/scripts"
+seq 1 801 > "$sx/scripts/big.sh"
+printf '' > "$sx/manifest-empty.txt"
+output=$(bash "$GATE" "$sx/manifest-empty.txt" "$sx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-unwatched exit" 1 "$code"
+assert_contains "strict-unwatched message" "$output" "scripts/big.sh exceeds the 800-line default ceiling"
+printf 'scripts/big.sh 801\n' > "$sx/manifest-big.txt"
+output=$(bash "$GATE" "$sx/manifest-big.txt" "$sx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-listed exit" 0 "$code"
+
+# --- the strict flag parses in any trailing position (the #1808 port) ---
+output=$(bash "$GATE" "$sx/manifest-big.txt" --strict "$sx" 2>&1)
+code=$?
+assert_exit_code "flag-position exit" 0 "$code"
+
+# --- the real tree: the committed manifest passes in strict mode ---
+output=$(bash "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
+code=$?
+assert_exit_code "real-tree strict exit" 0 "$code"
+
+# --- the real manifest names no missing file ---
+while IFS= read -r row; do
+  case "$row" in ''|'#'*) continue ;; esac
+  path="${row%% *}"
+  if [ ! -f "$REPO_ROOT/$path" ]; then
+    fail "real-manifest row exists ($path)" \
+      "the manifest row names a file that does not exist: $path"
+  fi
+done < "$REPO_ROOT/.github/file-size-ratchet.txt"
+
+finish "check_file_size_ratchet"
