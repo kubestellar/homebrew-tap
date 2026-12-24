@@ -173,7 +173,18 @@ jobs:
         # #768/#770) before the gate below runs for real, same discipline
         # as the Python/shell suites above. Uses a fake `npx` on PATH so it
         # never shells out to the real jscpd binary or the network.
-        run: node --test scripts/test_jscpd_ratchet.mjs
+        # Coverage ratchet for the Node arm (issue #1177's wiring half,
+        # orphaned when #1178 closed the issue with its scripts half):
+        # 100% line/branch over scripts/*.mjs, matching the Python
+        # (coverage_gate.py --min 100) and shell (shell_coverage_gate.sh
+        # + shell_file_floors.txt) arms of this job. Node's built-in
+        # runner measures it; no new dependency, no package.json.
+        # --test-coverage-include-all is deliberately absent: it is a
+        # bad option on the ubuntu-24.04 image's Node 22.23.5 (exit 9).
+        # Re-add it only when the runner image's Node supports it, so a
+        # never-imported scripts/*.mjs file also shows at 0% instead of
+        # vanishing from the report.
+        run: node --test --experimental-test-coverage --test-coverage-include='scripts/*.mjs' --test-coverage-exclude='**/test_*' --test-coverage-lines=100 --test-coverage-branches=100 scripts/test_jscpd_ratchet.mjs
 
       - name: Enforce duplication ratchet (jscpd)
         # Added in #768/#770 but never wired into CI until now (#771).
