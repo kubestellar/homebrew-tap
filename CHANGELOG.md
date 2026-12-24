@@ -1379,6 +1379,7 @@ drift directions before landing.
   must flip them in the same change, and this suite goes red until it
   does.
 - The action-vocabulary derivation gate (`scripts/check_action_vocabulary_derivation.py`, issue #1192 landed by #1193) gained its CI wiring: a `Check canary-summary action guards derive from their vocabularies` step in `actionlint.yml`'s `workflow-paths` job, beside the canary-summary leg-set gate, so a guard reverted to a hand-copied case spelling reddens the PR's `path filters cover invoked files` check instead of waiting for the daily `validate-formulae` unittest discovery. This is the workflow half of issue #1194 (its repo-side doc-drift suite landed in #1197); the three doc sites that carried the unwired wording - CONTRIBUTING.md's local-gates entry, `docs/slo.md`'s CANARY_SUMMARY action-leg entry and the failure runbook's triage step 21 - flipped to the wired state in the same change, as `scripts/test_check_action_vocabulary_derivation_doc_drift.py` requires.
+- The Node arm of `Validate Formulae` (the `test_jscpd_ratchet.mjs` regression step) now runs under Node's built-in test-runner coverage with a 100% line/branch ratchet over `scripts/*.mjs`, closing the wiring half of #1177 that PR #1178's scripts half left unwired; the Python and shell arms already carried their own floors.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

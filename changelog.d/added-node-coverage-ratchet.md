@@ -1,1 +1,0 @@
-- The Node arm of `Validate Formulae` (the `test_jscpd_ratchet.mjs` regression step) now runs under Node's built-in test-runner coverage with a 100% line/branch ratchet over `scripts/*.mjs`, closing the wiring half of #1177 that PR #1178's scripts half left unwired; the Python and shell arms already carried their own floors.
