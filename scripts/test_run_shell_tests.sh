@@ -203,6 +203,70 @@ else
   echo "OK (missing-dir)"
 fi
 
+# ---------- case 7: a failing file-size ratchet fails the runner ----------
+# The runner wires scripts/check_file_size_ratchet.sh after the suites
+# (issue #1213): a ratchet failure must fail the runner with the
+# fail-status summary, not pass green. The arm drives the REAL runner
+# (so kcov instruments it, the same reason case 5 runs the real one)
+# with FILE_SIZE_RATCHET_MANIFEST pointed at a scratch manifest whose
+# row names a file that does not exist relative to the real repo root
+# (the gate resolves its own repo root when the runner passes none),
+# a manifest defect the gate reports as exit 1; discovery still runs
+# against the scratch all_pass dir from case 1, so the only difference
+# from the case-1 invocation is the ratchet's verdict.
+cat > "$work_dir/ratchet-fail-manifest.txt" <<'EOF'
+scripts/no-such-hot-file.sh 10
+EOF
+output=$(FILE_SIZE_RATCHET_MANIFEST="$work_dir/ratchet-fail-manifest.txt" \
+  "$RUNNER" "$work_dir/all_pass" 2>&1)
+rc=$?
+if [ "$rc" -ne 1 ]; then
+  echo "FAIL (ratchet-fail): expected exit 1 on a failing ratchet manifest, got $rc"
+  echo "$output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -q 'manifest row names a missing file'; then
+  echo "FAIL (ratchet-fail): missing the gate's manifest-defect diagnostic. Got: $output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -qE '^RUN_SHELL_TESTS_SUMMARY: \{"status":"fail","pass":2,"fail":0,"total":2\}$'; then
+  echo "FAIL (ratchet-fail): missing/wrong fail-status summary line. Got: $output"
+  fail_count=$((fail_count + 1))
+else
+  echo "OK (ratchet-fail)"
+fi
+
+# ---------- case 8: test_lib.sh is excluded from discovery ----------
+# The runner must skip scripts/test_lib.sh (the shared scaffolding
+# library, not a test) when it matches the discovery pattern. The arm
+# drives the REAL runner with SHELL_TEST_PATTERN widened to match a
+# scratch dir that contains a test_lib.sh, so the skip branch runs
+# under kcov (the same reason case 7 drives the real runner).
+mkdir -p "$work_dir/lib_skip"
+cat > "$work_dir/lib_skip/test_delta.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$work_dir/lib_skip/test_lib.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "test_lib.sh must not run as a test"
+exit 1
+EOF
+chmod +x "$work_dir/lib_skip"/*.sh
+output=$(SHELL_TEST_PATTERN='test_*.sh' "$RUNNER" "$work_dir/lib_skip" 2>&1)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "FAIL (lib-skip): expected exit 0, got $rc"
+  echo "$output"
+  fail_count=$((fail_count + 1))
+elif printf '%s' "$output" | grep -q 'test_lib.sh must not run as a test'; then
+  echo "FAIL (lib-skip): runner executed test_lib.sh as a test. Got: $output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -q 'PASS test_delta.sh'; then
+  echo "FAIL (lib-skip): test_delta.sh was not run. Got: $output"
+  fail_count=$((fail_count + 1))
+else
+  echo "OK (lib-skip)"
+fi
+
 # ---------- summary ----------
 if [ "$fail_count" -eq 0 ]; then
   echo "All run_shell_tests.sh regression tests passed."

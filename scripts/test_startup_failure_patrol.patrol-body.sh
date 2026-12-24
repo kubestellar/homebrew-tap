@@ -6,7 +6,7 @@
 #
 # Usage: scripts/test_startup_failure_patrol.patrol-body.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
-
+# shellcheck disable=SC2016  # literal backtick/markdown strings in single quotes, not variable expansion (the monolith's file-level disable, moved with the split)
 # shellcheck source=scripts/startup_failure_patrol-helpers.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/startup_failure_patrol-helpers.sh"
 

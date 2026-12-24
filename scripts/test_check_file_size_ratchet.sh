@@ -87,4 +87,38 @@ while IFS= read -r row; do
   fi
 done < "$REPO_ROOT/.github/file-size-ratchet.txt"
 
+# --- usage errors: 0 and 4 arguments exit 2 with the usage line ---
+output=$(bash "$GATE" 2>&1)
+code=$?
+assert_exit_code "no-args usage exit" 2 "$code"
+assert_contains "no-args usage message" "$output" "<manifest> [repo-root] [--strict]"
+output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" extra --strict 2>&1)
+code=$?
+assert_exit_code "too-many-args usage exit" 2 "$code"
+assert_contains "too-many-args usage message" "$output" "<manifest> [repo-root] [--strict]"
+
+# --- flags-only arguments leave the manifest unset: usage exit 2 ---
+output=$(bash "$GATE" --strict --strict 2>&1)
+code=$?
+assert_exit_code "flags-only usage exit" 2 "$code"
+assert_contains "flags-only usage message" "$output" "<manifest> [repo-root] [--strict]"
+
+# --- a missing manifest file exits 2 naming it ---
+output=$(bash "$GATE" "$fx/no-such-manifest.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "missing-manifest exit" 2 "$code"
+assert_contains "missing-manifest message" "$output" "manifest not found: $fx/no-such-manifest.txt"
+
+# --- malformed rows: a path-only row and a non-integer ceiling fail ---
+printf 'lonely.sh\n' > "$fx/manifest-lonely.txt"
+output=$(bash "$GATE" "$fx/manifest-lonely.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "malformed-row exit" 1 "$code"
+assert_contains "malformed-row message" "$output" "malformed row (need '<path> <max-lines>'): lonely.sh"
+printf 'hot.sh ten\n' > "$fx/manifest-ten.txt"
+output=$(bash "$GATE" "$fx/manifest-ten.txt" "$fx" 2>&1)
+code=$?
+assert_exit_code "non-integer-ceiling exit" 1 "$code"
+assert_contains "non-integer-ceiling message" "$output" "ceiling is not a positive integer: hot.sh ten"
+
 finish "check_file_size_ratchet"
