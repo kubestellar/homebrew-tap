@@ -358,6 +358,58 @@ class StandaloneSiteTests(unittest.TestCase):
             violations,
         )
 
+    def test_duplicated_standalone_guard_fails(self) -> None:
+        # Two alert_issue_action_in_vocabulary calls naming the one
+        # constant: a duplicated guard is a copy the two can drift
+        # apart on (the primary pair's test_duplicated_guard_fails
+        # direction, on the standalone site's own census arm).
+        standalone = STANDALONE + (
+            'if ! alert_issue_action_in_vocabulary "$alert_issue_action" '
+            '"$ALERT_ISSUE_ACTION_VOCABULARY"; then\n'
+            "  exit 1\n"
+            "fi\n"
+        )
+        self.assertNotEqual(standalone, STANDALONE)  # the mutation applied
+        violations = gate.check_all(_tree(standalone=standalone))
+        self.assertTrue(
+            any(
+                "2 alert_issue_action_in_vocabulary calls" in v
+                for v in violations
+            ),
+            violations,
+        )
+
+    def test_standalone_guard_naming_undefined_constant_fails(self) -> None:
+        # A standalone call naming a constant the file does not define:
+        # the guard would compare against an empty vocabulary and
+        # refuse every value at run time (the primary pair's
+        # test_guard_naming_undefined_constant_fails direction, on the
+        # standalone site's own census arm).
+        standalone = STANDALONE.replace(
+            '"$ALERT_ISSUE_ACTION_VOCABULARY"; then',
+            '"$MISSING_ACTION_VOCABULARY"; then',
+            1,
+        )
+        self.assertNotEqual(standalone, STANDALONE)  # the mutation applied
+        violations = gate.check_all(_tree(standalone=standalone))
+        self.assertTrue(
+            any(
+                "names MISSING_ACTION_VOCABULARY" in v
+                for v in violations
+            ),
+            violations,
+        )
+        # The orphaned ALERT_ISSUE constant fails the census too, in
+        # the other direction.
+        self.assertTrue(
+            any(
+                "ALERT_ISSUE_ACTION_VOCABULARY constant has no"
+                in v
+                for v in violations
+            ),
+            violations,
+        )
+
     def test_standalone_walk_lost_whole_comparison_fails(self) -> None:
         # The metacharacter hole in the standalone walk: a globbing
         # comparison instead of the exact-string test.
