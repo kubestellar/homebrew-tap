@@ -179,10 +179,20 @@ If only the URL or SHA256 is wrong (e.g., a GoReleaser naming glitch):
    # Update url and sha256 for the affected platform(s)
    ```
 
-4. Verify locally:
+4. Verify locally. Homebrew resolves formula arguments by *name*, not
+   by file path (Homebrew's `Formulary` has refused path arguments
+   since its "Require explicit private package source loading" change
+   of 2026-11-09: a `.rb` path prints `Loading formulae from paths or
+   URLs is not supported; use a formula name.` and loads nothing), so
+   point the commands at the edited checkout through the tap name.
+   With this checkout registered as the local tap —
+   `brew tap kubestellar/tap "$(pwd)"` run from the checkout's root
+   (the two-argument form clones through any transport git handles,
+   a local path included), or with the files edited in place in an
+   existing `$(brew --repository kubestellar/tap)/Formula/` clone:
    ```bash
-   brew fetch --formula Formula/<formula-name>.rb
-   brew install --formula Formula/<formula-name>.rb
+   brew fetch --formula kubestellar/tap/<formula-name>
+   brew install --formula kubestellar/tap/<formula-name>
    ```
 
 5. Commit, push, and open a PR.
