@@ -244,8 +244,7 @@ wording in the same change.
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all six detector windows the summary step wires plus the
-stranded-check window's record-side legs (issue
+carries all seven detector windows the summary step wires (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
@@ -261,42 +260,48 @@ measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
 `alert_failure_status: query_error`,
-`stuck_status: query_error` or
-`event_caller_status: query_error` is a dead query on that leg (the
+`stuck_status: query_error`,
+`event_caller_status: query_error` or
+`stranded_check_status: query_error` is a dead query on that leg (the
 record's
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero,
 `alert_failure_status: failing`,
-`stuck_status: stuck` or
-`event_caller_status: detected` on a green job is the canary
+`stuck_status: stuck`,
+`event_caller_status: detected` or
+`stranded_check_status: stranded` on a green job is the canary
 working — the
 tracker the detected step filed is the alarm. **The summary step binds
-all eighteen detector legs** (the workflow half of #978 and its
+all twenty-one detector legs** (the workflow half of #978 and its
 successors: the weekly step writes its
 `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
 before its alarm branch, and the summary step's `env:` binds
 `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids, plus
 the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
 `CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*` wired
-by #1066, #1030/#1039 and #1076, and the event-caller legs
-`EVENT_CALLER_*` wired by #1112), so a leg
+by #1066, #1030/#1039 and #1076, the event-caller legs
+`EVENT_CALLER_*` wired by #1112, and the stranded-check legs
+`STRANDED_CHECK_*` wired by the `Check for stranded checks`
+step), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
 
-**The stranded-check legs are record-side only**: the mode behind
+**The stranded-check legs are wired**: the mode behind
 them (`stranded-check-count`, the 19th triage step's detector) is
-landed and tested, but no canary step invokes it yet — the
-`Check for stranded checks` step waits on a workflows-capable lane
-(the parked workflow half), so the summary step binds nothing and
-every wired run reads `stranded_check_*: "unknown"` until it lands.
-The legs landed first so the binding that step will supply is
-already held to the vocabulary and coherence guards (case 21 of
+landed, tested, and invoked by the canary's `Check for stranded
+checks` step, whose outputs the summary step binds as
+`STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
+`STRANDED_CHECK_ACTION` — so a wired run reads the measured
+window: `stranded_check_status: "stranded"` on a green canary is
+the canary working (the tracker the step filed is the alarm) and
+`stranded_check_status: "query_error"` a dead query the summary
+step re-surfaces. The legs landed first, held to the vocabulary
+and coherence guards (case 21 of
 `scripts/test_workflow_failure_notify_canary_summary.sh`), the same
 record-side-first order the stuck, alert-health and event-caller
-families took;
-`scripts/test_canary_summary_stranded_wiring_doc_drift.py` holds
-this paragraph to the unwired state in both directions, and the
-wiring PR flips it with the step.
+families took; `scripts/test_canary_summary_stranded_wiring_doc_drift.py`
+held this paragraph to the unwired state in both directions and the
+wiring PR flipped it with the step.
 
 **The stuck arm's action leg** (`stuck_action`, the console #25766
 record-contract class, this repository's 6th sibling instance): the

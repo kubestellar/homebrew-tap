@@ -70,25 +70,23 @@
 #     a page-cap-exhausted walk, with NO count line, so a dead query
 #     can never read as a clean window - the same dead-query-reds-
 #     the-detector polarity every mode in this script carries.
-#     The workflow half is parked for a workflows-capable lane or a
-#     maintainer (this lane's token cannot push workflow files): a
-#     `Check for stranded checks` step of `alert-canary.yml` reading
-#     the count and filing the tracker, with `STRANDED_CHECK_*` legs
-#     in the CANARY_SUMMARY record. The record half HAS landed: the
+#     The workflow half is landed: the `Check for stranded checks`
+#     step of `alert-canary.yml` reads the count (this mode) and
+#     files the tracker, with STRANDED_CHECK_STATUS /
+#     STRANDED_CHECK_RUN_COUNT / STRANDED_CHECK_ACTION legs in the
+#     CANARY_SUMMARY record. The record half landed first: the
 #     canary-summary mode of scripts/workflow_failure_notify.sh
-#     reads STRANDED_CHECK_STATUS / STRANDED_CHECK_RUN_COUNT /
-#     STRANDED_CHECK_ACTION (each defaulting to the literal unknown,
+#     reads the three legs (each defaulting to the literal unknown,
 #     guarded by the vocabulary and status/count and status/action
 #     coherence checks the stuck legs established, case 21 of
-#     scripts/test_workflow_failure_notify_canary_summary.sh), so
-#     the wiring PR inherits a tested contract instead of inventing
-#     one - the record-side-first order every window family took,
-#     held to the unwired state in both directions by
-#     scripts/test_canary_summary_stranded_wiring_doc_drift.py.
+#     scripts/test_workflow_failure_notify_canary_summary.sh), the
+#     record-side-first order every window family took;
+#     scripts/test_canary_summary_stranded_wiring_doc_drift.py held
+#     the unwired state in both directions until the step landed.
 #     scripts/test_script_docstring_
-#     wiring_doc_drift.py holds this header to the parked state in
-#     both directions until it lands, and the landing PR flips the
-#     header with it. The structural fix landed as PR #1159
+#     wiring_doc_drift.py holds this header to the landed state in
+#     both directions, and the landing PR flipped the header with
+#     it. The structural fix landed as PR #1159
 #     (issue #1158): pr-verifier.yml's group is keyed on the PR
 #     number, so future bursts no longer cancel across PRs; this
 #     mode remains the coverage for the class (a re-introduced

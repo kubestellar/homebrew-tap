@@ -564,8 +564,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all six detector windows the summary step
-  wires, plus the stranded-check window's record-side legs** (issue
+  line. **The record carries all seven detector windows the summary
+  step wires** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
   patrol): one canary run measures the alert-liveness window
@@ -584,7 +584,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   half whose workflow binding landed with #1112), and the
   stranded-check window (`stranded_check_status`/
   `stranded_check_run_count`/`stranded_check_action`, the #1147
-  folded finding's record half landed record-side first), each
+  folded finding's record half whose workflow binding landed with
+  the `Check for stranded checks` step), each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
@@ -595,32 +596,30 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `stuck_status: query_error` - the summary step re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
-  eighteen detector legs** (the workflow half of #978 and its
+  twenty-one detector legs** (the workflow half of #978 and its
   successors: the weekly step writes its `$GITHUB_OUTPUT` tally, the
   stuck step captures `status=`/`count=` before its alarm branch,
   and the summary step's `env:` binds
   `WEEKLY_*`/`STUCK_*`/`PATROL_LIVENESS` from those step ids, plus
   the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
   `CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*`
-  wired by #1066, #1030/#1039 and #1076, and the event-caller legs
-  `EVENT_CALLER_*` wired by #1112), so a
+  wired by #1066, #1030/#1039 and #1076, the event-caller legs
+  `EVENT_CALLER_*` wired by #1112, and the stranded-check legs
+  `STRANDED_CHECK_*` wired by the `Check for stranded checks`
+  step), so a
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
-  The `stranded_check_status`/`stranded_check_run_count`/`stranded_check_action`
-  legs are record-side only: the summary
-  step does not yet bind them, because the stranded-check-count
-  mode's step (the #1147 folded finding's parked workflow half)
-  waits on a workflows-capable lane - the legs landed first so the
-  binding that step will supply is already held to the vocabulary
-  and coherence guards (case 21 of
-  `scripts/test_workflow_failure_notify_canary_summary.sh`), the
-  same record-side-first order the stuck, alert-health and
-  event-caller families took, and
-  `scripts/test_canary_summary_stranded_wiring_doc_drift.py` holds
-  this paragraph to the unwired state in both directions.
+  The `stranded_check_status`/`stranded_check_run_count`/
+  `stranded_check_action` legs (the #1147 folded finding, whose
+  record half landed record-side first as PR #1173) are bound by
+  the `Check for stranded checks` step the workflows lane landed -
+  the record-side-first order the stuck, alert-health and
+  event-caller families took, closed when the wiring flipped
+  `scripts/test_canary_summary_stranded_wiring_doc_drift.py`.
   The canary's detector steps (alert-liveness, alert-failure,
-  patrol-liveness, weekly-stale, stuck, event-caller) each carry
+  patrol-liveness, weekly-stale, stuck, event-caller,
+  stranded-check) each carry
   `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the
@@ -1446,21 +1445,20 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   the repository owner would query the wrong owner and silently drop
   the strand), and an octal-shaped or zero
   `STRANDED_CHECK_WINDOW_HOURS` is rejected loudly rather than
-  octal-read by the arithmetic. The workflow half is
-  parked for a workflows-capable lane or a maintainer (this lane's
-  token cannot push workflow files): a `Check for stranded checks`
-  step of `alert-canary.yml` reading the count and filing on a
-  detected window, with `STRANDED_CHECK_*` legs in the summary
-  record. The record half has landed: the `canary-summary` mode
-  reads `STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
-  `STRANDED_CHECK_ACTION` (each defaulting to the literal `unknown`,
-  guarded by the vocabulary and status/count and status/action
-  coherence checks the stuck legs established, case 21 of
-  `scripts/test_workflow_failure_notify_canary_summary.sh`), so the
-  binding the step will supply is already held to a tested contract
-  - the record-side-first order every window family took.
-  `scripts/test_stranded_check_wiring_doc_drift.py` holds
-  both docs to the unwired state in both directions until it lands,
+  octal-read by the arithmetic. The workflow half is landed: the
+  `Check for stranded checks` step of `alert-canary.yml` reads the
+  count (the tested stranded-check-count mode) and files on a
+  detected window, with `STRANDED_CHECK_STATUS`/
+  `STRANDED_CHECK_RUN_COUNT`/`STRANDED_CHECK_ACTION` legs in the
+  summary record (the record half landed first: the
+  `canary-summary` mode reads the three legs, each defaulting to
+  the literal `unknown`, guarded by the vocabulary and
+  status/count and status/action coherence checks the stuck legs
+  established, case 21 of
+  `scripts/test_workflow_failure_notify_canary_summary.sh`), the
+  record-side-first order every window family took.
+  `scripts/test_stranded_check_wiring_doc_drift.py` held both docs
+  to the unwired state in both directions until the step landed,
   and the mode header is held by the fourth site of
   `scripts/test_script_docstring_wiring_doc_drift.py` (the #1152
   class's pin). The manual triage shape is the runbook's 19th

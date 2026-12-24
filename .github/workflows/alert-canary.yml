@@ -519,6 +519,81 @@ jobs:
           echo "stuck_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Check for stranded checks
+        # The stranded-check leg (issue #1147's folded finding, the
+        # detection half of #1158, the workflow half the
+        # stranded-check-count mode landed without - the mode landed
+        # as PR #1160, its record legs as PR #1173, both record-side
+        # first): a cancelled `pull_request_target` run that is the
+        # newest run of its (workflow, head-branch) pair on a branch
+        # whose PR is still open strands the PR-gating check that run
+        # would have produced, and no conclusion- or age-based
+        # detector can see it - a cancelled run has no conclusion the
+        # failure arms read, and it satisfies every age window as
+        # fresh. The count comes from the tested
+        # stranded-check-count mode of
+        # scripts/startup_failure_patrol.sh (its 26-hour window is
+        # the mode's own default; STRANDED_CHECK_WINDOW_HOURS
+        # overrides it), with the same capture-then-branch read and
+        # exit contract the stuck step carries: 0 on a successful
+        # query whether the count is zero or non-zero (the alarm
+        # branch belongs to this step), 1 on a failed or unparsable
+        # query, which under this step's default `bash -e` reds the
+        # canary instead of reading as a clean window.
+        # Guard (issue #987): same independence property as the steps
+        # above - this step's alarm exit 1 by design must not suppress
+        # the summary step's measurement below.
+        # The status/count outputs are the record's stranded_check
+        # legs (the #1173 record half's workflow binding): written
+        # before the alarm branch so a detected or dead state still
+        # reaches the summary step below (the same write-ahead rule
+        # the stuck step's legs carry). The dead-query arm writes
+        # status=query_error before its exit 1 and writes no action
+        # (only 'unknown' describes a query that died before any
+        # branch ran; the mode's coherence guard requires exactly
+        # that literal there).
+        # The stranded_check_action output is the arm's action leg
+        # (the #1019 record contract): 'none' on the measured-clean
+        # exit, 'comment'/'issue' before the alarm branch's two
+        # filings, each write ahead of the exit or gh call it
+        # precedes so it survives into steps.stranded-check.outputs.
+        id: stranded-check
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ! COUNT=$(scripts/startup_failure_patrol.sh stranded-check-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          COUNT=${COUNT#run_count=}
+          echo "Stranded checks in the window: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "stranded_check_action=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=stranded" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          WORKFLOW_NAME="stranded checks from cancelled runs"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks; the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
+          BODY="A PR-gating check is stranded by a cancelled \`pull_request_target\` run (${COUNT} strand(s) in the 26-hour window): the cancelled run is the newest run of its (workflow, head-branch) pair on a branch whose PR is still open, so the check it never produced holds the merge pending with no failure any conclusion-based detector can see. Find the strands: \`gh api \"repos/$REPOSITORY/actions/runs?event=pull_request_target&created=<26h-ago>..now&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .head_branch, .conclusion] | @tsv'\`, resolve each cancelled newest pair's open PR (\`gh api \"repos/$REPOSITORY/pulls?head=<owner>:<branch>&state=open\"\`), then clear one of three ways: re-run the cancelled run (\`gh run rerun <id>\`, a maintainer step - agent tokens are denied the Actions write endpoints), push to the branch, or edit the PR itself (any \`pull_request_target\` activity supersedes the cancelled run as the pair's newest). See runbooks/scheduled-workflow-failure.md, the stranded-check class section."
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "stranded_check_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
+          exit 1
+
       - name: Check for event-caller startup failures
         # The event-caller leg (issue #1108's workflow half,
         # widened to seven members by #1132's event-scoped
@@ -692,6 +767,20 @@ jobs:
           EVENT_CALLER_STATUS: ${{ steps.event-caller.outputs.status || 'unknown' }}
           EVENT_CALLER_RUN_COUNT: ${{ steps.event-caller.outputs.count || 'unknown' }}
           EVENT_CALLER_ACTION: ${{ steps.event-caller.outputs.event_caller_action || 'unknown' }}
+          # The stranded-check window's record legs (the #1147 folded
+          # finding's workflow half, the record half's binding - the
+          # #1173 legs landed record-side first): what the
+          # stranded-check step measured about the cross-PR
+          # cancellation window and DID about a detected one - the
+          # absent binding is the literal 'unknown', never a
+          # clean-looking value (the absent-measurement polarity
+          # every leg carries). Key-name mapping: the step writes
+          # status, count and stranded_check_action (bare), while the
+          # mode's env contract names are STRANDED_CHECK_STATUS /
+          # STRANDED_CHECK_RUN_COUNT / STRANDED_CHECK_ACTION.
+          STRANDED_CHECK_STATUS: ${{ steps.stranded-check.outputs.status || 'unknown' }}
+          STRANDED_CHECK_RUN_COUNT: ${{ steps.stranded-check.outputs.count || 'unknown' }}
+          STRANDED_CHECK_ACTION: ${{ steps.stranded-check.outputs.stranded_check_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the
