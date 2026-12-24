@@ -584,6 +584,60 @@ class RecordSideClauseSiteTests(unittest.TestCase):
             violations,
         )
 
+    def test_mapped_prefix_uses_the_window_name_map(self) -> None:
+        # The mapped shape (STRANDED_CHECK -> stranded-check, the
+        # #1173 landing's real spelling): a record-side family whose
+        # prefix the name map carries must resolve through the map,
+        # not the family-token fallback, so the docs' clause names the
+        # window ("stranded-check") the map holds - the true-path
+        # complement of the unmapped case above, added when the
+        # stranded-check wiring retired the real tree's only
+        # record-side family and with it the real-tree pass that
+        # exercised this arc.
+        mode = MODE_SCRIPT.replace(
+            'other_status="${OTHER_STATUS:-unknown}"',
+            'other_status="${OTHER_STATUS:-unknown}"\n'
+            'stranded_check_status="${STRANDED_CHECK_STATUS:-unknown}"',
+            1,
+        ).replace(
+            '  other_status:str="${other_status}" \\',
+            '  other_status:str="${other_status}" \\\n'
+            '  stranded_check_status:str="${stranded_check_status}" \\',
+            1,
+        )
+        ledger = {
+            "STRANDED_CHECK_STATUS": [
+                {"site": "workflow-env", "reason": "record-side first"}
+            ]
+        }
+        slo = SLO_DOC.replace(
+            "The record carries all three detector windows and the summary step",
+            "The record carries all three detector windows plus the "
+            "stranded-check window's record-side legs and the summary step",
+            1,
+        )
+        runbook = RUNBOOK_PAGE.replace(
+            "carries all three detector windows the run measured.",
+            "carries all three detector windows the run measured plus "
+            "the stranded-check window's record-side legs.",
+            1,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _Tree(root, SUMMARY_STEP, mode)
+            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            (root / "runbooks" / "scheduled-workflow-failure" / "README.md").write_text(
+                runbook, encoding="utf-8"
+            )
+            (root / "scripts" / "canary-summary-leg-ledger.json").write_text(
+                json.dumps(ledger), encoding="utf-8"
+            )
+            violations = gate.check_all(root)
+            self.assertFalse(
+                any("record-side" in v for v in violations),
+                violations,
+            )
+
 
 
 

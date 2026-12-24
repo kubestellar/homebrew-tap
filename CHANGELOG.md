@@ -1380,6 +1380,31 @@ drift directions before landing.
   does.
 - The action-vocabulary derivation gate (`scripts/check_action_vocabulary_derivation.py`, issue #1192 landed by #1193) gained its CI wiring: a `Check canary-summary action guards derive from their vocabularies` step in `actionlint.yml`'s `workflow-paths` job, beside the canary-summary leg-set gate, so a guard reverted to a hand-copied case spelling reddens the PR's `path filters cover invoked files` check instead of waiting for the daily `validate-formulae` unittest discovery. This is the workflow half of issue #1194 (its repo-side doc-drift suite landed in #1197); the three doc sites that carried the unwired wording - CONTRIBUTING.md's local-gates entry, `docs/slo.md`'s CANARY_SUMMARY action-leg entry and the failure runbook's triage step 21 - flipped to the wired state in the same change, as `scripts/test_check_action_vocabulary_derivation_doc_drift.py` requires.
 - The Node arm of `Validate Formulae` (the `test_jscpd_ratchet.mjs` regression step) now runs under Node's built-in test-runner coverage with a 100% line/branch ratchet over `scripts/*.mjs`, closing the wiring half of #1177 that PR #1178's scripts half left unwired; the Python and shell arms already carried their own floors.
+- `alert-canary.yml`: the `Check for stranded checks` step (the
+  #1147 folded finding's workflow half, the wiring the
+  `stranded-check-count` mode landed without): invokes the tested mode
+  daily with the same capture-then-branch read the stuck step carries
+  (0 on a clean window, 1 on a dead or unparsable query so a dead
+  query reds the canary), files the deduplicated
+  `Workflow failure: stranded checks from cancelled runs` tracker on
+  a detected window through the shared `file-alarm` mode, and writes
+  `status`/`count`/`stranded_check_action` outputs the summary step
+  binds as the `STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
+  `STRANDED_CHECK_ACTION` legs - so the canary's one grep-able
+  `CANARY_SUMMARY` line carries the cross-PR cancellation window it
+  has read `unknown` since the legs landed record-side first (PR
+  #1173). The same change retires the three legs'
+  `canary-summary-leg-ledger.json` exemptions, flips
+  `STRANDED_CHECK_LEGS_WIRED` to True in
+  `scripts/test_canary_summary_stranded_wiring_doc_drift.py`, rewrites
+  the four parked-wording sites (docs/slo.md's two entries, the
+  runbook README's canary section, the 19th triage step's paragraph,
+  and the mode's own header) to the wired statement, updates the two
+  prose integers the derivation gate now derives (six -> seven
+  windows, eighteen -> twenty-one legs), widens that gate's claim
+  regexes and `WORD_TO_INT` to accept the hyphenated twenty-one, and
+  adds the mapped-prefix record-side test that keeps the gate at 100%
+  coverage once the real tree's only record-side family retires.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

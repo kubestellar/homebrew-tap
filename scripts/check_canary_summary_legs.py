@@ -198,10 +198,10 @@ RUNBOOK_PAGES_DIR = "runbooks/scheduled-workflow-failure"
 # restated as "all 18" lands in the unknown-integer-word arm with its
 # restatement guidance rather than reading as a dropped claim.
 WINDOW_CLAIM_RE = re.compile(
-    r"carries\s+all\s+([a-z0-9]+)\s+detector\s+windows"
+    r"carries\s+all\s+([a-z0-9-]+)\s+detector\s+windows"
 )
 BOUND_LEGS_CLAIM_RE = re.compile(
-    r"binds\s+all\s+([a-z0-9]+)\s+detector\s+legs"
+    r"binds\s+all\s+([a-z0-9-]+)\s+detector\s+legs"
 )
 
 # --- The sixth site: the record-side window families (issue #1184) ---
@@ -263,8 +263,11 @@ _LEG_MEASUREMENT_SUFFIXES = (
 
 # The integer words the docs may state, per the house prose style
 # (spelled-out integers through twenty, the range the record's counts
-# live in). An integer word outside the map fails as an unknown claim
-# rather than silently passing.
+# live in, plus the hyphenated compounds twenty-one through
+# twenty-nine the stranded-check wiring pushed the bound-leg count
+# into - 21 legs as of that landing, so a claim past twenty is no
+# longer hypothetical). An integer word outside the map fails as an
+# unknown claim rather than silently passing.
 WORD_TO_INT = {
     word: value
     for value, word in enumerate(
@@ -277,6 +280,13 @@ WORD_TO_INT = {
         start=0,
     )
 }
+WORD_TO_INT.update(
+    {
+        f"twenty-{word}": 20 + value
+        for word, value in WORD_TO_INT.items()
+        if 1 <= value <= 9
+    }
+)
 
 
 def leg_family(leg: str) -> str:

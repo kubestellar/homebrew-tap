@@ -57,14 +57,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 SLO_DOC = REPO_ROOT / "docs" / "slo.md"
 
-# The recorded wiring state (#25697 convention): False until the
-# workflow half lands - a `Check for stranded checks` step invokes
+# The recorded wiring state (#25697 convention): True since the
+# workflow half landed - the `Check for stranded checks` step invokes
 # startup_failure_patrol.sh stranded-check-count and the summary step
 # binds all three STRANDED_CHECK_* env vars from the stranded-check
 # step's outputs. If the bindings are ever lost or a leg renamed, this
 # constant disagrees with the tree and the suite fails here in both
 # directions, so the recorded state cannot silently rot.
-STRANDED_CHECK_LEGS_WIRED = False
+STRANDED_CHECK_LEGS_WIRED = True
 
 _SUMMARY_STEP_NAME = "- name: Emit canary CI-observability summary"
 _STRANDED_STEP_NAME = "- name: Check for stranded checks"

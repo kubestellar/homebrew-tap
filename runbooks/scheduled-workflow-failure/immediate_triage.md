@@ -363,23 +363,21 @@
    strand. An octal-shaped or zero `STRANDED_CHECK_WINDOW_HOURS` is
    rejected loudly (bash's arithmetic reads a leading-zero literal as
    octal, which would leave the since-bound empty and the query
-   unbounded — a false all-clear). The workflow half is parked for a
-   workflows-capable lane or a maintainer (this lane's token cannot
-   push workflow files): a `Check for stranded checks` step of
-   `alert-canary.yml` reading the count and filing on a detected
-   window, with `STRANDED_CHECK_*` legs in the `CANARY_SUMMARY`
-   record. The record half has landed: the `canary-summary` mode
-   reads `STRANDED_CHECK_STATUS`/`STRANDED_CHECK_RUN_COUNT`/
-   `STRANDED_CHECK_ACTION` (each defaulting to the literal `unknown`
-   until the step lands, guarded by the vocabulary and coherence
+   unbounded — a false all-clear). The workflow half is landed: the
+   `Check for stranded checks` step of `alert-canary.yml` reads the
+   count (the tested `stranded-check-count` mode) and files on a
+   detected window, with `STRANDED_CHECK_STATUS`/
+   `STRANDED_CHECK_RUN_COUNT`/`STRANDED_CHECK_ACTION` legs in the
+   `CANARY_SUMMARY` record (the record half landed first: the
+   `canary-summary` mode reads the three legs, each defaulting to
+   the literal `unknown`, guarded by the vocabulary and coherence
    checks the stuck legs established, case 21 of
-   `scripts/test_workflow_failure_notify_canary_summary.sh`), so
-   the wiring PR inherits a tested contract instead of inventing one
-   - the record-side-first order every window family took, held to
-   the unwired state in both directions by
-   `scripts/test_canary_summary_stranded_wiring_doc_drift.py`.
-   The by-hand backstop works between schedules from the day
-   the script half merges:
+   `scripts/test_workflow_failure_notify_canary_summary.sh`), the
+   record-side-first order every window family took;
+   `scripts/test_canary_summary_stranded_wiring_doc_drift.py` held
+   the unwired state in both directions until the step landed.
+   The by-hand backstop still works between schedules for a
+   window the daily cadence may miss:
 
    ```bash
    REPOSITORY=kubestellar/homebrew-tap bash scripts/startup_failure_patrol.sh stranded-check-count
