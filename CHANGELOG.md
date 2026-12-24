@@ -1367,6 +1367,17 @@ drift directions before landing.
   triage step 20) so the next cycle's responder runs it instead of
   hand-editing.
 - CONTRIBUTING.md's local-gates block now reproduces the `Validate Formulae` job's Node regression-suite step (`node --test scripts/test_jscpd_ratchet.mjs`, 29 tests) alongside the Python, shell, and gate commands it already listed, so a contributor reproducing the required check locally no longer misses one of the job's steps.
+- The action-vocabulary derivation gate (issue #1192, landed by #1193)
+  gained the wiring doc-drift suite every sibling gate in its family
+  carries (issue #1194's repo-side half):
+  `scripts/test_check_action_vocabulary_derivation_doc_drift.py` pins
+  CONTRIBUTING.md's local-gates entry, `docs/slo.md`'s CANARY_SUMMARY
+  action-leg entry and the failure runbook's triage step 21 to
+  `actionlint.yml`'s actual wiring state in both directions - while no
+  executed line runs the gate, all three must keep the
+  daily-discovery-only wording; the PR that lands the workflow step
+  must flip them in the same change, and this suite goes red until it
+  does.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
