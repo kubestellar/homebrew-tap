@@ -66,7 +66,11 @@ bash scripts/run_shell_tests.sh
 # "unit tests + drift check": all scripts/test_jscpd_ratchet.mjs Node
 # regression tests (29 tests, Node's built-in runner; no package.json
 # and no dependency to install - the suite puts a fake `npx` on PATH)
-node --test scripts/test_jscpd_ratchet.mjs
+# + the coverage ratchet the workflow step enforces (100% line/branch
+# over scripts/*.mjs, matching the Python and shell arms; the
+# --test-coverage-include-all form is deliberately absent - a bad
+# option on Node 22, present on Node 26+)
+node --test --experimental-test-coverage --test-coverage-include='scripts/*.mjs' --test-coverage-exclude='**/test_*' --test-coverage-lines=100 --test-coverage-branches=100 scripts/test_jscpd_ratchet.mjs
 
 # "unit tests + drift check": duplication ratchet (fails only above jscpd-baseline.json)
 node scripts/jscpd-ratchet.mjs
