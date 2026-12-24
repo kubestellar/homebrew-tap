@@ -3619,6 +3619,23 @@ branch coverage and the ungated binding in both directions.
   unchanged (the full canary-summary behavior suite passes
   unmodified).
 - Fixed `scripts/alert_issue_summary.sh`'s `ALERT_ISSUE_ACTION` guard hand-copying its vocabulary twice with no constant to derive from (issue #1202, the #1192 derivation-gap class in the alert-issue family): the case arm and the refusal message were two independent copies of `comment|issue|none|unknown` that could silently drift apart, and a widened or narrowed spelling was invisible to every gate. The guard now derives from a script-local `ALERT_ISSUE_ACTION_VOCABULARY` constant through an exact-string membership walk (the same shape as `notify_lib.sh`'s `in_action_vocabulary`), and the refusal message interpolates the constant. `scripts/check_action_vocabulary_derivation.py`'s census now covers this site as a second lib/site pair, with red-first regression cases in `scripts/test_check_action_vocabulary_derivation.py` (pre-fix hand-copied guard, diverged message hand-copy, orphaned constant, lost whole-member comparison, missing file), and the behavior suite's refusal grep pins the full member list instead of the prefix alone.
+- `runbooks/scheduled-workflow-failure.md`: the split runbook's
+  redirect stub now resolves the event-caller class section and the
+  stranded-check class section, the two canary alarm-body pointers
+  that dangled since their landings (#1112 and #1210) - a responder
+  following either alarm body's "See
+  runbooks/scheduled-workflow-failure.md, the <subject> class
+  section." pointer landed on a page that named neither their
+  section nor the page holding it, the exact #1055 finding the
+  stuck alarm's pointer carried before its fix. Both sections
+  already existed (the 18th and 19th numbered triage steps of
+  `immediate_triage.md`); only the stub's one-hop resolution was
+  missing. `scripts/test_alarm_pointer_stub_resolution_doc_drift.py`
+  pins both pointers to their stub resolution lines and their target
+  sections in both directions (a reworded or dropped pointer trips
+  the state-decided test; a stub line that outlives its section's
+  move fails the resolved-page check), so the third alarm of the
+  family cannot ship the same dangling pointer again (issue #1211).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

@@ -21,3 +21,15 @@ The historical anchor links into this file resolve on the split pages:
   Immediate Triage page:
   [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
   its 17th numbered step.
+- the event-caller class section (the event-caller alarm body's
+  pointer, "See runbooks/scheduled-workflow-failure.md, the
+  event-caller class section.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 18th numbered step.
+- the stranded-check class section (the stranded-check alarm body's
+  pointer, "See runbooks/scheduled-workflow-failure.md, the
+  stranded-check class section.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 19th numbered step.
