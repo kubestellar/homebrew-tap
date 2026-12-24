@@ -3636,6 +3636,11 @@ branch coverage and the ungated binding in both directions.
   the state-decided test; a stub line that outlives its section's
   move fails the resolved-page check), so the third alarm of the
   family cannot ship the same dangling pointer again (issue #1211).
+- `docs/slo.md`: the seven event-triggered reusable-caller gap entry's
+  heading still read "(script half landed, unwired)" after the #1110
+  wiring landed; it now reads "(script half landed, now wired)",
+  matching the weekly-stale sibling entry's wording for the same state
+  (the body already said "The workflow half has landed too").
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
