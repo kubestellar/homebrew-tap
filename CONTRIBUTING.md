@@ -95,17 +95,16 @@ python3 scripts/check_formula_currency.py --check kubestellar/homebrew-tap
 # (issue #1184, the sixth site)
 python3 scripts/check_canary_summary_legs.py
 
-# "unit tests + drift check": action-vocabulary derivation (issue
-# #1192): the canary-summary action guards must derive from their
+# "lint workflows" (actionlint.yml): action-vocabulary derivation
+# (issue #1192, the step named "Check canary-summary action guards
+# derive from their vocabularies" in the workflow-paths job): the
+# canary-summary action guards must derive from their
 # *_ACTION_VOCABULARY constants through the shared
 # in_action_vocabulary helper (an exact-string membership walk over
 # the pipe-separated members - `case` cannot interpolate an
 # alternation); a guard reverted to a hand-copied case spelling, an
 # orphaned constant, or a call naming the wrong leg's constant fails
-# in both directions. No workflow step runs it (its live surface is
-# its suite's real-repo test in the daily validate-formulae unittest
-# discovery, the #1042-before-wiring shape), so this local command
-# is how a red banner is reproduced.
+# in both directions.
 python3 scripts/check_action_vocabulary_derivation.py
 
 # "Verify PR Title" (pr-verifier.yml): same check the PR gate runs

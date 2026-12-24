@@ -709,13 +709,25 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   enforces; before that derivation the guards hand-copied the
   spellings into `case` arms and the widening direction (a typo'd
   member admitted to a spelling) was invisible to every gate.
-  `scripts/check_action_vocabulary_derivation.py` (tested in
-  `scripts/test_check_action_vocabulary_derivation.py`, which runs
-  in the daily `validate-formulae` unittest discovery) fails with an
+  `scripts/check_action_vocabulary_derivation.py` fails with an
   `action-vocabulary derivation gate: FAIL` banner when a guard
   reverts to a hand-copied spelling, a constant loses its guard, or
-  a call names the wrong leg's constant; the runbook's "Immediate
-  Triage" step 21 names the banner and the remedy. The same family's
+  a call names the wrong leg's constant. The gate runs in
+  `actionlint.yml`'s `workflow-paths` job, in the step named
+  "Check canary-summary action guards derive from their
+  vocabularies" beside the canary-summary leg-set gate (the workflow
+  half of [issue
+  #1194](https://github.com/kubestellar/homebrew-tap/issues/1194),
+  whose repo-side doc-drift suite landed first), and its real-repo
+  test `scripts/test_check_action_vocabulary_derivation.py` runs in
+  the daily `validate-formulae` unittest discovery beside it. The
+  runbook's "Immediate Triage" step 21 names the banner and the
+  remedy, and this entry is held to the wiring by
+  `scripts/test_check_action_vocabulary_derivation_doc_drift.py`
+  (the same gate-family pin), so a re-homed or renamed gate, a doc
+  that claims the unwired gate as live CI coverage, or a wiring PR
+  that forgets the doc flip fails a test instead of leaving the docs
+  misstating CI behaviour. The same family's
   **patrol-liveness member**
   (`patrol_liveness_action`, the leg that says what the
   patrol-liveness arm did about the dead-patrol window it measured -
