@@ -461,10 +461,14 @@
    constants exist so the guards and the tests cannot drift apart,
    and the refusal message interpolates the constant, so a guard
    wider than its constant names a vocabulary it does not enforce.
-   The gate runs in the daily `validate-formulae` unittest discovery
-   through its real-repo test
-   (`scripts/test_check_action_vocabulary_derivation.py`), and a
-   local run —
+   This gate runs in `actionlint.yml`'s `workflow-paths` job (the
+   step named "Check canary-summary action guards derive from their
+   vocabularies", beside the canary-summary leg-set gate), so the
+   banner reddens that job on the PR that breaks the derivation;
+   its real-repo test
+   (`scripts/test_check_action_vocabulary_derivation.py`) also runs
+   in the daily `validate-formulae` unittest discovery, and a local
+   run —
    `python3 scripts/check_action_vocabulary_derivation.py` —
    reproduces the same banner. `case` cannot interpolate the
    constants' pipe-separated spelling (an unquoted expansion's `|`

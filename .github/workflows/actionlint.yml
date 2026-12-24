@@ -239,6 +239,21 @@ jobs:
         # script pushes immediately.
         run: python3 scripts/check_canary_summary_legs.py
 
+      - name: Check canary-summary action guards derive from their vocabularies
+        # Gate for #1192: the six canary-summary action guards must
+        # call the shared in_action_vocabulary helper with their own
+        # leg's *_ACTION_VOCABULARY constant - a guard reverted to a
+        # hand-copied case spelling (a typo'd member admitted to the
+        # spelling widens the guard while every behavior suite stays
+        # green), an orphaned constant, a guard naming another leg's
+        # constant, or a helper that stops comparing members whole
+        # all fail here, because the suites pin the spellings only
+        # spot-wise and nothing derived the guards from the constants
+        # before this gate. Also runs from its regression suite's
+        # real-repo test in validate-formulae.yml; this step covers
+        # main-side script pushes immediately.
+        run: python3 scripts/check_action_vocabulary_derivation.py
+
       - name: Emit CI-observability summary
         if: always()
         env:
