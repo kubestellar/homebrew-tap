@@ -3636,6 +3636,16 @@ branch coverage and the ungated binding in both directions.
   the state-decided test; a stub line that outlives its section's
   move fails the resolved-page check), so the third alarm of the
   family cannot ship the same dangling pointer again (issue #1211).
+- `runbooks/formula-rollback.md`: Option B's local-verification step
+  still taught `brew fetch --formula Formula/<name>.rb` /
+  `brew install --formula Formula/<name>.rb`, a path form Homebrew's
+  `Formulary` has refused since its "Require explicit private package
+  source loading" change of 2026-11-09 (a `.rb` path prints "Loading
+  formulae from paths or URLs is not supported; use a formula name."
+  and loads nothing). The step now registers the edited checkout as
+  the local tap (`brew tap kubestellar/tap "$(pwd)"`, the two-argument
+  form) and verifies through the tap-qualified name every other
+  command in the runbook already uses.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
