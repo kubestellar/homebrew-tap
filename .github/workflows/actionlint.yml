@@ -240,14 +240,19 @@ jobs:
         run: python3 scripts/check_canary_summary_legs.py
 
       - name: Check canary-summary action guards derive from their vocabularies
-        # Gate for #1192: the six canary-summary action guards must
-        # call the shared in_action_vocabulary helper with their own
-        # leg's *_ACTION_VOCABULARY constant - a guard reverted to a
-        # hand-copied case spelling (a typo'd member admitted to the
-        # spelling widens the guard while every behavior suite stays
-        # green), an orphaned constant, a guard naming another leg's
-        # constant, or a helper that stops comparing members whole
-        # all fail here, because the suites pin the spellings only
+        # Gate for #1192 (and #1202's alert-issue site): the six
+        # canary-summary action guards must call the shared
+        # in_action_vocabulary helper with their own leg's
+        # *_ACTION_VOCABULARY constant, and the standalone
+        # alert_issue_summary.sh guard must derive from its own
+        # script-local constant and walk with its refusal message
+        # interpolating it - a guard reverted to a hand-copied case
+        # spelling (a typo'd member admitted to the spelling widens
+        # the guard while every behavior suite stays green), an
+        # orphaned constant, a guard naming another leg's constant,
+        # a helper that stops comparing members whole, or a
+        # refusal message that hand-copies the member list all fail
+        # here, because the suites pin the spellings only
         # spot-wise and nothing derived the guards from the constants
         # before this gate. Also runs from its regression suite's
         # real-repo test in validate-formulae.yml; this step covers

@@ -98,13 +98,15 @@ assert_case "skipped-no-env-unknown" "skipped" "-" "unknown" 0
 
 # The off-vocabulary refusal: a typo'd action must refuse loudly with
 # exit 1 and NO record line (a typo cannot emit a record that reads
-# as a measured action).
+# as a measured action). The grep pins the FULL member list (issue
+# #1202): keying on the prefix alone left a widened or narrowed
+# vocabulary invisible to this suite.
 output=$(WORKFLOWS_DIR="$work_dir/workflows" JOB_NAME="alert-issue" JOB_STATUS="success" ALERT_ISSUE_ACTION="coment" "$SCRIPT" 2>&1)
 exit_code=$?
-if [ "$exit_code" -eq 1 ] && ! printf '%s' "$output" | grep -q '^ALERT_ISSUE_SUMMARY: {' && printf '%s' "$output" | grep -q "ALERT_ISSUE_ACTION must be one of"; then
+if [ "$exit_code" -eq 1 ] && ! printf '%s' "$output" | grep -q '^ALERT_ISSUE_SUMMARY: {' && printf '%s' "$output" | grep -q "ALERT_ISSUE_ACTION must be one of comment|issue|none|unknown"; then
   echo "OK (action-vocabulary-refusal)"
 else
-  echo "FAIL (action-vocabulary-refusal): expected exit=1, no record line, vocabulary diagnostic. Got: $output (exit=$exit_code)"
+  echo "FAIL (action-vocabulary-refusal): expected exit=1, no record line, full-member vocabulary diagnostic. Got: $output (exit=$exit_code)"
   fail_count=$((fail_count + 1))
 fi
 

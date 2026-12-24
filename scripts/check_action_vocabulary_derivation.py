@@ -47,10 +47,18 @@ import re
 import sys
 from pathlib import Path
 
-# The two files the derivation spans: the library that owns the
-# constants and the helper, and the mode that guards with them.
+# The file pairs the derivation spans. The primary pair is the library
+# that owns the constants and the helper, and the mode that guards
+# with them. The secondary pair (issue #1202) is the standalone
+# alert-issue summary script, which owns both halves script-locally
+# (constant, helper and guard in one file) because it sources only
+# lib_emit_summary.sh, not notify_lib.sh: its guard derives from its
+# own ALERT_ISSUE_ACTION_VOCABULARY constant through its own
+# script-local membership walk, the same #1192 derivation with a
+# different file topology.
 LIB_FILE = "scripts/notify-modes/notify_lib.sh"
 MODE_FILE = "scripts/notify-modes/canary-summary.sh"
+STANDALONE_FILE = "scripts/alert_issue_summary.sh"
 
 # A vocabulary constant: ``NAME='member|member|...'``.
 VOCAB_CONST_RE = re.compile(r"^([A-Z][A-Z0-9_]*_ACTION_VOCABULARY)='([^']+)'$", re.M)
@@ -58,6 +66,12 @@ VOCAB_CONST_RE = re.compile(r"^([A-Z][A-Z0-9_]*_ACTION_VOCABULARY)='([^']+)'$", 
 # A derived guard call: ``in_action_vocabulary "<var>" "$CONST"``.
 GUARD_CALL_RE = re.compile(
     r'in_action_vocabulary "(\$?\w+)" "\$([A-Z][A-Z0-9_]*_ACTION_VOCABULARY)"'
+)
+
+# A derived guard call in the standalone site: the script-local walk
+# carries the site's own prefix, the same shape under a different name.
+STANDALONE_GUARD_CALL_RE = re.compile(
+    r'alert_issue_action_in_vocabulary "(\$?\w+)" "\$([A-Z][A-Z0-9_]*_ACTION_VOCABULARY)"'
 )
 
 # The pre-fix shape the gate exists to refuse: a ``case`` arm spelling
@@ -68,9 +82,13 @@ GUARD_CALL_RE = re.compile(
 # *subsets* under a status pin - ``unknown|none``, ``unknown|issue|
 # comment`` - and never the full ordered member list), and it must
 # guard an ``_action`` variable (the status/count guards spell their
-# own vocabularies by hand and never carry _action).
+# own vocabularies by hand and never carry _action). The alternation
+# accepts either member order the two sites' constants carry (the
+# notify-modes family orders ``none|issue|comment`` first, the
+# alert-issue constant orders ``comment|issue|none`` first - the
+# #1202 site's historical spelling, preserved verbatim).
 HAND_COPIED_CASE_RE = re.compile(
-    r'case "\$\w*_action" in\s*\n\s*none\|issue\|comment[^)\n]*\)'
+    r'case "\$\w*_action" in\s*\n\s*(?:none\|issue\|comment|comment\|issue\|none)[^)\n]*\)'
 )
 
 # The helper's membership comparison: a whole-string test, never a
@@ -84,6 +102,18 @@ MEMBER_COMPARE_RE = re.compile(
 # The helper's IFS split over the pipe separator: the walk's source.
 MEMBER_SPLIT_RE = re.compile(
     r"in_action_vocabulary\(\) \{.*?local IFS='\|'.*?\n\}",
+    re.S,
+)
+
+# The standalone site's walk: the same whole-string comparison and
+# pipe split under the site's own function name.
+STANDALONE_MEMBER_COMPARE_RE = re.compile(
+    r'alert_issue_action_in_vocabulary\(\) \{.*?\[ "\$member" = "\$value" \].*?\n\}',
+    re.S,
+)
+
+STANDALONE_MEMBER_SPLIT_RE = re.compile(
+    r"alert_issue_action_in_vocabulary\(\) \{.*?local IFS='\|'.*?\n\}",
     re.S,
 )
 
@@ -183,6 +213,96 @@ def check_all(root: Path) -> list[str]:
                 "a guard reading one leg's binding against another "
                 "leg's vocabulary refuses legitimate values at run time"
             )
+
+    # The standalone alert-issue site (issue #1202): the same derivation
+    # with a different file topology - constant, walk and guard all in
+    # scripts/alert_issue_summary.sh, which sources only
+    # lib_emit_summary.sh, not notify_lib.sh. The pre-fix state the
+    # issue verified red-first was a hand-copied case spelling whose
+    # refusal message hand-copied the member list a second time, with
+    # no constant either copy derived from.
+    standalone_path = root / STANDALONE_FILE
+    if not standalone_path.is_file():
+        return violations + [
+            f"{STANDALONE_FILE}: missing (the standalone alert-issue site "
+            "this gate reads since issue #1202)"
+        ]
+    standalone_text = standalone_path.read_text(encoding="utf-8")
+    standalone_constants = vocab_constants(standalone_text)
+    standalone_calls = STANDALONE_GUARD_CALL_RE.findall(standalone_text)
+
+    if "alert_issue_action_in_vocabulary()" not in standalone_text:
+        violations.append(
+            f"{STANDALONE_FILE}: the alert_issue_action_in_vocabulary walk "
+            "is absent; the ALERT_ISSUE_ACTION guard derives from it "
+            "(issue #1202), so restoring a hand-copied case spelling "
+            "without restoring the walk breaks the guard at run time"
+        )
+    elif not STANDALONE_MEMBER_COMPARE_RE.search(standalone_text) or (
+        not STANDALONE_MEMBER_SPLIT_RE.search(standalone_text)
+    ):
+        violations.append(
+            f"{STANDALONE_FILE}: the alert_issue_action_in_vocabulary walk "
+            "no longer compares members whole (an exact-string test of the "
+            "member against the value over the pipe-separated split); a "
+            "globbing or partial comparison re-opens the metacharacter "
+            "hole the exact-string walk closes"
+        )
+
+    # Guard shape: no hand-copied case spelling may remain for the
+    # action variable (the pre-fix #1202 state).
+    for match in HAND_COPIED_CASE_RE.finditer(standalone_text):
+        line = standalone_text[: match.start()].count("\n") + 1
+        violations.append(
+            f"{STANDALONE_FILE}:{line}: a hand-copied case spelling guards "
+            "an action variable instead of deriving from its "
+            "*_ACTION_VOCABULARY constant through "
+            "alert_issue_action_in_vocabulary; a widened or narrowed "
+            "spelling there is invisible to every behavior suite "
+            "(issues #1192/#1202's verified red-first class)"
+        )
+
+    # Census, both directions, over the standalone site's own constants
+    # and calls.
+    standalone_called = [name for _var, name in standalone_calls]
+    for name in sorted(standalone_constants):
+        count = standalone_called.count(name)
+        if count == 0:
+            violations.append(
+                f"{STANDALONE_FILE}: the {name} constant has no "
+                "alert_issue_action_in_vocabulary guard; a vocabulary "
+                "constant nothing enforces is dead vocabulary - wire its "
+                "leg's guard to it or remove the constant in the same PR"
+            )
+        elif count > 1:
+            violations.append(
+                f"{STANDALONE_FILE}: {count} "
+                "alert_issue_action_in_vocabulary calls name {name}; the "
+                "census is one guard per vocabulary constant (a "
+                "duplicated guard is a copy the two can drift apart on)"
+            )
+    for name in sorted(set(standalone_called)):
+        if name not in standalone_constants:
+            violations.append(
+                f"{STANDALONE_FILE}: an alert_issue_action_in_vocabulary "
+                f"call names {name}, which {STANDALONE_FILE} does not "
+                "define; the guard would compare against an empty "
+                "vocabulary and refuse every value at run time"
+            )
+
+    # The refusal message must interpolate the constant, not hand-copy
+    # the member list a second time (the second half of #1202's
+    # two-hand-copies finding: a diverged message teaches triagers a
+    # vocabulary the guard does not enforce).
+    if standalone_constants:
+        for name in sorted(standalone_constants):
+            if f"must be one of ${{{name}}}" not in standalone_text:
+                violations.append(
+                    f"{STANDALONE_FILE}: the {name} refusal message does "
+                    "not interpolate the constant (issue #1202's second "
+                    "hand-copy); a message that spells the member list by "
+                    "hand can drift from the vocabulary the guard enforces"
+                )
 
     return violations
 

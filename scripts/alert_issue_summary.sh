@@ -91,6 +91,28 @@ WORKFLOWS_DIR="${WORKFLOWS_DIR:-$REPO_ROOT/.github/workflows}"
 # shellcheck source=scripts/lib_emit_summary.sh
 . "$REPO_ROOT/scripts/lib_emit_summary.sh"
 
+# The action-vocabulary membership walk (the in_action_vocabulary
+# helper's exact-string shape, duplicated script-locally because this
+# script does not source notify_lib.sh - the #1192 rule needs the
+# derivation, not the shared file): each member is compared whole
+# (`[ "$member" = "$value" ]`), so a member carrying glob
+# metacharacters still matches only itself, and `case` is not usable
+# (an interpolated `|` is a literal pattern character, not an arm
+# separator). Exit status only; the refusal message keeps
+# interpolating the constant, the same contract the notify-modes
+# helper carries. check_action_vocabulary_derivation.py pins this
+# function's whole-member comparison and pipe split for this site.
+alert_issue_action_in_vocabulary() {
+  local value="$1" vocabulary="$2" member
+  local IFS='|'
+  for member in $vocabulary; do
+    if [ "$member" = "$value" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 JOB_STATUS="${JOB_STATUS:-unknown}"
 JOB_NAME="${JOB_NAME:-unknown}"
 
@@ -115,15 +137,20 @@ esac
 # skipped run or a step that died before any branch ran is an
 # unmeasured action, not a measured did-nothing (the patrol's
 # checked-nothing rule, the same polarity PATROL_ACTION /
-# STUCK_ACTION / CANARY_ACTION carry).
+# STUCK_ACTION / CANARY_ACTION carry). One shared constant (the
+# #1192 rule the notify-modes family landed as #1193) so the guard's
+# membership walk and the refusal message it interpolates cannot
+# drift apart - this script is standalone (it sources only
+# lib_emit_summary.sh, not notify_lib.sh), so the constant and the
+# exact-string walk live here, and
+# scripts/check_action_vocabulary_derivation.py's census covers this
+# site as its second lib/site pair.
+ALERT_ISSUE_ACTION_VOCABULARY='comment|issue|none|unknown'
 alert_issue_action="${ALERT_ISSUE_ACTION:-unknown}"
-case "$alert_issue_action" in
-  comment|issue|none|unknown) ;;
-  *)
-    echo "alert_issue_summary.sh: ALERT_ISSUE_ACTION must be one of comment|issue|none|unknown (got '${alert_issue_action}')" >&2
-    exit 1
-    ;;
-esac
+if ! alert_issue_action_in_vocabulary "$alert_issue_action" "$ALERT_ISSUE_ACTION_VOCABULARY"; then
+  echo "alert_issue_summary.sh: ALERT_ISSUE_ACTION must be one of ${ALERT_ISSUE_ACTION_VOCABULARY} (got '${alert_issue_action}')" >&2
+  exit 1
+fi
 
 # The status/action coherence guard (the same crossed-binding class
 # the patrol-summary and canary-summary coherence guards reject): a
