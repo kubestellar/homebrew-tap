@@ -39,6 +39,12 @@
 #   SHELL_TEST_PATTERN  glob for discovery, default 'test_*.sh'
 #   SHELL_TEST_QUIET    if set to '1', suppress per-test PASS lines
 #                       (failing tests always print their stdout+stderr)
+#   FILE_SIZE_RATCHET_MANIFEST  override the file-size ratchet's manifest
+#                       path (default .github/file-size-ratchet.txt at
+#                       the repo root); the regression suite drives the
+#                       ratchet-fail branch through it without touching
+#                       the committed tree (the same env-override shape
+#                       as SHELL_TEST_PATTERN)
 
 set -uo pipefail
 
@@ -114,6 +120,22 @@ for tfile in "${test_files[@]}"; do
     printf '%s\n' "$output" | sed 's/^/    /'
   fi
 done
+
+# File-size ratchet (issue #1213, the kubestellar-mcp #1800 port): the
+# battery's hot-file ceiling, run after the suites so a PR that pushes a
+# watched file past its seed fails the same check the landing runs.
+# Strict mode fails an over-800-line file whose manifest row was deleted
+# (the un-watch-by-deletion hole). FILE_SIZE_RATCHET_MANIFEST overrides
+# the manifest path for the regression suite's fail-branch arm.
+ratchet_manifest="${FILE_SIZE_RATCHET_MANIFEST:-$repo_root/.github/file-size-ratchet.txt}"
+if [ -f "$ratchet_manifest" ]; then
+  if ! bash "$repo_root/scripts/check_file_size_ratchet.sh" \
+      "$ratchet_manifest" --strict; then
+    emit_ci_summary RUN_SHELL_TESTS_SUMMARY \
+      status="fail" pass="$pass" fail="$fail" total="$total"
+    exit 1
+  fi
+fi
 
 echo
 echo "run_shell_tests.sh summary: $pass passed, $fail failed, $total total"

@@ -22,7 +22,8 @@ legs carry:
 2. status/action pair coherence keyed on the burst arm's step gating.
 
 The guards' behavior is regression-tested in
-``scripts/test_startup_failure_patrol.sh`` (cases 18a-18c). This
+``scripts/test_startup_failure_patrol.patrol-summary.sh`` (cases
+18a-18c). This
 suite holds the DOC half to the landed state, the recorded-state
 convention ``test_canary_summary_runwide_action_wiring_doc_drift``
 follows for the canary's own action leg: while the guards exist, the

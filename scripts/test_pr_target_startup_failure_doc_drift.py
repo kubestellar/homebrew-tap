@@ -247,7 +247,7 @@ class PrTargetStartupFailureDocDriftTests(unittest.TestCase):
                     f"scripts/startup_failure_patrol.sh {mode} is no "
                     "longer invoked by startup-failure-patrol.yml: the "
                     "workflow is drifting away from its regression-"
-                    "tested half (scripts/test_startup_failure_patrol.sh)",
+                    "tested half (the startup_failure_patrol.*.test.sh family parts, issue #1213)",
                 )
 
     def test_patrol_workflow_wires_the_summary_step(self):
@@ -290,9 +290,12 @@ class PrTargetStartupFailureDocDriftTests(unittest.TestCase):
         )
 
     def test_patrol_regression_test_exists(self):
+        # The family parts carry the split coverage (issue #1213): the
+        # list-runs part holds the query/lookback/body assertions the
+        # original single file carried.
         self.assertTrue(
-            (REPO_ROOT / "scripts" / "test_startup_failure_patrol.sh").is_file(),
-            "scripts/test_startup_failure_patrol.sh does not exist: "
+            (REPO_ROOT / "scripts" / "test_startup_failure_patrol.list-runs.sh").is_file(),
+            "scripts/test_startup_failure_patrol.list-runs.sh does not exist: "
             "the patrol's query, lookback filter and body rendering "
             "have lost their regression coverage",
         )

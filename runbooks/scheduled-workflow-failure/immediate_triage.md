@@ -221,8 +221,8 @@
    detector: it counts runs still `queued` older than
    `STUCK_THRESHOLD_HOURS` (default 6) through the tested
    `stuck-queued-count` mode of `scripts/startup_failure_patrol.sh`
-   (`scripts/test_startup_failure_patrol.sh` regression-tests the
-   mode), and a non-zero count files this tracker — deduplicated on
+   (`scripts/test_startup_failure_patrol.stuck.sh` regression-tests
+   the mode), and a non-zero count files this tracker — deduplicated on
    the stable title — and reds the canary job. **The worst case is a
    PR-gating workflow stuck this way: the check sits `queued` on the
    PR forever with no failure to alert on, silently blocking the
@@ -290,8 +290,9 @@
    #1132 widening added the two dual-trigger callers. The tested
    script half is landed: the `event-caller-failure-count` mode of
    `scripts/startup_failure_patrol.sh`
-   (`scripts/test_startup_failure_patrol.sh` regression-tests the
-   mode; `scripts/test_event_caller_watch_table_doc_drift.py` pins
+   (`scripts/test_startup_failure_patrol.event-caller.sh`
+   regression-tests the mode;
+   `scripts/test_event_caller_watch_table_doc_drift.py` pins
    the watch table to the seven workflow files in both directions,
    holding the two dual-trigger members in the table against a
    re-application of the old file-scoped exclusion)
@@ -347,8 +348,8 @@
    alert. The tested script half is landed: the
    `stranded-check-count` mode of
    `scripts/startup_failure_patrol.sh`
-   (`scripts/test_startup_failure_patrol.sh` regression-tests the
-   mode) counts (workflow, head-branch) pairs whose **newest** run
+   (`scripts/test_startup_failure_patrol.stranded.sh`
+   regression-tests the mode) counts (workflow, head-branch) pairs whose **newest** run
    concluded `cancelled` **and** whose branch still has an **open PR**
    — the same-PR supersede (the concurrency group working as
    intended, its canceller's own run following on the same branch) is

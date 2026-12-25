@@ -758,7 +758,12 @@ EOF30A
   while IFS= read -r tfile; do
     [ -n "$tfile" ] || continue
     tname="$(basename "$tfile")"
-    case "$tname" in test_*) continue ;; esac
+    case "$tname" in
+      # Sourced scaffolds, not production scripts: their coverage rides
+      # the suites that source them under kcov (startup_failure_patrol-
+      # helpers.sh, the issue #1213 split scaffold, joins test_lib.sh).
+      test_lib.sh|startup_failure_patrol-helpers.sh|test_*) continue ;;
+    esac
     if ! printf '%s\n' "$repo_entries" | grep -q "^[[:space:]]*${tname}="; then
       fail "floors-repo-tree-has-entry ($tname)" \
         "production script scripts/*/$tname has no floor-table entry in $floors_repo_table (add its floor in the same PR that lands it)"
