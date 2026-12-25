@@ -41,8 +41,11 @@
 #      action, still exit 0 (detected, not failed);
 #   3. query_error records run_count `unknown` and exits 1 — a dead
 #      query must not read as a clean window;
-#   4. an unexpected status value also exits 1 (same guard the mode's
-#      exit contract documents);
+#   4. an unexpected status value also exits 1, refused by the
+#      vocabulary guard BEFORE any record is emitted (issue #1220:
+#      the same fail-fast contract every per-window status leg
+#      carries; the exit-contract line below the emission stays as
+#      the second line of defense);
 #   5. the WINDOW_HOURS override is carried through (the workflow passes
 #      the window it measured, so the record states its own window);
 #   6. the $GITHUB_STEP_SUMMARY table is appended when that variable is
@@ -54,7 +57,14 @@
 #      (canary-run-count must stay exactly one `run_count=<N>` line —
 #      the workflow captures it in a command substitution — and
 #      canary-body must stay the single-line alarm body);
-#   9. the unknown-mode error message now lists canary-summary.
+#   9. the unknown-mode error message now lists canary-summary;
+#  10. the run-wide window's own guards (issue #1220): RUN_COUNT is
+#      a non-negative integer or the literal unknown, and the
+#      status/count pair is coherent (pass requires a non-zero
+#      count, stale exactly 0, query_error unknown) - the three
+#      guard classes every per-window family already carried, which
+#      the run-wide pair was the only one of the seven windows to
+#      lack.
 #
 # Usage: scripts/test_workflow_failure_notify_canary_summary.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -122,14 +132,23 @@ assert_exit_code "canary-summary query-error exit" 1 "$code"
 assert_contains "canary-summary query-error line" "$output" \
   'CANARY_SUMMARY: {"status":"query_error","run_count":"unknown","patrol_liveness":"unknown","patrol_liveness_action":"unknown","weekly_fresh":"unknown","weekly_stale":"unknown","weekly_error":"unknown","alert_failure_status":"unknown","alert_failure_count":"unknown","alert_failure_startup_count":"unknown","alert_failure_action":"unknown","stuck_status":"unknown","stuck_run_count":"unknown","stuck_action":"unknown","event_caller_status":"unknown","event_caller_run_count":"unknown","event_caller_action":"unknown","stranded_check_status":"unknown","stranded_check_run_count":"unknown","stranded_check_action":"unknown","window_hours":24,"action":"skipped"}'
 
-# --- Case 4: unexpected status value — exit 1 ---
+# --- Case 4: unexpected status value — exit 1, no record (issue #1220) ---
+# The vocabulary guard lands before the emission, so a bogus status
+# is refused fail-fast like every per-window status leg; the record
+# this case used to pin (a CANARY_SUMMARY line carrying
+# "status":"bogus") was the emit-then-exit shape the guard replaces,
+# and the exit-contract line below the emission keeps the same exit
+# code for any status that passes the vocabulary but is neither
+# pass nor stale.
 output=$(env "${BASE_ENV[@]}" \
   CANARY_STATUS="bogus" RUN_COUNT="1" \
   "$SCRIPT" canary-summary 2>&1)
 code=$?
 assert_exit_code "canary-summary bogus-status exit" 1 "$code"
-assert_contains "canary-summary bogus-status line" "$output" \
-  'CANARY_SUMMARY: {"status":"bogus"'
+assert_contains "canary-summary bogus-status message" "$output" \
+  "CANARY_STATUS 'bogus' is not in the canary vocabulary (pass|stale|query_error)"
+assert_not_contains "canary-summary bogus-status no record" "$output" \
+  "CANARY_SUMMARY: {"
 
 # --- Case 5: WINDOW_HOURS override carried through ---
 output=$(env "${BASE_ENV[@]}" \
@@ -579,6 +598,96 @@ code=$?
 assert_exit_code "canary-summary runwide-action unknown exit" 0 "$code"
 assert_contains "canary-summary runwide-action unknown line" "$output" \
   '"window_hours":24,"action":"unknown"'
+
+# --- Case 17b (issue #1220): the run-wide window's own vocabulary,
+# count and status/count coherence guards - the same three guard
+# classes every per-window leg family carries, which the run-wide
+# pair (CANARY_STATUS/RUN_COUNT) was the only one of the seven
+# windows to lack. The wired pairs stay coherent on every path
+# (pass/N, stale/0, query_error/unknown), so these cases pin the
+# refused shapes only: a typo'd status, a count that is neither an
+# integer nor unknown, and the three crossed pairs.
+# --- 17b-a: a non-integer count fails fast ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="banana" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-count non-integer exit" 1 "$code"
+assert_contains "canary-summary runwide-count non-integer message" "$output" \
+  "RUN_COUNT must be a non-negative integer or 'unknown', got 'banana'"
+assert_not_contains "canary-summary runwide-count non-integer no record" "$output" \
+  "CANARY_SUMMARY: {"
+# --- 17b-b: an empty count (a dropped || 'unknown' fallback in the
+# workflow binding) is not a count either ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-count empty exit" 1 "$code"
+assert_contains "canary-summary runwide-count empty message" "$output" \
+  "missing required env var RUN_COUNT"
+# --- 17b-c: a stale window with a non-zero count is a crossed pair ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="stale" RUN_COUNT="42" CANARY_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-coherence stale-count exit" 1 "$code"
+assert_contains "canary-summary runwide-coherence stale-count message" "$output" \
+  "a stale CANARY_STATUS with RUN_COUNT '42' (expected 0) would emit an incoherent record"
+assert_not_contains "canary-summary runwide-coherence stale-count no record" "$output" \
+  "CANARY_SUMMARY: {"
+# --- 17b-d: a pass window with a zero count is the same class ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="0" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-coherence pass-zero exit" 1 "$code"
+assert_contains "canary-summary runwide-coherence pass-zero message" "$output" \
+  "a pass CANARY_STATUS with RUN_COUNT '0' would emit an incoherent record (pass requires a non-zero run_count)"
+# --- 17b-e: a pass window with an unknown count reads an unmeasured
+# window as the healthy one - the reverse direction ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="unknown" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-coherence pass-unknown exit" 1 "$code"
+assert_contains "canary-summary runwide-coherence pass-unknown message" "$output" \
+  "a pass CANARY_STATUS with RUN_COUNT 'unknown' would emit an incoherent record (pass is a measured window; its count cannot be unknown)"
+# --- 17b-f: a query_error status with a numeric count is a crossed
+# pair (the query died before any count existed, so only unknown
+# describes it) ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="query_error" RUN_COUNT="0" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-coherence query-error-count exit" 1 "$code"
+assert_contains "canary-summary runwide-coherence query-error-count message" "$output" \
+  "a query_error CANARY_STATUS with RUN_COUNT '0' (expected unknown) would emit an incoherent record"
+assert_not_contains "canary-summary runwide-coherence query-error-count no record" "$output" \
+  "CANARY_SUMMARY: {"
+# --- 17b-g: the wired pairs still emit (the coherence guard must not
+# refuse the shapes the workflow actually produces on every path) ---
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-wired pass exit" 0 "$code"
+assert_contains "canary-summary runwide-wired pass line" "$output" \
+  '"status":"pass","run_count":"100"'
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="stale" RUN_COUNT="0" CANARY_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-wired stale exit" 0 "$code"
+assert_contains "canary-summary runwide-wired stale line" "$output" \
+  '"status":"stale","run_count":"0"'
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="query_error" RUN_COUNT="unknown" CANARY_ACTION="skipped" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary runwide-wired query-error exit" 1 "$code"
+assert_contains "canary-summary runwide-wired query-error line" "$output" \
+  '"status":"query_error","run_count":"unknown"'
 
 # --- Case 18 (the patrol-liveness action leg, the #1019 family's
 # patrol-liveness member): the patrol-liveness step files its dead-
