@@ -1405,6 +1405,24 @@ drift directions before landing.
   regexes and `WORD_TO_INT` to accept the hyphenated twenty-one, and
   adds the mapped-prefix record-side test that keeps the gate at 100%
   coverage once the real tree's only record-side family retires.
+- `scripts/test_startup_failure_patrol.stranded.sh`: the sc22
+  regression case for the stranded-check-count mode's unparsable
+  open-PR answer arm (`scripts/patrol-modes/stranded-check-count.sh`
+  lines 326-327). The arm - a jq answer that is not a non-negative
+  integer must exit 1 naming the branch, never emit `run_count=` -
+  had zero executions in every recorded kcov run (validate-formulae
+  run 51739151571 on main cc8c3f0: `lineNoCov`, hits 0) while every
+  other fatal-parse arm in the mode (sc8's unparsable run line,
+  sc9's unparsable page_runs marker, sc10's dead resolution query)
+  carried its own case. A stub-drifted or corrupt resolution answer
+  could have read as "no open PR" and silently dropped a stranded
+  candidate from the alarm count. The case pins the exit code, the
+  diagnostic naming the bad answer and branch, and the absence of a
+  count line. The family part grows past its post-split seed
+  ceiling, so its sub-default row in `.github/file-size-ratchet.txt`
+  was retired (497 lines sits under the 800-line default ceiling the
+  strict walk enforces; keeping the row would demand the
+  raise-without-shrink the ratchet forbids).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

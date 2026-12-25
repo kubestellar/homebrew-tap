@@ -33,6 +33,10 @@ scripts/test_startup_failure_patrol.event-caller.sh 276
 scripts/test_startup_failure_patrol.list-runs.sh 638
 scripts/test_startup_failure_patrol.patrol-body.sh 125
 scripts/test_startup_failure_patrol.patrol-summary.sh 217
-scripts/test_startup_failure_patrol.stranded.sh 475
+# the stranded part's row was retired when its suite grew past the
+# seed with the sc22 regression case (a new case, not moved-bulk
+# regrowth): at 497 lines it sits under the 800-line default ceiling,
+# where the strict walk keeps watching it without forcing the
+# raise-without-shrink a sub-default row would demand.
 scripts/test_startup_failure_patrol.stuck.sh 159
 scripts/test_workflow_failure_notify_canary_summary.sh 1261
