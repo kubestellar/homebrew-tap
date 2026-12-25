@@ -3663,6 +3663,32 @@ branch coverage and the ungated binding in both directions.
   the fixed heading, body sentence reworded) each redden exactly
   their pin. CONTRIBUTING.md's suite count moves 1324 -> 1327, held
   by the count-drift gate.
+- `runbooks/formula-rollback.md`: Option B's local-verification step
+  still taught `brew fetch --formula Formula/<name>.rb` /
+  `brew install --formula Formula/<name>.rb`, a path form Homebrew's
+  `Formulary` has refused since its "Require explicit private package
+  source loading" change of 2026-11-09 (a `.rb` path prints "Loading
+  formulae from paths or URLs is not supported; use a formula name."
+  and loads nothing). The step now registers the edited checkout as
+  the local tap (`brew tap kubestellar/tap "$(pwd)"`, the two-argument
+  form) and verifies through the tap-qualified name every other
+  command in the runbook already uses.
+- The same class, code side (issue #1218): `scripts/verify_release_health.sh`
+  fetched each formula with `brew fetch --formula <path>.rb`, hitting the
+  same Formulary refusal on every real Homebrew while its stubbed test
+  suite stayed green (the stub accepted path arguments; issue #1218's
+  code-side note recorded that CI could not see this). The script now
+  registers the checkout it runs from as the local tap itself (the
+  two-argument `brew tap` form, tolerated only when a tap of that name is
+  already registered, exit 2 otherwise, before any formula is judged) and
+  fetches through the tap-qualified name. Both companion suites'
+  `brew` stubs now refuse `.rb` path arguments the way a current
+  Homebrew does, so a revert to the path form reddens the fetch cases
+  themselves; a new doc-drift suite
+  (`scripts/test_formula_rollback_brew_name_form_doc_drift.py`, 6 tests)
+  holds the runbook's verify step to the tap-name form, the
+  restriction note, and the registration prerequisite, in both
+  directions.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

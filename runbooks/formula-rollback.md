@@ -71,7 +71,11 @@ platform** until proven otherwise.
 **Shortcut:** [`scripts/verify_release_health.sh`](../scripts/verify_release_health.sh)
 runs the fetch above for all three formulae (or specific ones passed as
 arguments) and prints the last commit that touched each formula file, so you
-don't have to run `brew fetch`/`git log` by hand during triage:
+don't have to run `brew fetch`/`git log` by hand during triage. The script
+registers the checkout it runs from as the local tap itself and fetches
+each formula through its tap-qualified name (the same name form the
+verify step above uses; Homebrew has refused path arguments since
+2026-11-09), so no manual `brew tap` is needed before it:
 
 ```bash
 scripts/verify_release_health.sh                    # checks all three formulae
@@ -179,10 +183,20 @@ If only the URL or SHA256 is wrong (e.g., a GoReleaser naming glitch):
    # Update url and sha256 for the affected platform(s)
    ```
 
-4. Verify locally:
+4. Verify locally. Homebrew resolves formula arguments by *name*, not
+   by file path (Homebrew's `Formulary` has refused path arguments
+   since its "Require explicit private package source loading" change
+   of 2026-11-09: a `.rb` path prints `Loading formulae from paths or
+   URLs is not supported; use a formula name.` and loads nothing), so
+   point the commands at the edited checkout through the tap name.
+   With this checkout registered as the local tap —
+   `brew tap kubestellar/tap "$(pwd)"` run from the checkout's root
+   (the two-argument form clones through any transport git handles,
+   a local path included), or with the files edited in place in an
+   existing `$(brew --repository kubestellar/tap)/Formula/` clone:
    ```bash
-   brew fetch --formula Formula/<formula-name>.rb
-   brew install --formula Formula/<formula-name>.rb
+   brew fetch --formula kubestellar/tap/<formula-name>
+   brew install --formula kubestellar/tap/<formula-name>
    ```
 
 5. Commit, push, and open a PR.
