@@ -1405,6 +1405,24 @@ drift directions before landing.
   regexes and `WORD_TO_INT` to accept the hyphenated twenty-one, and
   adds the mapped-prefix record-side test that keeps the gate at 100%
   coverage once the real tree's only record-side family retires.
+- `scripts/test_startup_failure_patrol.stranded.sh`: the sc22
+  regression case for the stranded-check-count mode's unparsable
+  open-PR answer arm (`scripts/patrol-modes/stranded-check-count.sh`
+  lines 326-327). The arm - a jq answer that is not a non-negative
+  integer must exit 1 naming the branch, never emit `run_count=` -
+  had zero executions in every recorded kcov run (validate-formulae
+  run 51739151571 on main cc8c3f0: `lineNoCov`, hits 0) while every
+  other fatal-parse arm in the mode (sc8's unparsable run line,
+  sc9's unparsable page_runs marker, sc10's dead resolution query)
+  carried its own case. A stub-drifted or corrupt resolution answer
+  could have read as "no open PR" and silently dropped a stranded
+  candidate from the alarm count. The case pins the exit code, the
+  diagnostic naming the bad answer and branch, and the absence of a
+  count line. The family part grows past its post-split seed
+  ceiling, so its sub-default row in `.github/file-size-ratchet.txt`
+  was retired (497 lines sits under the 800-line default ceiling the
+  strict walk enforces; keeping the row would demand the
+  raise-without-shrink the ratchet forbids).
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
@@ -3707,6 +3725,19 @@ branch coverage and the ungated binding in both directions.
   `scripts/test_workflow_failure_notify_canary_summary.sh` pin the
   refused shapes and the wired pairs, red-first verified against
   the pre-fix mode.
+- `.github/file-size-ratchet.txt`: reseeded the two canary-summary rows
+  (838 -> 926 and 1261 -> 1370) to un-redden `unit tests + drift
+  check` on `main` (issue #1224). The ratchet gate landed in #1216
+  seeded from main `bf2f607`, but #1223 had merged 18 minutes earlier
+  and already grown `scripts/notify-modes/canary-summary.sh` and
+  `scripts/test_workflow_failure_notify_canary_summary.sh` past those
+  ceilings, so every battery run on `main` after the gate landed
+  failed on a size `main` never had - a seed race between two
+  same-day landings, not a regrowth the gate caught. The reseed
+  records the landed sizes; the only-tightens contract is unchanged
+  (a future PR still must shrink a file before lowering its row, and
+  nothing may grow past these numbers). No source file changed: the
+  over-ceiling growth was #1223's own reviewed and merged work.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

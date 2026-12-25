@@ -472,4 +472,26 @@ sc21_pr_argv="$(cat "$sc_dir21/pr.argv")"
 assert_contains "stranded-check honest branch encodes its colon" "$sc21_pr_argv" \
   "pulls?head=kubestellar%3Adependabot/github_actions/example-bump&state=open&per_page=1"
 
+# --- sc22: an unparsable open-PR answer is fatal (a corrupt or
+# stub-drifted jq answer must not read as "no open PR" and drop the
+# candidate, the same undercount class sc8/sc9/sc10 pin for the
+# walk's own answers) ---
+sc_dir22="$work_dir/sc_badpranswer"
+mkdir -p "$sc_dir22"
+printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n' > "$sc_dir22/p0"
+# 'null' is the shape a jq filter over an unexpected payload prints
+# (an API error document, a projection change): non-numeric, so the
+# case guard below must refuse it before the -gt comparison.
+printf 'null\n' > "$sc_dir22/pr_answer"
+make_stranded_stub_gh "$sc_dir22" "$sc_dir22/p0"
+output=$(GH="$sc_dir22/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check unparsable-pr-answer exit" 1 "$code"
+assert_contains "stranded-check unparsable-pr-answer diagnostic" "$output" \
+  "unparsable open-PR answer 'null'"
+assert_contains "stranded-check unparsable-pr-answer diagnostic names the branch" "$output" \
+  "branch=dependabot/github_actions/example-bump"
+assert_not_contains "stranded-check unparsable-pr-answer prints no count line" "$output" "run_count="
+
 finish "stranded"
