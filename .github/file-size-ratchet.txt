@@ -6,6 +6,15 @@
 # patrol suite's family parts are seeded at their split sizes so the
 # moved bulk cannot regrow un-watched past the default ceiling.
 #
+# Reseed note (issue #1224): the two canary-summary rows were seeded
+# from bf2f607 (838/1261), but PR #1223 landed 18 minutes before the
+# ratchet PR and grew both files past those ceilings on main (926/1370),
+# so every run of the battery on main after the ratchet landed was red
+# on a size main already had - a seed race, not a regrowth. The rows
+# are reseeded here to the landed main sizes; the only-tightens rule
+# is unaffected (a future PR must still shrink before lowering, and
+# no PR may grow past these numbers).
+#
 # Format: <path-relative-to-repo-root> <max-lines>
 #
 # Enforced by scripts/check_file_size_ratchet.sh, wired into
@@ -20,7 +29,7 @@
 # 800-line default ceiling, including files under scripts/notify-modes
 # and scripts/patrol-modes). When a split retires a file, repoint or
 # remove its row in the same PR and seed the successor files.
-scripts/notify-modes/canary-summary.sh 838
+scripts/notify-modes/canary-summary.sh 926
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 901
@@ -39,4 +48,4 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # where the strict walk keeps watching it without forcing the
 # raise-without-shrink a sub-default row would demand.
 scripts/test_startup_failure_patrol.stuck.sh 159
-scripts/test_workflow_failure_notify_canary_summary.sh 1261
+scripts/test_workflow_failure_notify_canary_summary.sh 1370

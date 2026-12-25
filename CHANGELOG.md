@@ -3725,6 +3725,19 @@ branch coverage and the ungated binding in both directions.
   `scripts/test_workflow_failure_notify_canary_summary.sh` pin the
   refused shapes and the wired pairs, red-first verified against
   the pre-fix mode.
+- `.github/file-size-ratchet.txt`: reseeded the two canary-summary rows
+  (838 -> 926 and 1261 -> 1370) to un-redden `unit tests + drift
+  check` on `main` (issue #1224). The ratchet gate landed in #1216
+  seeded from main `bf2f607`, but #1223 had merged 18 minutes earlier
+  and already grown `scripts/notify-modes/canary-summary.sh` and
+  `scripts/test_workflow_failure_notify_canary_summary.sh` past those
+  ceilings, so every battery run on `main` after the gate landed
+  failed on a size `main` never had - a seed race between two
+  same-day landings, not a regrowth the gate caught. The reseed
+  records the landed sizes; the only-tightens contract is unchanged
+  (a future PR still must shrink a file before lowering its row, and
+  nothing may grow past these numbers). No source file changed: the
+  over-ceiling growth was #1223's own reviewed and merged work.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
