@@ -103,7 +103,16 @@ manifest_fail() {
   FAILURES=$((FAILURES + 1))
 }
 
-while IFS= read -r line || [ -n "$line" ]; do
+# mapfile + for rather than `while read ... done < "$MANIFEST"`: both loop
+# shapes read the same rows (a manifest without a trailing newline included
+# - mapfile keeps the unterminated final line, matching the old `|| [ -n
+# "$line" ]` guard), but kcov's bash instrumentation cannot attribute a
+# `done < <file>` redirect to the loop it closes, so the while-read shape
+# left the closing line permanently uncovered in the per-file floors the
+# shell coverage gate enforces (the #741/#824 attribution family). The
+# for-over-mapfile shape has no closing redirect line to lose.
+mapfile -t manifest_rows < "$MANIFEST"
+for line in "${manifest_rows[@]}"; do
   # Strip comments and blank lines.
   case "$line" in
     ''|'#'*) continue ;;
@@ -132,7 +141,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     echo "::error file=$path::file-size-ratchet: $path is $actual lines, over its $ceiling-line ceiling (split the file and lower the ceiling in the same PR, or move content out)"
     FAILURES=$((FAILURES + 1))
   fi
-done < "$MANIFEST"
+done
 
 # Strict mode: every sizeable file in the watched classes must be
 # listed, so deleting a manifest row cannot silently un-watch a hot
@@ -143,26 +152,51 @@ done < "$MANIFEST"
 # moved 2472 of the 2871-line entry into scripts/lib/ - must not
 # leave the moved files un-watched, the directory-shaped equivalent
 # of deleting the row.
+# strict_hot_files — print every file in the watched classes whose line
+# count exceeds DEFAULT_CEILING, relative to $REPO_ROOT. A named function
+# rather than an inline `{ ... }` group inside the process substitution
+# below: kcov's bash instrumentation traces the function body a
+# single-line `< <(func)` call execs, but cannot attribute a multi-line
+# group opened on a `done < <({` line (the same #741/#824 attribution
+# family the mapfile comment above records), which left the whole strict
+# walk permanently uncovered in the per-file floors the shell coverage
+# gate enforces. The walk itself is unchanged: same find set, same wc
+# filter.
+strict_hot_files() {
+  # The tap's layout: suites are top-level scripts/test_*.sh (the
+  # issue #1213 split keeps the family parts there), mode bodies
+  # live under scripts/notify-modes/ and scripts/patrol-modes/, and
+  # the runbooks carry their own hot files.
+  # `|| true` per find (not just 2>/dev/null): a watched directory that does
+  # not exist makes find exit 1, and under `set -euo pipefail` an un-guarded
+  # failure inside the piped group would kill the walk mid-stream - the
+  # process-substitution call site ignores exit statuses, but the function
+  # must also be safe to invoke directly (the regression suite does).
+  {
+    find "$REPO_ROOT/scripts" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
+    find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null || true
+    find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
+  } | while IFS= read -r f; do
+    lines=$(wc -l < "$f")
+    [ "$lines" -gt "$DEFAULT_CEILING" ] && echo "${f#"$REPO_ROOT"/}"
+  done
+}
+
 if [ "$STRICT" = "true" ]; then
   LISTED_PATHS="$(awk '!/^($|#)/ {print $1}' "$MANIFEST")"
-  while IFS= read -r hot; do
+  # mapfile + for for the same reason as the manifest loop above: a
+  # `done < <(...)` closing redirect is the one line kcov's bash
+  # instrumentation cannot attribute when the script runs behind the
+  # coverage gate's child wrapper, so the while-read shape pinned it
+  # at 0 hits however many strict runs exercised it.
+  mapfile -t hot_files < <(strict_hot_files)
+  for hot in "${hot_files[@]}"; do
     [ -z "$hot" ] && continue
     if ! grep -qx "$hot" <<< "$LISTED_PATHS"; then
       echo "::error file=$hot::file-size-ratchet (strict): $hot exceeds the ${DEFAULT_CEILING}-line default ceiling but has no manifest row (a hot file cannot be un-watched by deleting its row)"
       FAILURES=$((FAILURES + 1))
     fi
-  done < <({
-    # The tap's layout: suites are top-level scripts/test_*.sh (the
-    # issue #1213 split keeps the family parts there), mode bodies
-    # live under scripts/notify-modes/ and scripts/patrol-modes/, and
-    # the runbooks carry their own hot files.
-    find "$REPO_ROOT/scripts" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null
-    find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null
-    find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null
-  } | while IFS= read -r f; do
-    lines=$(wc -l < "$f")
-    [ "$lines" -gt "$DEFAULT_CEILING" ] && echo "${f#"$REPO_ROOT"/}"
-  done)
+  done
 fi
 
 if [ "$FAILURES" -gt 0 ]; then

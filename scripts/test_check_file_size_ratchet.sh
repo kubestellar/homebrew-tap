@@ -11,6 +11,13 @@
 # fixture trees, plus the real manifest's coherence (every row names an
 # existing file; the real tree passes in strict mode).
 #
+# Every gate invocation goes through "${SHELL_COVERAGE_BASH:-bash}" (the
+# shell_coverage_gate.sh child wrapper, the #741 convention every suite
+# that spawns its target uses — see test_brew_install_smoke.sh): the
+# gate is a production script under scripts/, so the per-file floors
+# only measure it when kcov instruments it as a child target rather
+# than an untracked `bash "$GATE"` grandchild.
+#
 # Usage: scripts/test_check_file_size_ratchet.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
 
@@ -29,7 +36,7 @@ fx="$work_dir/over"
 mkdir -p "$fx"
 seq 1 12 > "$fx/hot.sh"
 printf 'hot.sh 10\n' > "$fx/manifest.txt"
-output=$(bash "$GATE" "$fx/manifest.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "over-ceiling exit" 1 "$code"
 assert_contains "over-ceiling names the file" "$output" "hot.sh is 12 lines"
@@ -38,14 +45,14 @@ assert_contains "over-ceiling names the ceiling" "$output" "over its 10-line cei
 # --- within-ceiling: a file at its row passes ---
 seq 1 10 > "$fx/ok.sh"
 printf 'ok.sh 10\n' > "$fx/manifest-ok.txt"
-output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ok.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "within-ceiling exit" 0 "$code"
 assert_contains "within-ceiling verdict" "$output" "file-size-ratchet: OK (1 row(s) checked"
 
 # --- missing file: a row naming a deleted file fails (split cleanup) ---
 printf 'gone.sh 100\n' > "$fx/manifest-gone.txt"
-output=$(bash "$GATE" "$fx/manifest-gone.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-gone.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "missing-file exit" 1 "$code"
 assert_contains "missing-file message" "$output" "manifest row names a missing file"
@@ -58,22 +65,22 @@ sx="$work_dir/strict"
 mkdir -p "$sx/scripts"
 seq 1 801 > "$sx/scripts/big.sh"
 printf '' > "$sx/manifest-empty.txt"
-output=$(bash "$GATE" "$sx/manifest-empty.txt" "$sx" --strict 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-empty.txt" "$sx" --strict 2>&1)
 code=$?
 assert_exit_code "strict-unwatched exit" 1 "$code"
 assert_contains "strict-unwatched message" "$output" "scripts/big.sh exceeds the 800-line default ceiling"
 printf 'scripts/big.sh 801\n' > "$sx/manifest-big.txt"
-output=$(bash "$GATE" "$sx/manifest-big.txt" "$sx" --strict 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-big.txt" "$sx" --strict 2>&1)
 code=$?
 assert_exit_code "strict-listed exit" 0 "$code"
 
 # --- the strict flag parses in any trailing position (the #1808 port) ---
-output=$(bash "$GATE" "$sx/manifest-big.txt" --strict "$sx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-big.txt" --strict "$sx" 2>&1)
 code=$?
 assert_exit_code "flag-position exit" 0 "$code"
 
 # --- the real tree: the committed manifest passes in strict mode ---
-output=$(bash "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?
 assert_exit_code "real-tree strict exit" 0 "$code"
 
@@ -88,11 +95,11 @@ while IFS= read -r row; do
 done < "$REPO_ROOT/.github/file-size-ratchet.txt"
 
 # --- usage errors: 0 and 4 arguments exit 2 with the usage line ---
-output=$(bash "$GATE" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" 2>&1)
 code=$?
 assert_exit_code "no-args usage exit" 2 "$code"
 assert_contains "no-args usage message" "$output" "<manifest> [repo-root] [--strict]"
-output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" extra --strict 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ok.txt" "$fx" extra --strict 2>&1)
 code=$?
 assert_exit_code "too-many-args usage exit" 2 "$code"
 assert_contains "too-many-args usage message" "$output" "<manifest> [repo-root] [--strict]"
@@ -103,31 +110,31 @@ assert_contains "too-many-args usage message" "$output" "<manifest> [repo-root] 
 # three-positional shape (manifest + root + one extra non-flag word)
 # drives it. The arm is the gate's last line of defense against a
 # silent fourth-position positional being absorbed as a root.
-output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" extra 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ok.txt" "$fx" extra 2>&1)
 code=$?
 assert_exit_code "three-positional-args usage exit" 2 "$code"
 assert_contains "three-positional-args usage message" "$output" "<manifest> [repo-root] [--strict]"
 
 # --- flags-only arguments leave the manifest unset: usage exit 2 ---
-output=$(bash "$GATE" --strict --strict 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" --strict --strict 2>&1)
 code=$?
 assert_exit_code "flags-only usage exit" 2 "$code"
 assert_contains "flags-only usage message" "$output" "<manifest> [repo-root] [--strict]"
 
 # --- a missing manifest file exits 2 naming it ---
-output=$(bash "$GATE" "$fx/no-such-manifest.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/no-such-manifest.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "missing-manifest exit" 2 "$code"
 assert_contains "missing-manifest message" "$output" "manifest not found: $fx/no-such-manifest.txt"
 
 # --- malformed rows: a path-only row and a non-integer ceiling fail ---
 printf 'lonely.sh\n' > "$fx/manifest-lonely.txt"
-output=$(bash "$GATE" "$fx/manifest-lonely.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-lonely.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "malformed-row exit" 1 "$code"
 assert_contains "malformed-row message" "$output" "malformed row (need '<path> <max-lines>'): lonely.sh"
 printf 'hot.sh ten\n' > "$fx/manifest-ten.txt"
-output=$(bash "$GATE" "$fx/manifest-ten.txt" "$fx" 2>&1)
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ten.txt" "$fx" 2>&1)
 code=$?
 assert_exit_code "non-integer-ceiling exit" 1 "$code"
 assert_contains "non-integer-ceiling message" "$output" "ceiling is not a positive integer: hot.sh ten"
