@@ -20,11 +20,20 @@
 #                       condition, the detected state this record
 #                       exists to make grep-able), or "query_error" (the
 #                       canary-run-count query failed; run_count is
-#                       unknown, never zero)
+#                       unknown, never zero). Guarded fail-fast
+#                       (issue #1220): a value outside the vocabulary
+#                       exits 1 before any record is emitted, the same
+#                       contract every per-window status leg carries,
+#                       and the status/count pair is held coherent
+#                       (pass requires a non-zero RUN_COUNT, stale
+#                       exactly 0, query_error the literal unknown)
 #   RUN_COUNT         - the canary-run-count step's count (0 for a stale
 #                       window; for query_error pass the literal
 #                       "unknown" so the record cannot be mistaken for
-#                       a clean zero)
+#                       a clean zero). Guarded fail-fast (issue #1220):
+#                       a measured count must be a non-negative
+#                       integer, the tallies' contract - a non-numeric
+#                       binding exits 1 before any record is emitted
 # Optional:
 #   WINDOW_HOURS      - the window the count was measured over (default
 #                       24, matching canary-run-count's own default)
@@ -243,6 +252,85 @@
   require ALERT_FILE
   require CANARY_STATUS
   require RUN_COUNT
+  # The run-wide status leg's own vocabulary guard (issue #1220, the
+  # same fail-fast contract every per-window status guard carries):
+  # the mode's contract documents exactly three statuses (pass, the
+  # alert workflow ran in the window; stale, the query succeeded and
+  # the count was zero - the detected state; query_error, the count
+  # query itself failed), so a binding outside that vocabulary is a
+  # caller bug, and the record must not silently carry it as though
+  # it were measured. Until this guard the only check on the value
+  # was the exit-contract line below the emission, which exits 1
+  # AFTER the record is emitted carrying the bad value - the every-
+  # other-window rule is refuse-before-record, and the bogus-status
+  # case the suite pins (case 4) asserted only the exit code. The
+  # workflow's own binding is a two-ternary expression over
+  # steps.alert-liveness.outcome, so a fourth word can only arrive
+  # through a workflow edit or a by-hand run - exactly the callers a
+  # fail-fast guard exists for. The exit-contract line stays: it
+  # still carries any status that passes the vocabulary but is
+  # neither pass nor stale (impossible today, guarded tomorrow's
+  # vocabulary widening) to the job conclusion.
+  case "$CANARY_STATUS" in
+    pass|stale|query_error) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: CANARY_STATUS '$CANARY_STATUS' is not in the canary vocabulary (pass|stale|query_error)" >&2
+      exit 1
+      ;;
+  esac
+  # The run-wide count leg keeps the tallies' contract (issue #1220,
+  # the same non-negative-integer-or-unknown guard the WEEKLY_*,
+  # ALERT_FAILURE_*, EVENT_CALLER_RUN_COUNT and STRANDED_CHECK_RUN_
+  # COUNT legs carry): a measured count is a non-negative integer,
+  # an absent one is the literal "unknown" (the query died before
+  # any count existed), and nothing else may parse as a count. The
+  # workflow binds RUN_COUNT from the liveness step's run_count
+  # output through a || 'unknown' fallback, so a binding that drops
+  # the fallback (an empty string on a dead query) or a by-hand run
+  # that passes a count with units ("42 runs") lands here instead of
+  # in the record as a count-looking value.
+  if [ "$RUN_COUNT" != "unknown" ]; then
+    case "$RUN_COUNT" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: RUN_COUNT must be a non-negative integer or 'unknown', got '$RUN_COUNT'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The run-wide status/count coherence (issue #1220, the same
+  # broken-hand-off class every per-window status/count pair check
+  # rejects): a measured status pins what the count leg may say,
+  # because the liveness step writes both on the exit path its
+  # measurement selected - a pass window has a non-zero count (the
+  # canary-run-count mode prints the server-computed total and the
+  # step's -gt 0 guard just passed), a stale window has exactly 0
+  # (the same guard just failed; the workflow writes run_count=0
+  # ahead of the alarm branch's exit 1, the #1172 write-ahead), and
+  # a query_error window has the literal unknown (the mode's fatal
+  # exit killed the step under bash -e before any write, so the
+  # binding's fallback arm delivered unknown). The pair the wired
+  # workflow produces on every path is already coherent; what the
+  # guard refuses is a future wiring edit or a by-hand run that
+  # crosses the legs - a stale window recorded with a healthy count
+  # is the record reading a detected state as a measured one, and a
+  # pass window recorded with unknown is the record reading an
+  # unmeasured window as the healthy one.
+  if [ "$CANARY_STATUS" = "pass" ] && [ "$RUN_COUNT" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a pass CANARY_STATUS with RUN_COUNT '0' would emit an incoherent record (pass requires a non-zero run_count)" >&2
+    exit 1
+  fi
+  if [ "$CANARY_STATUS" = "pass" ] && [ "$RUN_COUNT" = "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a pass CANARY_STATUS with RUN_COUNT 'unknown' would emit an incoherent record (pass is a measured window; its count cannot be unknown)" >&2
+    exit 1
+  fi
+  if [ "$CANARY_STATUS" = "stale" ] && [ "$RUN_COUNT" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a stale CANARY_STATUS with RUN_COUNT '$RUN_COUNT' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$CANARY_STATUS" = "query_error" ] && [ "$RUN_COUNT" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error CANARY_STATUS with RUN_COUNT '$RUN_COUNT' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
   # The three other detector windows' legs (#978), each defaulting to
   # the literal "unknown" — never a clean-looking value — when its
   # env is not bound, so an absent measurement cannot read as a

@@ -3663,6 +3663,24 @@ branch coverage and the ungated binding in both directions.
   the fixed heading, body sentence reworded) each redden exactly
   their pin. CONTRIBUTING.md's suite count moves 1324 -> 1327, held
   by the count-drift gate.
+- fixed(ci): the `canary-summary` record's run-wide window
+  (`status`/`run_count`, the alert-liveness window) now carries the
+  same three guard classes every other window in the record already
+  had (issue #1220): a fail-fast `CANARY_STATUS` vocabulary guard
+  (pass|stale|query_error, refused BEFORE the record is emitted -
+  a bogus status used to emit a record carrying it and only then
+  exit 1), a `RUN_COUNT` non-negative-integer-or-`unknown` guard
+  (the tallies' contract), and status/count coherence (a `pass`
+  status requires a non-zero count, `stale` exactly 0, `query_error`
+  the literal `unknown`). The wired workflow produces only coherent
+  pairs on every path, so nothing changes for CI runs; what the
+  guards refuse is a future wiring edit or by-hand invocation that
+  crosses the legs - the `check_canary_summary_legs` gate holds only
+  that the env keys are bound, not that the mode validates what it
+  reads. Fourteen new both-direction cases in
+  `scripts/test_workflow_failure_notify_canary_summary.sh` pin the
+  refused shapes and the wired pairs, red-first verified against
+  the pre-fix mode.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
