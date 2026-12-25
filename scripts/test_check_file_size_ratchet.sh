@@ -97,6 +97,17 @@ code=$?
 assert_exit_code "too-many-args usage exit" 2 "$code"
 assert_contains "too-many-args usage message" "$output" "<manifest> [repo-root] [--strict]"
 
+# --- three positional arguments exit 2 in the parser's else arm ---
+# Four arguments trip the pre-loop "$# -gt 3" guard, so they never
+# reach the in-loop third-positional rejection below; only the
+# three-positional shape (manifest + root + one extra non-flag word)
+# drives it. The arm is the gate's last line of defense against a
+# silent fourth-position positional being absorbed as a root.
+output=$(bash "$GATE" "$fx/manifest-ok.txt" "$fx" extra 2>&1)
+code=$?
+assert_exit_code "three-positional-args usage exit" 2 "$code"
+assert_contains "three-positional-args usage message" "$output" "<manifest> [repo-root] [--strict]"
+
 # --- flags-only arguments leave the manifest unset: usage exit 2 ---
 output=$(bash "$GATE" --strict --strict 2>&1)
 code=$?
