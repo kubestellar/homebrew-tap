@@ -1341,7 +1341,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `max_behind:0` - all three formulae current against
   `v0.9.27`/`v0.4.2`).
 - **Alert-coverage gap for the seven event-triggered reusable-caller
-  workflows (script half landed, unwired):** `add-help-wanted.yml`
+  workflows (script half landed, now wired):** `add-help-wanted.yml`
   ("Add Help Wanted Label", `issues: labeled`), `assignment-helper.yml`
   ("Assignment Helper", `issue_comment: created`), `copilot-dco.yml`
   ("Copilot DCO", `pull_request`), `feedback.yml` ("Feedback Wanted",

@@ -3636,6 +3636,33 @@ branch coverage and the ungated binding in both directions.
   the state-decided test; a stub line that outlives its section's
   move fails the resolved-page check), so the third alarm of the
   family cannot ship the same dangling pointer again (issue #1211).
+- `docs/slo.md`: the seven event-triggered reusable-caller gap entry's
+  heading still read "(script half landed, unwired)" after the #1110
+  wiring landed; it now reads "(script half landed, now wired)",
+  matching the weekly-stale sibling entry's wording for the same state
+  (the body already said "The workflow half has landed too").
+- `scripts/test_slo_gap_heading_wiring_doc_drift.py` (new suite,
+  issue #1217's holding half): pins the state phrase in
+  `docs/slo.md`'s coverage-gap entry headings to the workflow wiring
+  state the entry's own body records. The seven event-triggered
+  reusable-caller entry's heading read "(script half landed,
+  unwired)" for two days after the #1110 wiring landed because the
+  #1134 widening edited the entry's body but not its heading
+  parenthetical, and no suite noticed: the event-caller wiring suites
+  pin the BODY's pending caveat, not the HEADING's state phrase. The
+  new suite reads the same wiring act those suites read (a
+  non-comment `alert-canary.yml` line invoking
+  `event-caller-failure-count`), extracts the entry from its heading
+  subject to the next top-level bullet, and holds the heading to
+  exactly one state phrase in both directions: wired workflow means
+  "(script half landed, now wired)" (and the body must still carry
+  "The workflow half has landed too", the ground the heading
+  summarizes), a lost invocation means the heading must flip back in
+  the same change. Red-first both directions: on pre-fix main the
+  heading pin fails; mutation probes (invocation commented out with
+  the fixed heading, body sentence reworded) each redden exactly
+  their pin. CONTRIBUTING.md's suite count moves 1324 -> 1327, held
+  by the count-drift gate.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
