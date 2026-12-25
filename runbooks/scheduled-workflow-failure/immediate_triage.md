@@ -474,3 +474,35 @@
    is a literal pattern character, not an arm separator), so the
    derivation is the helper's exact-string membership walk, never a
    `case` pattern built from the constant.
+22. For `file-size-ratchet:` errors from
+   `scripts/check_file_size_ratchet.sh` (the hot-file line-count
+   ceiling, [issue #1213](https://github.com/kubestellar/homebrew-tap/issues/1213)'s
+   ratchet port; run by `scripts/run_shell_tests.sh` after the
+   suites, so the red lands in this workflow's `unit tests + drift
+   check` job rather than a lint job): a watched file's line count
+   on the tested tree is over its `.github/file-size-ratchet.txt`
+   row, and each `::error file=<path>::` line names the file, its
+   actual size and its ceiling. Distinguish the seed race from a
+   genuine regrowth before touching anything: the race shape is a
+   red on `main` whose commit merged cleanly while every prior
+   run was green — two same-day PRs, each green at its own head,
+   where one seeded or moved a manifest row and the other grew the
+   watched file past it (the live instance: [issue
+   #1224](https://github.com/kubestellar/homebrew-tap/issues/1224),
+   where PR #1216 landed the ratchet seeded at `bf2f607`'s sizes
+   838/1261 while PR #1223, merged 18 minutes earlier, had already
+   grown both watched files to 926/1370 — from the ratchet's own
+   landing commit, every battery run on `main` failed on two rows
+   no `main` commit ever satisfied). Verify with
+   `git show <row's-seed-commit>:<path> | wc -l` against the row's
+   ceiling: a size main already had at the seed is the race; a size
+   the seed did not have is a real regrowth. The remedy for the
+   race is to reseed the row to the landed `main` size in the same
+   PR that un-reddens `main`, with a provenance note in the
+   manifest header naming the two PRs and their merge times (the
+   shape PR #1227 landed); do NOT raise a row without shrinking
+   the file first, and do NOT delete the row to quiet the gate —
+   strict mode fails any unlisted file over the 800-line default
+   ceiling, so deletion reddens elsewhere. A genuine regrowth
+   follows the manifest header's contract: split the file and
+   lower the ceiling in the same PR, or move content out.

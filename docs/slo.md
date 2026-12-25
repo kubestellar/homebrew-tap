@@ -427,6 +427,38 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `SHELL_COVERAGE_SUMMARY`, `VALIDATE_FORMULAE_SUMMARY`,
   `VERIFY_RELEASE_ARTIFACTS_SUMMARY`) already emitted one, so a reader
   grepping `SUMMARY:` across the job log got six records and a gap.
+- **Formula drift health** also has a hot-file size ratchet:
+  `scripts/run_shell_tests.sh` runs `scripts/check_file_size_ratchet.sh`
+  (tested in `scripts/test_check_file_size_ratchet.sh`) against
+  `.github/file-size-ratchet.txt` after the shell suites (the
+  [issue #1213](https://github.com/kubestellar/homebrew-tap/issues/1213)
+  port of kubestellar-mcp #1800), so a PR that pushes a watched hot file
+  past its recorded line-count ceiling fails `unit tests + drift check`
+  in the same battery check the landing itself runs, and strict mode
+  fails any over-800-line file whose row was deleted (the
+  un-watch-by-deletion hole). The ratchet only tightens: a ceiling may
+  be lowered any time, never raised without shrinking the file first.
+  Its one known failure mode is a **seed race between two same-day
+  landings** — the manifest is seeded from a base commit, a PR merged
+  after that base but before the ratchet's own merge can grow a watched
+  file past the seeded row, and every post-merge battery run on `main`
+  then fails on a row no `main` commit ever satisfied (each PR green at
+  its own head; only the combined `main` drifted). Confirmed live on
+  the ratchet's first day ([#1224](https://github.com/kubestellar/homebrew-tap/issues/1224):
+  #1216's rows seeded at `bf2f607` while #1223, merged 18 minutes
+  earlier, had already grown both watched files past them; the same
+  class fired for the count-drift gate on its first wired day,
+  #970/#991). The remedy is a row reseed to the landed `main` size
+  with a manifest-header provenance note — never a raise-without-shrink
+  and never a row deletion (strict mode reddens the deletion). The
+  runbook's "Immediate Triage" step 22 and the Known Recurring Failure
+  Signatures row name the banner, the race's verify command and the
+  remedy, and both documents' entries are held to the gate's wiring by
+  `scripts/test_check_file_size_ratchet_doc_drift.py`, the same
+  gate-family pin the count-drift and mode-env siblings carry, so a
+  re-homed or renamed gate, or a doc that claims the ratchet where none
+  runs, fails a test instead of leaving the docs misstating CI
+  behaviour.
 - **Burst-patrol health** has the matching structured-summary record
   for the patrol itself: `scripts/startup_failure_patrol.sh` (tested in
   `scripts/test_startup_failure_patrol.patrol-summary.sh`) gained a

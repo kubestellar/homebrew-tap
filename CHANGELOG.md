@@ -1423,6 +1423,21 @@ drift directions before landing.
   was retired (497 lines sits under the 800-line default ceiling the
   strict walk enforces; keeping the row would demand the
   raise-without-shrink the ratchet forbids).
+- The file-size ratchet gate's three responder surfaces (issue
+  #1228): the gate landed in #1216 with no runbook triage entry, no
+  `docs/slo.md` record and no drift suite - the #935/#936 omission
+  class - and fired live on `main` within 12 hours as the #1224 seed
+  race. Immediate Triage gains step 22 (the `file-size-ratchet:`
+  signature, the seed-race vs regrowth distinction with its
+  `git show` verify command, the reseed remedy, and where the gate
+  runs), the Known Recurring Failure Signatures table gains the
+  2026-12-25 instance row (#1224, runs 51741570990/51749950985:
+  #1216's rows seeded at `bf2f607` landed 18 minutes after #1223
+  grew both watched files past them), `docs/slo.md` gains the
+  Formula-drift-health bullet naming the gate, its manifest and its
+  one failure mode, and `scripts/test_check_file_size_ratchet_doc_
+  drift.py` (10 tests, red-first 9/10 on pre-fix main) holds all
+  three surfaces to the gate's actual wiring in both directions.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
