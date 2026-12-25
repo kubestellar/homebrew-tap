@@ -505,4 +505,14 @@
    strict mode fails any unlisted file over the 800-line default
    ceiling, so deletion reddens elsewhere. A genuine regrowth
    follows the manifest header's contract: split the file and
-   lower the ceiling in the same PR, or move content out.
+   lower the ceiling in the same PR, or move content out. The
+   gate's structured record is the `FILE_SIZE_RATCHET_SUMMARY:`
+   line (status/rows/failures/strict via
+   `scripts/lib_emit_summary.sh`, emitted on every
+   post-argument exit path): grep it in the job log to read the
+   row and failure counts and whether the completeness arm ran
+   (`strict:"true"` / `"false"`) before opening the raw
+   `::error::` lines — a battery failure whose
+   `RUN_SHELL_TESTS_SUMMARY` reads `status:"fail"` with `fail:0`
+   and whose `FILE_SIZE_RATCHET_SUMMARY` reads `status:"fail"` is
+   this gate reddening the battery, not a test failure.

@@ -41,6 +41,9 @@ code=$?
 assert_exit_code "over-ceiling exit" 1 "$code"
 assert_contains "over-ceiling names the file" "$output" "hot.sh is 12 lines"
 assert_contains "over-ceiling names the ceiling" "$output" "over its 10-line ceiling"
+assert_grep "over-ceiling emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":1,"failures":1,"strict":"false"}$' \
+  "over-ceiling arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
 
 # --- within-ceiling: a file at its row passes ---
 seq 1 10 > "$fx/ok.sh"
@@ -49,6 +52,9 @@ output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ok.txt" "$fx" 2>&1
 code=$?
 assert_exit_code "within-ceiling exit" 0 "$code"
 assert_contains "within-ceiling verdict" "$output" "file-size-ratchet: OK (1 row(s) checked"
+assert_grep "within-ceiling emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"false"}$' \
+  "within-ceiling arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
 
 # --- missing file: a row naming a deleted file fails (split cleanup) ---
 printf 'gone.sh 100\n' > "$fx/manifest-gone.txt"
@@ -56,6 +62,9 @@ output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-gone.txt" "$fx" 2>
 code=$?
 assert_exit_code "missing-file exit" 1 "$code"
 assert_contains "missing-file message" "$output" "manifest row names a missing file"
+assert_grep "missing-file emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":1,"failures":1,"strict":"false"}$' \
+  "missing-file arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
 
 # --- strict: an unlisted over-default file fails; a listed one passes ---
 # The strict walk scans <root>/scripts/ (the gate's real layout), so the
@@ -69,10 +78,16 @@ output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-empty.txt" "$sx" -
 code=$?
 assert_exit_code "strict-unwatched exit" 1 "$code"
 assert_contains "strict-unwatched message" "$output" "scripts/big.sh exceeds the 800-line default ceiling"
+assert_grep "strict-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
 printf 'scripts/big.sh 801\n' > "$sx/manifest-big.txt"
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-big.txt" "$sx" --strict 2>&1)
 code=$?
 assert_exit_code "strict-listed exit" 0 "$code"
+assert_grep "strict-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
 
 # --- the strict flag parses in any trailing position (the #1808 port) ---
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-big.txt" --strict "$sx" 2>&1)
@@ -83,6 +98,9 @@ assert_exit_code "flag-position exit" 0 "$code"
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?
 assert_exit_code "real-tree strict exit" 0 "$code"
+assert_grep "real-tree strict emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":[0-9][0-9]*,"failures":0,"strict":"true"}$' \
+  "real-tree arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (rows derive from the live manifest). Got: $output"
 
 # --- the real manifest names no missing file ---
 while IFS= read -r row; do
@@ -99,6 +117,7 @@ output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" 2>&1)
 code=$?
 assert_exit_code "no-args usage exit" 2 "$code"
 assert_contains "no-args usage message" "$output" "<manifest> [repo-root] [--strict]"
+assert_not_contains "no-args usage emits no record" "$output" "FILE_SIZE_RATCHET_SUMMARY"
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$fx/manifest-ok.txt" "$fx" extra --strict 2>&1)
 code=$?
 assert_exit_code "too-many-args usage exit" 2 "$code"

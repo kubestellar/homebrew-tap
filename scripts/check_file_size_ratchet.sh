@@ -30,6 +30,23 @@
 # Lines beginning with # and blank lines are ignored.
 #
 # Exit codes: 0 pass, 1 any over-ceiling or manifest defect, 2 usage.
+#
+# Structured output: every post-argument exit path prints exactly one
+# bounded `FILE_SIZE_RATCHET_SUMMARY: {status,rows,failures,strict}`
+# line via scripts/lib_emit_summary.sh (the bash owner of the shared
+# '<PREFIX>: {json}' CI summary contract, kubestellar/homebrew-tap#577)
+# and, when $GITHUB_STEP_SUMMARY is set, its markdown table. The
+# rows/failures integers are the exact quantities the pass/fail
+# decision compares and strict records whether the completeness arm
+# ran (the runbook's seed-race triage keys on the pair; the
+# usage-error exits carry no record because they name no manifest).
+# Before this, the gate's only outcome records were the free-text
+# `file-size-ratchet: ...` lines, so a reader grepping `SUMMARY:`
+# across the `unit tests + drift check` job log got every sibling
+# gate's record and a gap here - the jscpd ratchet's #828 shape, one
+# gate later. Stdout/$GITHUB_STEP_SUMMARY-only: no exporter, metrics
+# backend, or off-box data flow, and no unbounded label values
+# (status is pass/fail; strict is true/false).
 
 set -euo pipefail
 
@@ -76,6 +93,9 @@ if [ -z "$MANIFEST" ]; then
   exit 2
 fi
 REPO_ROOT="${EXPLICIT_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+
+# shellcheck source=scripts/lib_emit_summary.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib_emit_summary.sh"
 
 if [ ! -f "$MANIFEST" ]; then
   echo "file-size-ratchet: manifest not found: $MANIFEST" >&2
@@ -201,7 +221,11 @@ fi
 
 if [ "$FAILURES" -gt 0 ]; then
   echo "file-size-ratchet: $FAILURES failure(s) across $ROWS manifest row(s)" >&2
+  emit_ci_summary FILE_SIZE_RATCHET_SUMMARY \
+    status="fail" rows="$ROWS" failures="$FAILURES" strict:str="$STRICT"
   exit 1
 fi
 
 echo "file-size-ratchet: OK ($ROWS row(s) checked, all within ceiling)"
+emit_ci_summary FILE_SIZE_RATCHET_SUMMARY \
+  status="pass" rows="$ROWS" failures="$FAILURES" strict:str="$STRICT"

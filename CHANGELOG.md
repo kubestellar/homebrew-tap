@@ -1438,6 +1438,27 @@ drift directions before landing.
   one failure mode, and `scripts/test_check_file_size_ratchet_doc_
   drift.py` (10 tests, red-first 9/10 on pre-fix main) holds all
   three surfaces to the gate's actual wiring in both directions.
+- `scripts/check_file_size_ratchet.sh` now emits a bounded
+  `FILE_SIZE_RATCHET_SUMMARY:` record (status/rows/failures/strict)
+  through `scripts/lib_emit_summary.sh` on every post-argument exit
+  path, with its markdown table when `$GITHUB_STEP_SUMMARY` is set.
+  The gate was the one ratchet in `unit tests + drift check` whose
+  verdict died in the step log: every sibling gate in that job
+  already emitted a structured record, and a ratchet-caused battery
+  failure read in `RUN_SHELL_TESTS_SUMMARY` as `status:"fail"` with
+  `fail:0` - indistinguishable from a shell-suite failure without
+  downloading the raw log. The seed-race triage
+  (`runbooks/scheduled-workflow-failure/immediate_triage.md` step 22)
+  now greps the record for the row/failure counts and whether the
+  strict completeness arm ran before opening the `::error::` lines,
+  and `docs/slo.md`'s Formula-drift-health bullet records the new
+  record in the sibling-gate enumeration. Regression coverage:
+  `scripts/test_check_file_size_ratchet.sh` pins the exact record on
+  all four exit arms (over-ceiling, within-ceiling, missing-file,
+  strict pass/fail, the real tree's live row count, and the
+  usage-error exits carrying no record), and
+  `scripts/test_check_file_size_ratchet_doc_drift.py` holds both doc
+  surfaces to the gate's emission in both directions.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section
