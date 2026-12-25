@@ -79,12 +79,17 @@ _make_ungitted_fixture() {
 # ---------------------------------------------------------------------------
 # Helper: brew stub that succeeds and emits a fixed marker string on
 # stderr so the failed-fetch replay case can assert on the indented copy.
+# The tap/tap-info registration probes succeed (the preflight issue
+# #1218 added); only the fetch itself fails with the marker.
 # ---------------------------------------------------------------------------
 _stub_brew_failing_with_marker() {
   local dir="$1" marker="$2"
   mkdir -p "$dir/bin"
   cat > "$dir/bin/brew" <<EOF
 #!/usr/bin/env bash
+case "\$1" in
+  tap|tap-info) exit 0 ;;
+esac
 printf 'BREW_STDERR_MARKER=%s\n' "$marker" >&2
 exit 1
 EOF
@@ -93,6 +98,8 @@ EOF
 
 # ---------------------------------------------------------------------------
 # Helper: brew stub that always succeeds (needed for the SKIP-mixed case).
+# Accepts every subcommand, including the tap/tap-info registration
+# probes the #1218 preflight performs.
 # ---------------------------------------------------------------------------
 _stub_brew_ok() {
   local dir="$1"
@@ -172,5 +179,40 @@ assert_grep mixed-skip-success "$output" '"failed_count":1' \
   "expected failed_count=1 (only the SKIP); got: $output" || :
 assert_grep mixed-skip-success "$output" '"status":"fail"' \
   "expected status=fail (any nonzero failed_count → fail); got: $output" || :
+
+# ===========================================================================
+# Case B4: tolerated registration (issue #1218's preflight). `brew tap`
+# fails (the checkout is already tapped elsewhere, the brew_tap_setup
+# "failed-tolerated" shape) but `tap-info` confirms a tap of that name
+# IS registered, so the script must proceed and fetch, not exit 2 and
+# not report a formula as broken. Locks the tolerance branch of the
+# registration preflight: only an unregistered-name failure hard-fails.
+# ===========================================================================
+case_dir="$work_root/b4"
+_make_fixture "$case_dir" foo
+mkdir -p "$case_dir/bin"
+cat > "$case_dir/bin/brew" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  tap)      echo "Error: the tap is already registered" >&2; exit 1 ;;
+  tap-info) exit 0 ;;
+  fetch)    exit 0 ;;
+esac
+exit 0
+EOF
+chmod +x "$case_dir/bin/brew"
+output=$(PATH="$case_dir/bin:/usr/bin:/bin" \
+  "$case_dir/scripts/verify_release_health.sh" foo 2>&1)
+exit_code=$?
+assert_exit_code tolerated-registration 0 "$exit_code" \
+  "expected exit=0 when tap registration fails but the tap name is already registered, got $exit_code. Output: $output" || :
+assert_grep tolerated-registration "$output" "fetch: OK" \
+  "expected fetch: OK on the tolerated-registration path; got: $output" || :
+assert_grep tolerated-registration "$output" '"status":"pass"' \
+  "expected status=pass on the tolerated-registration path; got: $output" || :
+assert_grep tolerated-registration "$output" "continuing against the already-registered tap" \
+  "expected the tolerated-registration notice on stderr; got: $output" || :
+assert_not_contains tolerated-registration "$output" "could not register" \
+  "the tolerated-registration path must not print the hard-fail diagnostic; got: $output" || :
 
 finish "verify_release_health.sh branch"

@@ -71,7 +71,11 @@ platform** until proven otherwise.
 **Shortcut:** [`scripts/verify_release_health.sh`](../scripts/verify_release_health.sh)
 runs the fetch above for all three formulae (or specific ones passed as
 arguments) and prints the last commit that touched each formula file, so you
-don't have to run `brew fetch`/`git log` by hand during triage:
+don't have to run `brew fetch`/`git log` by hand during triage. The script
+registers the checkout it runs from as the local tap itself and fetches
+each formula through its tap-qualified name (the same name form the
+verify step above uses; Homebrew has refused path arguments since
+2026-11-09), so no manual `brew tap` is needed before it:
 
 ```bash
 scripts/verify_release_health.sh                    # checks all three formulae

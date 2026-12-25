@@ -12,12 +12,24 @@
 # Usage: scripts/verify_release_health.sh [formula-name ...]
 #   With no arguments, checks every Formula/*.rb in the repo.
 #
+# Homebrew resolves formula arguments by name, not by file path: the
+# Formulary has refused path arguments ("Loading formulae from paths or
+# URLs is not supported; use a formula name.") since its "Require
+# explicit private package source loading" change of 2026-11-09, so a
+# `brew fetch --formula "$REPO_ROOT/Formula/<name>.rb"` invocation loads
+# nothing on a current Homebrew (issue #1218). The script therefore
+# registers this checkout as the local tap (`brew tap kubestellar/tap
+# "$REPO_ROOT"`, the two-argument form that accepts any git transport)
+# and fetches each formula through its tap-qualified name, the same
+# form every other brew command in runbooks/formula-rollback.md uses.
+#
 # Exit status: 0 if every checked formula fetched successfully, 1 otherwise.
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FORMULA_DIR="$REPO_ROOT/Formula"
+TAP_NAME="${TAP_NAME:-kubestellar/tap}"
 
 # shellcheck source=scripts/lib_emit_summary.sh
 . "$REPO_ROOT/scripts/lib_emit_summary.sh"
@@ -27,6 +39,22 @@ FORMULA_DIR="$REPO_ROOT/Formula"
 if ! command -v brew >/dev/null 2>&1; then
   echo "verify_release_health.sh: 'brew' is not on PATH — install Homebrew first." >&2
   exit 2
+fi
+
+# Register this checkout as the local tap so the name-form fetches below
+# resolve (Homebrew cannot fetch "kubestellar/tap/<name>" from a checkout
+# it has never tapped). The two-argument `brew tap <name> <dir>` form
+# clones through any transport git handles, a local path included; a
+# failure here is tolerated only when the tap is already registered
+# pointing somewhere (the fetch itself will then either work or name the
+# real problem), and hard-fails otherwise, so the script never reports a
+# formula as broken because its own registration step failed.
+if ! brew tap "$TAP_NAME" "$REPO_ROOT" >/dev/null 2>&1; then
+  if ! brew tap-info "$TAP_NAME" >/dev/null 2>&1; then
+    echo "verify_release_health.sh: could not register '$TAP_NAME' from '$REPO_ROOT' (brew tap failed and no tap of that name is registered); see the message above." >&2
+    exit 2
+  fi
+  echo "verify_release_health.sh: 'brew tap $TAP_NAME $REPO_ROOT' failed; continuing against the already-registered tap of that name." >&2
 fi
 
 if [ "$#" -gt 0 ]; then
@@ -57,7 +85,7 @@ for name in "${formulae[@]}"; do
   last_commit="$(git -C "$REPO_ROOT" log -1 --format='%h %ad %s' --date=short -- "$path" 2>/dev/null)"
   echo "  last commit: ${last_commit:-<unknown>}"
 
-  fetch_output="$(brew fetch --formula "$path" 2>&1)"
+  fetch_output="$(brew fetch --formula "$TAP_NAME/$name" 2>&1)"
   fetch_rc=$?
   if [ "$fetch_rc" -eq 0 ]; then
     echo "  fetch: OK"

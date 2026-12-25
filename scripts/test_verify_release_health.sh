@@ -17,6 +17,17 @@
 #   6. VERIFY_RELEASE_HEALTH_SUMMARY: single-line JSON summary shape —
 #      status/formula_count/failed_count — matches the documented
 #      "bounded integer counts" contract inside the script header.
+#   7. Name-form fetch contract (issue #1218's code side): every brew
+#      fetch runs through the tap-qualified name, never a filesystem
+#      path, and the script registers the checkout as the local tap
+#      before fetching. The stub brew refuses `.rb` path arguments
+#      exactly like a current Homebrew, so a revert to the path form
+#      reddens case 7a (the brew.log assertion) AND case 2 (the fetch
+#      itself fails against the refusing stub).
+#   8. Tap-registration preflight: a brew whose `tap` registration fails
+#      AND whose `tap-info` confirms no tap of that name is registered
+#      exits 2 with the registration diagnostic, without fetching any
+#      formula or reporting a formula as broken.
 #
 # Cases 2/3/5 need a stub `brew` on PATH (real Homebrew is not installed
 # in CI containers and reaching out to the network is banned anyway), and
@@ -51,6 +62,18 @@ work_root="$work_dir"
 # Helper: write a stub `brew` executable to $1/bin/brew with the exit
 # code from $2 (default 0). The stub records its argv into $1/bin/brew.log
 # so cases can assert on it if useful.
+#
+# The stub refuses path-formula arguments the way a current Homebrew
+# does (its Formulary has rejected path arguments since the "Require
+# explicit private package source loading" change of 2026-11-09: a
+# `.rb` path prints "Loading formulae from paths or URLs is not
+# supported; use a formula name." and exits 1). Before issue #1218's
+# fix this stub was path-blind, so the production script's path-form
+# `brew fetch --formula <path>.rb` invocation passed CI while failing
+# on every real Homebrew - the exact "CI cannot see this" gap the
+# issue's code-side note records. The stub also accepts the two-argument
+# `brew tap <name> <dir>` registration and `brew tap-info` probes the
+# script performs before fetching.
 # ---------------------------------------------------------------------------
 _stub_brew() {
   local dir="$1"; local exit_code="${2:-0}"
@@ -59,6 +82,18 @@ _stub_brew() {
 #!/usr/bin/env bash
 printf '%s ' "\$@" >> "$dir/bin/brew.log"
 printf '\n' >> "$dir/bin/brew.log"
+for arg in "\$@"; do
+  case "\$arg" in
+    *.rb)
+      echo "Loading formulae from paths or URLs is not supported; use a formula name."
+      exit 1
+      ;;
+  esac
+done
+case "\$1" in
+  tap|tap-info) exit 0 ;;
+  fetch) exit $exit_code ;;
+esac
 exit $exit_code
 EOF
   chmod +x "$dir/bin/brew"
@@ -139,8 +174,10 @@ fi
 
 # ---------------------------------------------------------------------------
 # Case 4: explicit CLI arg for a formula whose file does not exist →
-# SKIP branch, failed_count=1, exit 1. The stubbed brew must NOT be
-# called (asserted via brew.log absence).
+# SKIP branch, failed_count=1, exit 1. No formula FETCH may run (the
+# only permitted brew calls are the preflight registration probes,
+# which happen before any formula is visited; asserted by requiring
+# every brew.log line to lack a fetch).
 # ---------------------------------------------------------------------------
 case_dir="$work_root/case4"
 _make_fixture "$case_dir" foo   # only foo.rb exists
@@ -148,6 +185,7 @@ _stub_brew "$case_dir" 0
 output=$(PATH="$case_dir/bin:/usr/bin:/bin" \
   "$case_dir/scripts/verify_release_health.sh" ghost 2>&1)
 exit_code=$?
+brew_calls="$(cat "$case_dir/bin/brew.log" 2>/dev/null || true)"
 if [ "$exit_code" -ne 1 ]; then
   echo "FAIL (missing-formula): expected exit=1, got exit=$exit_code. Output: $output"
   fail_count=$((fail_count + 1))
@@ -157,8 +195,8 @@ elif ! printf '%s' "$output" | grep -q "SKIP: no such formula file"; then
 elif ! printf '%s' "$output" | grep -q '"failed_count":1'; then
   echo "FAIL (missing-formula): expected failed_count=1. Got: $output"
   fail_count=$((fail_count + 1))
-elif [ -f "$case_dir/bin/brew.log" ]; then
-  echo "FAIL (missing-formula): brew stub was invoked, but SKIP branch should short-circuit before it."
+elif printf '%s' "$brew_calls" | grep -q "fetch"; then
+  echo "FAIL (missing-formula): brew fetch ran for a formula whose file does not exist, but the SKIP branch should short-circuit before it. Got: $brew_calls"
   fail_count=$((fail_count + 1))
 else
   echo "OK (missing-formula)"
@@ -172,16 +210,20 @@ fi
 # ---------------------------------------------------------------------------
 case_dir="$work_root/case5"
 _make_fixture "$case_dir" alpha beta
-# Custom stub: succeed for alpha, fail for beta. Match on the last argv,
-# which is the formula path.
+# Custom stub: succeed for alpha, fail for beta. The last fetch argv is
+# the tap-qualified formula name (kubestellar/tap/<name>, issue #1218's
+# name-form contract); route on its tail, and accept the registration
+# probes (tap/tap-info) the preflight performs.
 mkdir -p "$case_dir/bin"
 cat > "$case_dir/bin/brew" <<'EOF'
 #!/usr/bin/env bash
-# Last arg is the formula path; extract the basename for the routing decision.
+case "$1" in
+  tap|tap-info) exit 0 ;;
+esac
 last="${!#}"
-case "$(basename "$last")" in
-  beta.rb) exit 1 ;;
-  *)       exit 0 ;;
+case "$last" in
+  */beta) exit 1 ;;
+  *)      exit 0 ;;
 esac
 EOF
 chmod +x "$case_dir/bin/brew"
@@ -231,6 +273,80 @@ elif ! printf '%s' "$summary_line" \
   fail_count=$((fail_count + 1))
 else
   echo "OK (summary-shape)"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 7: name-form fetch contract (issue #1218's code side). The stub
+# brew (see _stub_brew) refuses .rb path arguments the way a current
+# Homebrew does, so this case locks BOTH halves of the contract: the
+# fetch line in brew.log carries the tap-qualified name
+# (kubestellar/tap/foo, never a path), and the registration call
+# precedes it. A revert to the path form fails here on the brew.log
+# assertion and in case 2 on the refused fetch itself.
+# ---------------------------------------------------------------------------
+case_dir="$work_root/case7"
+_make_fixture "$case_dir" foo
+_stub_brew "$case_dir" 0
+output=$(PATH="$case_dir/bin:/usr/bin:/bin" \
+  "$case_dir/scripts/verify_release_health.sh" foo 2>&1)
+exit_code=$?
+brew_calls="$(cat "$case_dir/bin/brew.log" 2>/dev/null || true)"
+if [ "$exit_code" -ne 0 ]; then
+  echo "FAIL (name-form): expected exit=0, got exit=$exit_code. Output: $output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$brew_calls" | grep -q "fetch --formula kubestellar/tap/foo"; then
+  echo "FAIL (name-form): expected a 'fetch --formula kubestellar/tap/foo' call in brew.log. Got: $brew_calls"
+  fail_count=$((fail_count + 1))
+elif printf '%s' "$brew_calls" | grep -q "\.rb"; then
+  echo "FAIL (name-form): brew was invoked with a .rb path argument (Homebrew's Formulary refuses path arguments since 2026-11-09, issue #1218). Got: $brew_calls"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$brew_calls" | grep -q "tap kubestellar/tap "; then
+  echo "FAIL (name-form): expected a 'tap kubestellar/tap <dir>' registration call before the fetch. Got: $brew_calls"
+  fail_count=$((fail_count + 1))
+else
+  echo "OK (name-form)"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 8: tap-registration preflight hard-fails closed. A stub whose
+# `brew tap` registration fails and whose `tap-info` confirms no tap of
+# that name is registered must exit 2 with the diagnostic, fetch no
+# formula (brew.log holds neither a fetch nor a formula name), and emit
+# no VERIFY_RELEASE_HEALTH_SUMMARY record - the script must not report
+# a formula as broken (or healthy) when its own setup failed.
+# ---------------------------------------------------------------------------
+case_dir="$work_root/case8"
+_make_fixture "$case_dir" foo
+mkdir -p "$case_dir/bin"
+cat > "$case_dir/bin/brew" <<'EOF'
+#!/usr/bin/env bash
+printf '%s ' "$@" >> "$(dirname "$0")/brew.log"
+printf '\n' >> "$(dirname "$0")/brew.log"
+case "$1" in
+  tap) exit 1 ;;
+  tap-info) exit 1 ;;
+esac
+exit 0
+EOF
+chmod +x "$case_dir/bin/brew"
+output=$(PATH="$case_dir/bin:/usr/bin:/bin" \
+  "$case_dir/scripts/verify_release_health.sh" foo 2>&1)
+exit_code=$?
+brew_calls="$(cat "$case_dir/bin/brew.log" 2>/dev/null || true)"
+if [ "$exit_code" -ne 2 ]; then
+  echo "FAIL (tap-fail): expected exit=2 on failed registration with no registered tap, got exit=$exit_code. Output: $output"
+  fail_count=$((fail_count + 1))
+elif ! printf '%s' "$output" | grep -q "could not register 'kubestellar/tap'"; then
+  echo "FAIL (tap-fail): expected the registration diagnostic. Got: $output"
+  fail_count=$((fail_count + 1))
+elif printf '%s' "$brew_calls" | grep -q "fetch"; then
+  echo "FAIL (tap-fail): brew fetch ran despite the failed registration. Got: $brew_calls"
+  fail_count=$((fail_count + 1))
+elif printf '%s' "$output" | grep -q "VERIFY_RELEASE_HEALTH_SUMMARY"; then
+  echo "FAIL (tap-fail): a summary record was emitted despite the failed registration. Got: $output"
+  fail_count=$((fail_count + 1))
+else
+  echo "OK (tap-fail)"
 fi
 
 finish "verify_release_health.sh"
