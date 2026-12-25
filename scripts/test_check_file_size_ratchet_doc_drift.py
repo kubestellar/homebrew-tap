@@ -109,6 +109,26 @@ SLO_REMEDY_RE = lib.reflow_safe(
     "row reseed to the landed `main` size"
 )
 
+# The gate's structured record (the jscpd #828 shape, one gate later):
+# every post-argument exit path prints one bounded
+# ``FILE_SIZE_RATCHET_SUMMARY:`` line via the shared bash emitter, and
+# both responder surfaces must keep teaching it, because it is the
+# only place a battery-red log carries the ratchet's verdict
+# separately from the shell suites' pass/fail counts.
+RECORD_PREFIX = "FILE_SIZE_RATCHET_SUMMARY:"
+RECORD_EMITTER = "lib_emit_summary.sh"
+SLO_RECORD_RE = lib.reflow_safe(
+    "FILE_SIZE_RATCHET_SUMMARY:` line (status/rows/failures/strict"
+)
+# The trailing backtick rides the needle's first word: the doc writes
+# the record name inside a code span (``FILE_SIZE_RATCHET_SUMMARY:``),
+# so the span's closing backtick is the character between the record
+# name and the word ``line`` - a wording change still fails the pin,
+# while a re-wrap does not (reflow_safe joins the words with \s+).
+TRIAGE_RECORD_RE = lib.reflow_safe(
+    "grep it in the job log to read the row and failure counts"
+)
+
 
 class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
     @classmethod
@@ -315,6 +335,54 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
             "as a Formula-drift-health gate; its bullet is the "
             "record of what reddens unit tests + drift check on a "
             "watched file's growth",
+        )
+
+    def test_gate_emits_the_structured_record(self):
+        # The gate script must keep emitting the record: both doc
+        # surfaces teach it as the grep-able verdict, so a gate edit
+        # that drops the emission leaves the docs misstating the log.
+        gate_text = GATE_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn(
+            RECORD_PREFIX,
+            gate_text,
+            "check_file_size_ratchet.sh no longer emits the "
+            "FILE_SIZE_RATCHET_SUMMARY: record the docs teach as the "
+            "gate's grep-able verdict; restore the emission or update "
+            "docs/slo.md, the runbook triage entry and this suite in "
+            "the same PR",
+        )
+        self.assertIn(
+            RECORD_EMITTER,
+            gate_text,
+            "check_file_size_ratchet.sh emits its record without "
+            "sourcing lib_emit_summary.sh, the shared owner of the "
+            "'<PREFIX>: {json}' contract; a hand-rolled printf here "
+            "re-opens the drift class #577 closed",
+        )
+
+    def test_docs_teach_the_structured_record(self):
+        # Both responder surfaces must keep teaching the record: the
+        # SLO bullet records it as the gate's outcome record (the
+        # sibling-gate enumeration it belongs to), and the runbook's
+        # triage entry names the grep step a responder follows on the
+        # next firing. In both directions: dropping the teaching
+        # fails, and so does teaching a record the gate no longer
+        # emits (the arm above).
+        self.assertRegex(
+            self.slo_text,
+            SLO_RECORD_RE,
+            "docs/slo.md no longer records the file-size ratchet's "
+            "FILE_SIZE_RATCHET_SUMMARY record; the bullet teaches the "
+            "race class without naming the record a responder greps "
+            "for the verdict",
+        )
+        self.assertRegex(
+            self.runbook_text,
+            TRIAGE_RECORD_RE,
+            "the failure runbook's file-size ratchet triage entry no "
+            "longer teaches grepping the FILE_SIZE_RATCHET_SUMMARY "
+            "record for the counts; a responder would open the raw "
+            "::error:: lines first",
         )
 
     def test_triage_step_is_twenty_two(self):

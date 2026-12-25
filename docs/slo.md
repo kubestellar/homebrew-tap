@@ -458,7 +458,21 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   gate-family pin the count-drift and mode-env siblings carry, so a
   re-homed or renamed gate, or a doc that claims the ratchet where none
   runs, fails a test instead of leaving the docs misstating CI
-  behaviour.
+  behaviour. The gate also emits its own bounded
+  `FILE_SIZE_RATCHET_SUMMARY:` line
+  (status/rows/failures/strict — no exporter, no external data flow) on
+  every post-argument exit path via `scripts/lib_emit_summary.sh`, so
+  the seed-race triage reads the row and failure counts (and whether
+  the completeness arm ran) from a grep-able record instead of the
+  free-text banner alone: before this, the gate was the one ratchet in
+  `unit tests + drift check` with no structured record — every sibling
+  gate in that job (`UNITTEST_SUMMARY`, `COVERAGE_GATE_SUMMARY`,
+  `RUN_SHELL_TESTS_SUMMARY`, `SHELL_COVERAGE_SUMMARY`,
+  `SHELL_FILE_FLOORS_SUMMARY`, `JSCPD_RATCHET_SUMMARY`,
+  `VALIDATE_FORMULAE_SUMMARY`) already emitted one, and a
+  ratchet-caused battery failure read in `RUN_SHELL_TESTS_SUMMARY` as
+  `status:"fail"` with `fail:0`, indistinguishable from a suite
+  failure without downloading the raw log.
 - **Burst-patrol health** has the matching structured-summary record
   for the patrol itself: `scripts/startup_failure_patrol.sh` (tested in
   `scripts/test_startup_failure_patrol.patrol-summary.sh`) gained a
