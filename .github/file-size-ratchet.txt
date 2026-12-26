@@ -38,7 +38,12 @@ scripts/test_patrol_fix_verification_doc_drift.py 952
 scripts/test_shell_coverage_gate.sh 850
 scripts/test_startup_failure_patrol.clean-window.sh 71
 scripts/test_startup_failure_patrol.dispatch.sh 44
-scripts/test_startup_failure_patrol.event-caller.sh 276
+# the event-caller part's row was retired when its suite grew past
+# the seed with the e10a warn-passthrough regression case (a new
+# case, not moved-bulk regrowth): at 317 lines it sits under the
+# 800-line default ceiling, where the strict walk keeps watching it
+# without forcing the raise-without-shrink a sub-default row would
+# demand (the stranded sc22 precedent).
 # the list-runs part's row was retired when its suite grew past the
 # seed with the #1232 anchoring regression case (a new case, not
 # moved-bulk regrowth): at 673 lines it sits under the 800-line

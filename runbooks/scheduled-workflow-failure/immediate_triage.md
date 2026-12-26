@@ -291,7 +291,8 @@
    script half is landed: the `event-caller-failure-count` mode of
    `scripts/startup_failure_patrol.sh`
    (`scripts/test_startup_failure_patrol.event-caller.sh`
-   regression-tests the mode;
+   regression-tests the mode, including the e10a warn-passthrough
+   case for the walk's gh query;
    `scripts/test_event_caller_watch_table_doc_drift.py` pins
    the watch table to the seven workflow files in both directions,
    holding the two dual-trigger members in the table against a
@@ -349,7 +350,8 @@
    `stranded-check-count` mode of
    `scripts/startup_failure_patrol.sh`
    (`scripts/test_startup_failure_patrol.stranded.sh`
-   regression-tests the mode) counts (workflow, head-branch) pairs whose **newest** run
+   regression-tests the mode, including the sc10a warn-passthrough
+   case for both of the mode's gh queries) counts (workflow, head-branch) pairs whose **newest** run
    concluded `cancelled` **and** whose branch still has an **open PR**
    — the same-PR supersede (the concurrency group working as
    intended, its canceller's own run following on the same branch) is

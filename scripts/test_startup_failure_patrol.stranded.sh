@@ -2,7 +2,7 @@
 # test_startup_failure_patrol.stranded.sh - the stranded family's slice
 # of the startup-failure-patrol regression suite (issue #1213 split
 # from the former single-file scripts/test_startup_failure_patrol.sh,
-# check-for-check identical; the mcp #1806 shape). The stranded-check-count mode (the cross-PR cancellation class), sc1-sc21.
+# check-for-check identical; the mcp #1806 shape). The stranded-check-count mode (the cross-PR cancellation class), sc1-sc22 plus the sc10a warn-arm case.
 #
 # Usage: scripts/test_startup_failure_patrol.stranded.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -272,6 +272,60 @@ assert_contains "stranded-check dead-resolution diagnostic names the branch" "$o
 assert_contains "stranded-check dead-resolution diagnostic names the repo" "$output" \
   "repo=kubestellar/homebrew-tap"
 assert_not_contains "stranded-check dead-resolution prints no count line" "$output" "run_count="
+
+# --- sc10a: a gh that succeeds while warning on stderr keeps the
+# walk's stdout contract (#1162 measured the warn-passthrough arms at
+# both of the stranded mode's queries unexecuted on main b1408ea,
+# and the newest merged kcov report on main e016b0c still records
+# both lineNoCov hits 0 - the walk's passthrough and the open-PR
+# resolution's; the stuck mode's s10 twin for both halves of this
+# mode, the #1538 shape): the warning passes through on BOTH the
+# walk query and the open-PR resolution while each still parses, so
+# a rate-limit notice cannot read as an unparsable page or a dead
+# resolution ---
+sc_dir10a="$work_dir/sc_warn"
+mkdir -p "$sc_dir10a"
+cat > "$sc_dir10a/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$(dirname "$0")/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+echo "gh: warning: rate limit approaching" >&2
+case "$2" in
+  *"pulls?head="*)
+    printf '1\n'
+    exit 0
+    ;;
+esac
+printf '# page_runs 1\n227616943|dependabot/github_actions/example-bump|kubestellar|cancelled\n'
+exit 0
+STUB
+chmod +x "$sc_dir10a/gh"
+output=$(GH="$sc_dir10a/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>&1)
+code=$?
+assert_exit_code "stranded-check warn-on-stderr exit" 0 "$code"
+assert_contains "stranded-check warn-on-stderr count line" "$output" "run_count=1"
+# Exactly one warning per query kind: the walk query warns and the
+# resolution query warns; a third occurrence would mean a query ran
+# that the case never shaped.
+sc_warn_count="$(printf '%s\n' "$output" | grep -c 'rate limit approaching' || true)"
+if [ "$sc_warn_count" -ne 2 ]; then
+  fail "stranded-check warn-on-stderr warns once per query kind" \
+    "expected the warning on the walk query and the resolution query (2), saw $sc_warn_count"
+fi
+assert_not_contains "stranded-check warn-on-stderr no unparsable diagnostic" "$output" \
+  "unparsable"
+sc_warn_stdout_only=$(GH="$sc_dir10a/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-21 12:00 UTC" "$SCRIPT" stranded-check-count 2>/dev/null)
+code=$?
+assert_exit_code "stranded-check warn-on-stderr stdout-only exit" 0 "$code"
+if [ "$sc_warn_stdout_only" != "run_count=1" ]; then
+  fail "stranded-check warn-on-stderr stdout is exactly the count line" \
+    "expected 'run_count=1' on stdout alone, got '$sc_warn_stdout_only'"
+fi
 
 # --- sc11: a non-numeric STRANDED_CHECK_WINDOW_HOURS fails loudly
 # (the LOOKBACK_HOURS / STUCK_THRESHOLD_HOURS / EVENT_CALLER_WINDOW_HOURS

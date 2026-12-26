@@ -1442,7 +1442,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   the four runs were found by the Actions-API query the landed mode
   automates. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `event-caller-failure-count`
-  mode (eleven red-first cases in
+  mode (eleven red-first cases plus the e10a warn-arm case in
   `scripts/test_startup_failure_patrol.event-caller.sh`, e1–e11) counts the watch
   table's (`EVENT_CALLER_WATCH_TABLE`) runs concluded
   `startup_failure` in a 26-hour window (`EVENT_CALLER_WINDOW_HOURS`,
@@ -1494,8 +1494,8 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   the Actions tab between 2026-10-05 and 2026-12-21 before a manual
   Actions-API analysis found them. The script half has landed:
   `scripts/startup_failure_patrol.sh`'s `stranded-check-count` mode
-  (nineteen red-first cases in
-  `scripts/test_startup_failure_patrol.stranded.sh`, sc1–sc19) counts
+  (twenty-two red-first cases plus the sc10a warn-arm case in
+  `scripts/test_startup_failure_patrol.stranded.sh`, sc1-sc22) counts
   (workflow, head-branch) pairs whose **newest** run concluded
   `cancelled` **and** whose branch still has an **open PR** — the
   same-PR supersede is excluded by construction (the walk is
