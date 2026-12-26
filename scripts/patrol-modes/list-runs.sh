@@ -97,7 +97,18 @@ fi
 # not report a false all-clear).
 PER_PAGE=100
 MAX_PAGES=10
-since_iso="$(date -u -d "${lookback_hours} hours ago" '+%Y-%m-%dT%H:%M:%SZ')"
+# The window's lower bound derives from the shared `now` clock
+# (patrol_lib.sh, the NOW-overrideable instant every window mode
+# reads: stranded and event-caller derive their bounds from it the
+# same way), not from a bare `date -u`: a walk whose clock and its
+# own fixtures disagree ages its "fresh" fixtures out of the window
+# (the #1232 time-bomb class - a pinned 2026-12-05 fixture crossed
+# the test's own 500h lookback boundary on 2026-12-26 and redded the
+# patrol on a clean main). In production NOW is unset and `now` is
+# the real clock, so the walk is unchanged.
+now_epoch="$(date -u -d "$now" +%s)"
+since_epoch="$(( now_epoch - 10#$lookback_hours * 3600 ))"
+since_iso="$(date -u -d "@${since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 runs_json=""
 page=1
 window_total=""
@@ -184,8 +195,9 @@ fi
 # the window math is easier to audit as one datediff loop than as a
 # jq expression, and the client-side filter is defense-in-depth
 # against any clock skew between the runner and the API's created
-# timestamps.
-since_epoch="$(date -u -d "${lookback_hours} hours ago" +%s)"
+# timestamps. Same `now`-derived epoch the server-side bound above
+# uses, so the two passes cannot disagree.
+since_epoch="$(( now_epoch - 10#$lookback_hours * 3600 ))"
 while IFS="$(printf '\t')" read -r run_id wf_name created_at branch; do
   [ -n "$run_id" ] || continue
   created_epoch="$(date -u -d "$created_at" +%s 2>/dev/null)" || continue

@@ -50,16 +50,16 @@ assert_contains "list-runs argv emits page run count" "$argv" '# page_runs'
 
 # --- list-runs: lookback filter drops old runs ---
 # A narrow positive window (500h) drops the old run while keeping
-# the fresh ones: at any wall-clock the suite can run at after the
-# fixtures were written, the 2026-10-01 timestamp is 1974h old (far
-# outside 500h) while the 2026-12-05 fixtures sit within 500h for
-# runs up to 2026-12-26 - and the suite's own clock cannot drift
-# that far without the fixture files being rewritten. POLICY_CUTOFF
+# the fresh ones. NOW pins the walk's clock beside its fixtures (the
+# env-clock contract patrol-body's tests already use): the 2026-10-01
+# fixture is ~1636h before the pinned clock (outside 500h) while the
+# 2026-12-05 fixtures sit 74h inside it, so the case cannot age out
+# the way the unpinned pre-#1232 shape did on 2026-12-26. POLICY_CUTOFF
 # at epoch 0 keeps the cutoff from masking the filter's own drop.
-# (The pre-#1164 fixture used LOOKBACK_HOURS=0; the zero window now
-# refuses by contract, so a positive window with hours-apart fixture
-# timestamps replaces it.)
+# (Pre-#1164 used LOOKBACK_HOURS=0; the zero window refuses by
+# contract, so a positive window replaces it.)
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-08 04:00 UTC" \
   LOOKBACK_HOURS=500 POLICY_CUTOFF=1970-01-01T00:00:00Z \
   "$SCRIPT" list-runs 2>&1)
 code=$?
