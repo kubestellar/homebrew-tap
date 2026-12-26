@@ -23,7 +23,14 @@
 #     re-filing of five repositories, the console #25668 canonical
 #     fix ported), and prints one TSV line per run:
 #     `<run-id>\t<workflow-name>\t<created-at>\t<branch>`.
-#     Prints nothing (exit 0) when the window is clean.
+#     Prints nothing (exit 0) when the window is clean. The window is
+#     anchored on the shared `now` clock (the NOW env override, the
+#     same clock every other window mode reads): the lower bound is
+#     `now` minus LOOKBACK_HOURS, never the raw wall clock, so a
+#     pinned clock makes every fixture's window arithmetic exact
+#     (tracker #1232: the wall-clock bound aged a fixture out of its
+#     500h window overnight and reddened the daily battery on a
+#     commit that changed nothing).
 
 require REPOSITORY
 # A malformed LOOKBACK_HOURS must fail loudly (the refusal contract

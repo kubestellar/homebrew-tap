@@ -516,3 +516,44 @@
    `RUN_SHELL_TESTS_SUMMARY` reads `status:"fail"` with `fail:0`
    and whose `FILE_SIZE_RATCHET_SUMMARY` reads `status:"fail"` is
    this gate reddening the battery, not a test failure.
+
+23. For a `Workflow failure: Validate Formulae` tracker whose failed
+   run's log carries `FAIL test_startup_failure_patrol.list-runs.sh`
+   (or any `FAIL test_*.sh` family part) on an assertion whose needle
+   is a dated fixture - `lookback-drop keeps fresh`,
+   `now-anchored-window`, or any `expected output to contain: <run
+   id>\t...\t2026-XX-XX...` line - where the failing assertion PASSED
+   on the previous day's scheduled run and `main`'s head commit
+   changed nothing the suite reads (the [live
+   instance](https://github.com/kubestellar/homebrew-tap/issues/1232),
+   run
+   [51917501465](https://github.com/kubestellar/homebrew-tap/actions/runs/51917501465),
+   2026-12-26 07:47 UTC: zero commits to the patrol in the window):
+   a wall-clock-dependent test fixture aged out of its window
+   overnight - a fixture time bomb, not a product regression. The
+   class signature is a test comment that bounds its own freshness
+   ("sit within 500h for runs up to 2026-12-26" - the pre-#1232
+   wording of the very case that fired) or an oversized
+   `LOOKBACK_HOURS=20000` fudge factor standing in for a pinned
+   clock. Distinguish from a genuine regression before touching
+   anything: a time bomb reds on a scheduled run with no relevant
+   commit in the window (check `git log --since="2 days ago" --
+   scripts/` first); a genuine regression reds at the commit that
+   introduced it (the PR's own run was red). The remedy is to pin
+   the clock, never to bump the fudge factor: the mode's window
+   must anchor on the shared `now` clock (the documented `NOW` env
+   override, the same discipline `event-caller-failure-count` and
+   `stranded-check-count` state at their window bounds) and the
+   suite must set `NOW="<fixture day> <time> UTC"` so the fixture's
+   window arithmetic is exact at any wall clock the suite runs at,
+   forever - the shape the #1232 fix landed for `list-runs`; then
+   add the anchoring regression case (a pinned PAST clock with a
+   narrow window) so a quiet revert to the wall clock fails on the
+   first post-revert run instead of on the next fuse. Do NOT
+   increase `LOOKBACK_HOURS` to push the fuse out (that schedules
+   the same red for a later team, the exact shape that fired here:
+   the 500h window was itself the pre-#1164 `LOOKBACK_HOURS=0`
+   refusal's replacement), and do NOT delete the failing case (it
+   is the only pin on the lookback filter's drop behavior). Close
+   the auto-filed tracker on the first green `Validate Formulae`
+   run on `main`.

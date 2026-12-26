@@ -536,6 +536,20 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   not cover — which surfaces as `query_error`/run_count `unknown`
   in the record through the list step's failed outcome, not as a
   burst with a silently short count.
+  The list walk's window is anchored on the shared `now` clock (the
+  documented `NOW` override, the same bound discipline
+  `event-caller-failure-count` and `stranded-check-count` carry -
+  tracker [#1232](https://github.com/kubestellar/homebrew-tap/issues/1232)):
+  the pre-#1232 mode computed its lower bound from the raw wall
+  clock, so the regression suite's dated fixtures needed the wall
+  clock to stay inside their asserted windows, and the 2026-12-26
+  07:47 UTC scheduled run reddened the battery on a window the
+  commit history never touched (a fixture time bomb: the failing
+  case's own comment had bounded its freshness "for runs up to
+  2026-12-26"). The window is now `now` minus `LOOKBACK_HOURS`, the
+  suite pins `NOW` per fixture day, and an anchoring regression case
+  (a pinned past clock with a narrow window) fails any quiet revert
+  to the wall clock on the first post-revert run.
 - **Burst-patrol health** also has the matching structured-summary record
   for the patrol's close-audit step ([#957](https://github.com/kubestellar/homebrew-tap/issues/957)):
   `scripts/check_burst_tracker_closes.py` (tested in

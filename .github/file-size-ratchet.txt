@@ -39,7 +39,12 @@ scripts/test_shell_coverage_gate.sh 850
 scripts/test_startup_failure_patrol.clean-window.sh 71
 scripts/test_startup_failure_patrol.dispatch.sh 44
 scripts/test_startup_failure_patrol.event-caller.sh 276
-scripts/test_startup_failure_patrol.list-runs.sh 638
+# the list-runs part's row was retired when its suite grew past the
+# seed with the #1232 anchoring regression case (a new case, not
+# moved-bulk regrowth): at 673 lines it sits under the 800-line
+# default ceiling, where the strict walk keeps watching it without
+# forcing the raise-without-shrink a sub-default row would demand
+# (the stranded sc22 precedent).
 scripts/test_startup_failure_patrol.patrol-body.sh 125
 scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # the stranded part's row was retired when its suite grew past the
