@@ -3774,6 +3774,31 @@ branch coverage and the ungated binding in both directions.
   (a future PR still must shrink a file before lowering its row, and
   nothing may grow past these numbers). No source file changed: the
   over-ceiling growth was #1223's own reviewed and merged work.
+- The `list-runs` fixture time bomb (issue #1232): the 07:47 UTC
+  2026-12-26 scheduled run of `Validate Formulae` reddened the
+  battery on `test_startup_failure_patrol.list-runs.sh` with zero
+  patrol commits in the window - the lookback-drop case's "fresh"
+  fixtures (pinned at 2026-12-05T02:01:12Z) crossed the case's own
+  500h window boundary because the walk's clock was the raw wall
+  clock, and the case's own comment had named the expiry date
+  ("runs up to 2026-12-26") instead of removing the wall-clock
+  dependency. PR #1234 anchored the mode's window bound on the
+  shared `now` clock (the documented `NOW` env override, the same
+  bound discipline `event-caller-failure-count` and
+  `stranded-check-count` carry) and pinned `NOW` on the expired
+  case; this change completes the fix on every surface the class
+  touches: `NOW` is pinned on every remaining dated-fixture walk
+  in `scripts/test_startup_failure_patrol.list-runs.sh` (the
+  huge-lookback cases still carried a 2029 fuse), an anchoring
+  regression case (a pinned past clock with a narrow window) fails
+  a quiet revert to the wall clock on the first post-revert run
+  instead of on the next fuse, the fixture-time-bomb signature is
+  recorded as Immediate Triage step 23 and a Known Recurring
+  Failure Signatures row (the run-id-first triage every other gate
+  class carries), the burst-patrol SLO record carries the
+  anchoring contract, and `scripts/test_list_runs_window_clock_doc_drift.py`
+  (15 tests) holds the mode, the suite and all three doc surfaces
+  to the anchored state in both directions.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

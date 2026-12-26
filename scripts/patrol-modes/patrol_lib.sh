@@ -55,7 +55,12 @@
 #                       leading-zero value fails loudly (a positive
 #                       integer is required): a broken window
 #                       computation must not read as a clean burst
-#                       window.
+#                       window. In list-runs the window's lower bound
+#                       is NOW minus LOOKBACK_HOURS (the shared `now`
+#                       clock, never the raw wall clock - tracker
+#                       #1232): a pinned NOW keeps a fixture's window
+#                       arithmetic exact at any wall clock the suite
+#                       runs at.
 #   POLICY_CUTOFF     - list-runs only: ISO-8601 instant used as the
 #                       burst cutoff when the repository Actions policy
 #                       lookup gives none (the "configurable date"

@@ -25,6 +25,7 @@ make_stub_gh "$stub_query" "# page_runs 3
 113	AI Fix with Copilot	2026-10-01T00:00:00Z	branch-old
 " 0
 output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -67,6 +68,31 @@ assert_exit_code "list-runs lookback-drop exit" 0 "$code"
 assert_not_contains "list-runs lookback-drop drops old" "$output" "branch-old"
 assert_contains "list-runs lookback-drop keeps fresh" "$output" \
   $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
+
+# --- list-runs: the window bound derives from NOW, not the wall ---
+# --- clock (the #1232 anchoring contract)                        ---
+# A pinned clock in the PAST with a narrow window whose bound sits
+# BETWEEN the two fixture timestamps: the 2026-12-05T02:01 run is
+# ~2h before the pinned 04:00 clock (inside a 26h window), the
+# 2026-10-01 run is ~1636h before it (outside), and the 2026-12-05
+# fixtures are years before any wall clock the suite runs at after
+# 2026 - so a mode that quietly reverts to a bare wall-clock
+# `date -u -d "26 hours ago"` (the pre-#1232 shape, one bound
+# re-introduction away) drops BOTH fresh-pinned fixtures and fails
+# the kept assertion on the FIRST post-revert run at any wall clock,
+# not on a fuse date. The dropped assertion (branch-old must stay
+# dropped) pins the same bound from the other side, so a bound that
+# wanders either way fails one of the two.
+output=$(GH="$stub_query/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
+  LOOKBACK_HOURS=26 POLICY_CUTOFF=1970-01-01T00:00:00Z \
+  "$SCRIPT" list-runs 2>&1)
+code=$?
+assert_exit_code "list-runs now-anchored-window exit" 0 "$code"
+assert_contains "list-runs now-anchored-window keeps the pinned day's fresh run" "$output" \
+  $'111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a'
+assert_not_contains "list-runs now-anchored-window drops the pinned day's old run" "$output" \
+  "branch-old"
 
 # --- list-runs: LOOKBACK_HOURS refusal (the #1164 contract) - a
 # non-numeric, zero, or leading-zero value must fail loudly
@@ -156,6 +182,7 @@ mkdir -p "$stub_pages"
 } > "$stub_pages/page2.tsv"
 make_page_stub_gh "$stub_pages" "$stub_pages/page1.tsv" "$stub_pages/page2.tsv"
 output=$(GH="$stub_pages/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -195,6 +222,7 @@ printf '# page_runs 1\n111\tPR Verifier\t2026-12-05T02:01:12Z\tbranch-a\n' > "$s
 : > "$stub_partial/page2.tsv"
 make_page_stub_gh "$stub_partial" "$stub_partial/page1.tsv" "$stub_partial/page2.tsv"
 output=$(GH="$stub_partial/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -244,6 +272,7 @@ mkdir -p "$stub_mixed"
 make_page_stub_gh "$stub_mixed" "$stub_mixed/page1.tsv" \
   "$stub_mixed/page2.tsv" "$stub_mixed/page3.tsv"
 output=$(GH="$stub_mixed/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -328,6 +357,7 @@ STUB
 stub_capped="$work_dir/stub_capped"
 make_capped_stub_gh "$stub_capped" "1200"
 output=$(GH="$stub_capped/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -361,6 +391,7 @@ fi
 stub_exact="$work_dir/stub_exact"
 make_capped_stub_gh "$stub_exact" "1000"
 output=$(GH="$stub_exact/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -381,6 +412,7 @@ fi
 stub_nototal="$work_dir/stub_nototal"
 make_capped_stub_gh "$stub_nototal" ""
 output=$(GH="$stub_nototal/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -397,6 +429,7 @@ assert_contains "list-runs capped-nototal diagnostic" "$output" \
 stub_badtotal="$work_dir/stub_badtotal"
 make_capped_stub_gh "$stub_badtotal" "NaN"
 output=$(GH="$stub_badtotal/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -421,6 +454,7 @@ make_stub_gh "$stub_marker" "# window_total 3
 113	AI Fix with Copilot	2026-12-05T01:30:58Z	branch-b
 " 0
 output=$(GH="$stub_marker/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
@@ -508,7 +542,7 @@ make_policy_stub_gh "$stub_cutoff" \
 222	Greetings	2026-12-09T15:20:00Z	br-new
 " "2026-12-09T15:15:00Z" "pull_request_target"
 output=$(GH="$stub_cutoff/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs cutoff exit" 0 "$code"
 assert_not_contains "list-runs cutoff drops pre-policy run" "$output" \
@@ -531,7 +565,7 @@ make_policy_stub_gh "$stub_allpre" \
 112	PR Verifier	2026-12-09T15:14:28Z	scanner/fix
 " "2026-12-09T15:27:20Z" "pull_request_target"
 output=$(GH="$stub_allpre/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs all-pre-policy exit" 0 "$code"
 assert_not_contains "list-runs all-pre-policy window reads clean" "$output" \
@@ -550,7 +584,7 @@ make_policy_stub_gh "$stub_disallow" \
 111	PR Verifier	2026-12-09T15:01:24Z	br-old
 " "2026-12-09T15:27:20Z" "issues"
 output=$(GH="$stub_disallow/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs disallowing-policy exit" 0 "$code"
 assert_not_contains "list-runs disallowing policy falls back to POLICY_CUTOFF" "$output" \
@@ -569,7 +603,7 @@ make_stub_gh "$stub_403" \
 111	PR Verifier	2026-12-09T15:01:24Z	br-old
 " 0
 output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 POLICY_CUTOFF=2026-12-09T15:27:20Z "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs 403-fallback exit" 0 "$code"
 assert_not_contains "list-runs 403 fallback still drops settled history" "$output" \
@@ -577,7 +611,7 @@ assert_not_contains "list-runs 403 fallback still drops settled history" "$outpu
 assert_contains "list-runs 403 fallback is loud" "$output" \
   "policy lookup failed"
 output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs default-cutoff exit" 0 "$code"
 assert_not_contains "list-runs default cutoff drops settled history" "$output" \
@@ -589,7 +623,7 @@ assert_contains "list-runs default cutoff names the recorded instant" "$output" 
 # --- widening the window (the same refusal contract a malformed ---
 # --- LOOKBACK_HOURS would break).                              ---
 output=$(GH="$stub_403/gh" REPOSITORY="kubestellar/homebrew-tap" \
-  LOOKBACK_HOURS=20000 POLICY_CUTOFF="not-a-date" "$SCRIPT" list-runs 2>&1)
+  NOW="2026-12-09 16:00 UTC" LOOKBACK_HOURS=20000 POLICY_CUTOFF="not-a-date" "$SCRIPT" list-runs 2>&1)
 code=$?
 assert_exit_code "list-runs malformed-cutoff exit" 1 "$code"
 assert_contains "list-runs malformed-cutoff diagnostic" "$output" \
@@ -610,6 +644,7 @@ make_stub_gh "$stub_bad_date" "111	PR Verifier	not-a-date	branch-a
 222	Greetings	2026-12-05T02:01:11Z	branch-b
 " 0
 output=$(GH="$stub_bad_date/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-05 04:00 UTC" \
   LOOKBACK_HOURS=20000 POLICY_CUTOFF=1970-01-01T00:00:00Z \
     "$SCRIPT" list-runs 2>&1)
 code=$?
