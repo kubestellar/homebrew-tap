@@ -3799,6 +3799,31 @@ branch coverage and the ungated binding in both directions.
   anchoring contract, and `scripts/test_list_runs_window_clock_doc_drift.py`
   (15 tests) holds the mode, the suite and all three doc surfaces
   to the anchored state in both directions.
+- `scripts/test_startup_failure_patrol.event-caller.sh` and
+  `scripts/test_startup_failure_patrol.stranded.sh`: the e10a and
+  sc10a regression cases for the patrol modes' warn-passthrough
+  arms, the three guard lines issue #1162 measured unexecuted that
+  sc22's landing did not cover (the event-caller walk's
+  stderr-passthrough at `event-caller-failure-count.sh`, and the
+  stranded mode's two: the walk query's and the open-PR resolution
+  query's). Each case drives a stub `gh` that exits 0 while writing
+  `gh: warning: rate limit approaching` to stderr and pins the
+  #1538 contract: the warning passes through to the operator (the
+  stranded case pins exactly one warning per query kind, so either
+  arm's deletion fails it), stdout stays exactly the count line, and
+  the warning is not read as an unparsable page. The newest merged
+  kcov report on main `e016b0c` still recorded all three lines
+  `lineNoCov` hits 0; the stuck mode's twin arm has carried test s10
+  since the #1538 review. The ready branch
+  `quality/stranded-event-caller-untested-arms-1162` carried these
+  cases against the pre-split monolith the #1213 split deleted, so
+  they are re-authored against the split family parts here (its
+  sc10b twin was superseded by the landed sc22).
+- `scripts/test_patrol_warn_arm_doc_drift.py` (new, 11 tests): holds
+  the cases, the mode files' scratch-file and passthrough shapes,
+  the runbook's two triage steps and `docs/slo.md`'s two mode
+  records to the tested state in both directions, so the arms cannot
+  silently lose their execution again.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

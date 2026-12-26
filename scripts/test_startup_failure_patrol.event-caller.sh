@@ -2,7 +2,7 @@
 # test_startup_failure_patrol.event-caller.sh - the event-caller family's slice
 # of the startup-failure-patrol regression suite (issue #1213 split
 # from the former single-file scripts/test_startup_failure_patrol.sh,
-# check-for-check identical; the mcp #1806 shape). The event-caller-failure-count mode (the reusable-caller watch table), e1-e11.
+# check-for-check identical; the mcp #1806 shape). The event-caller-failure-count mode (the reusable-caller watch table), e1-e11 plus the e10a warn-arm case.
 #
 # Usage: scripts/test_startup_failure_patrol.event-caller.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -246,6 +246,47 @@ assert_contains "event-caller page-cap diagnostic" "$output" "page cap exhausted
 assert_contains "event-caller page-cap diagnostic names the cap" "$output" \
   "raise EVENT_CALLER_MAX_PAGES (currently 10 pages x 100 runs)"
 assert_not_contains "event-caller page-cap prints no count line" "$output" "run_count="
+
+# --- e10a: a gh that succeeds while warning on stderr keeps the
+# single-line stdout contract for the walk (the #1538 shape, the
+# stuck mode's s10 twin for this arm - #1162 measured this arm
+# unexecuted at event-caller-failure-count.sh's stderr-passthrough
+# on main b1408ea, and the newest merged kcov report on main
+# e016b0c still records it lineNoCov hits 0 while every sibling
+# fatal arm carries its case): the warning passes through to stderr
+# while the page still parses, so a rate-limit notice cannot read
+# as an unparsable page and red a healthy window ---
+ec_dir10a="$work_dir/ec_warn"
+mkdir -p "$ec_dir10a"
+cat > "$ec_dir10a/gh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" > "$(dirname "$0")/gh.argv"
+if [ "$1" != "api" ]; then
+  echo "unexpected gh invocation: $*" >&2
+  exit 99
+fi
+echo "gh: warning: rate limit approaching" >&2
+printf '# page_runs 1\n27312737000\n'
+exit 0
+STUB
+chmod +x "$ec_dir10a/gh"
+output=$(GH="$ec_dir10a/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-08 12:00 UTC" "$SCRIPT" event-caller-failure-count 2>&1)
+code=$?
+assert_exit_code "event-caller warn-on-stderr exit" 0 "$code"
+assert_contains "event-caller warn-on-stderr count line" "$output" "run_count=1"
+assert_contains "event-caller warn-on-stderr warning passes through" "$output" \
+  "gh: warning: rate limit approaching"
+assert_not_contains "event-caller warn-on-stderr no unparsable diagnostic" "$output" \
+  "unparsable page_runs"
+ec_warn_stdout_only=$(GH="$ec_dir10a/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  NOW="2026-12-08 12:00 UTC" "$SCRIPT" event-caller-failure-count 2>/dev/null)
+code=$?
+assert_exit_code "event-caller warn-on-stderr stdout-only exit" 0 "$code"
+if [ "$ec_warn_stdout_only" != "run_count=1" ]; then
+  fail "event-caller warn-on-stderr stdout is exactly the count line" \
+    "expected 'run_count=1' on stdout alone, got '$ec_warn_stdout_only'"
+fi
 
 # --- e11: the watch table carries exactly the seven event-triggered
 # infra callers (five pure event callers plus the two dual-trigger
