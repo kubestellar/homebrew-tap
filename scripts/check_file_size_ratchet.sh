@@ -196,6 +196,7 @@ strict_hot_files() {
     find "$REPO_ROOT/scripts" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
     find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null || true
     find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
+    find "$REPO_ROOT/docs" -type f -name '*.md' 2>/dev/null || true
   } | while IFS= read -r f; do
     lines=$(wc -l < "$f")
     [ "$lines" -gt "$DEFAULT_CEILING" ] && echo "${f#"$REPO_ROOT"/}"
