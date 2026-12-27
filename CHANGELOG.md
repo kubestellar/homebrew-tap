@@ -1459,6 +1459,7 @@ drift directions before landing.
   usage-error exits carrying no record), and
   `scripts/test_check_file_size_ratchet_doc_drift.py` holds both doc
   surfaces to the gate's emission in both directions.
+- The hot-file size ratchet's strict walk now scans `docs/` beside `scripts/` and `runbooks/`, and `.github/file-size-ratchet.txt` gains a `docs/slo.md 1550` row: the file was the repository's hottest doc (1550 lines, 100+ commits in its history, 26 landings in the 12 days before the row) while no size bound watched `docs/`, so the next split-regrow cycle there was invisible to CI exactly the way the pre-#1213 patrol suite was. The walk extension and the row seed landed together, the regression suite gains a docs-fixture strict arm (an unlisted over-800 doc fails, a listed one passes), and the doc-drift suite pins both halves in both directions.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

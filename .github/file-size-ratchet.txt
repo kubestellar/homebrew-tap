@@ -1,5 +1,5 @@
 # Per-file line-count ceilings for the repository's hot files
-# (scripts, test suites, runbooks) - the gate issue #1213 asked for,
+# (scripts, test suites, runbooks, docs) - the gate issue #1213 asked for,
 # ported verbatim from kubestellar-mcp #1800 (check-file-size-ratchet.sh,
 # seeded at main sizes on 2026-12-23 there). This repository's manifest
 # is seeded at post-split sizes on main bf2f607 (issue #1213): the
@@ -26,10 +26,21 @@
 # split lowers its own ceiling in the same PR); it may never be raised
 # without shrinking the file first; and a hot file cannot be un-watched
 # by deleting its row (strict mode fails any unlisted file over the
-# 800-line default ceiling, including files under scripts/notify-modes
-# and scripts/patrol-modes). When a split retires a file, repoint or
+# 800-line default ceiling, including files under scripts/notify-modes,
+# scripts/patrol-modes and docs). When a split retires a file, repoint or
 # remove its row in the same PR and seed the successor files.
 scripts/notify-modes/canary-summary.sh 926
+# docs/slo.md joined the watch with the walk's docs/ extension (the
+# same change): the file was the repository's hottest doc - 1550
+# lines at main 3994e21 (2026-12-27), the SLOs section alone 1418
+# lines with zero subsections, 100+ commits in its history and 26
+# landings in the 12 days before this row - while no size bound
+# watched docs/ (the manifest header names scripts, suites and
+# runbooks; the strict walk walked the same three). The seed is the
+# landed main size, so the row bounds only regrowth from here; the
+# 48 drift suites that read the file keep their whole-file regex
+# anchors working untouched.
+docs/slo.md 1550
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 901

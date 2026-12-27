@@ -94,6 +94,33 @@ output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$sx/manifest-big.txt" --strict 
 code=$?
 assert_exit_code "flag-position exit" 0 "$code"
 
+# --- strict: a docs/ markdown file over the default ceiling is watched ---
+# The walk's docs/ extension (the docs/slo.md row): a hot markdown
+# file under docs/ with no manifest row fails strict mode the same
+# way an unlisted script does, so a doc cannot outgrow every size
+# bound un-watched (slo.md was 1550 lines with no watcher when the
+# extension landed). The fixture is its own root (not $sx, whose
+# scripts/big.sh would collide with the docs finding), carrying the
+# honest shape: a docs/ tree with one over-ceiling markdown file.
+dx="$work_dir/strict-docs"
+mkdir -p "$dx/docs"
+seq 1 801 > "$dx/docs/big.md"
+printf '' > "$dx/manifest-empty.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$dx/manifest-empty.txt" "$dx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-docs-unwatched exit" 1 "$code"
+assert_contains "strict-docs-unwatched message" "$output" "docs/big.md exceeds the 800-line default ceiling"
+assert_grep "strict-docs-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-docs-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
+printf 'docs/big.md 801\n' > "$dx/manifest-big.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$dx/manifest-big.txt" "$dx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-docs-listed exit" 0 "$code"
+assert_grep "strict-docs-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-docs-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
+
 # --- the real tree: the committed manifest passes in strict mode ---
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?
