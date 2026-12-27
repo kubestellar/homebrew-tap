@@ -314,12 +314,12 @@ class FormulaRollbackBrewNameFormDocDriftTests(unittest.TestCase):
         step = self._option_1_step()
         self.assertRegex(
             step,
-            reflow_safe('since its "Require explicit private package source loading" change'),
+            reflow_safe('"Require explicit private package source loading" change of 2026-11-09'),
             "runbooks/formula-rollback.md's Option 1 does not name the "
             "Homebrew 'Require explicit private package source "
-            "loading' restriction that made the URL form stop working; "
-            "the note is what stops the next reader from reverting the "
-            "command to the refused URL form (issue #1244)",
+            "loading' restriction of 2026-11-09 that made the URL form "
+            "stop working; the note is what stops the next reader from "
+            "reverting the command to the refused URL form (issue #1244)",
         )
 
     def test_option_1_returns_the_clone_to_main(self):
