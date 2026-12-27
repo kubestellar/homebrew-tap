@@ -3842,6 +3842,7 @@ branch coverage and the ungated binding in both directions.
   pinned to a past commit back to origin/main - which would load the
   broken formula the recovery is escaping; the prefix keeps the
   install on the pinned checkout.
+- The hot-file size ratchet's strict walk now reaches `scripts/` sub-directories at any depth: the ported comment promised a recursive reach while the find line carried `-maxdepth 1`, so an over-800-line file under `scripts/lib/` or a nested mode directory was invisible to the completeness arm - the un-watch-by-deletion hole one directory deeper (the kubestellar-mcp #1796 patrol-split shape). The separate notify-modes/patrol-modes find line is folded into the one recursive walk, and the regression suite gains four strict arms pinning both new shapes in the unlisted-fail and listed-pass directions.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

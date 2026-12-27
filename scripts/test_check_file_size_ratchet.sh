@@ -121,6 +121,55 @@ assert_grep "strict-docs-listed emits the pass record" "$output" \
   '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
   "strict-docs-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
 
+# --- strict: a scripts/ sub-directory file over the ceiling is watched ---
+# The walk's recursive reach (issue #1248): the ported comment promised
+# scripts/lib at any depth while the find line carried -maxdepth 1, so a
+# split that moved a hot file's bulk into scripts/lib/ (the #1796 patrol
+# split shape) un-watched it. The fixture carries a scripts/lib tree with
+# one over-ceiling file, its own root so the earlier scripts/big.sh
+# finding does not collide.
+lx="$work_dir/strict-lib"
+mkdir -p "$lx/scripts/lib"
+seq 1 801 > "$lx/scripts/lib/big.sh"
+printf '' > "$lx/manifest-empty.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$lx/manifest-empty.txt" "$lx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-lib-unwatched exit" 1 "$code"
+assert_contains "strict-lib-unwatched message" "$output" "scripts/lib/big.sh exceeds the 800-line default ceiling"
+assert_grep "strict-lib-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-lib-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
+printf 'scripts/lib/big.sh 801\n' > "$lx/manifest-lib.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$lx/manifest-lib.txt" "$lx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-lib-listed exit" 0 "$code"
+assert_grep "strict-lib-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-lib-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
+
+# --- strict: a nested mode-directory file over the ceiling is watched ---
+# The same hole one directory deeper: an over-ceiling file under a
+# sub-directory of scripts/notify-modes/ was doubly invisible (the old
+# walk's -maxdepth 1 on the mode dirs matched neither shape).
+nx="$work_dir/strict-nested"
+mkdir -p "$nx/scripts/notify-modes/sub"
+seq 1 801 > "$nx/scripts/notify-modes/sub/deep.sh"
+printf '' > "$nx/manifest-empty.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$nx/manifest-empty.txt" "$nx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-nested-unwatched exit" 1 "$code"
+assert_contains "strict-nested-unwatched message" "$output" "scripts/notify-modes/sub/deep.sh exceeds the 800-line default ceiling"
+assert_grep "strict-nested-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-nested-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
+printf 'scripts/notify-modes/sub/deep.sh 801\n' > "$nx/manifest-nested.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$nx/manifest-nested.txt" "$nx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-nested-listed exit" 0 "$code"
+assert_grep "strict-nested-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-nested-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
+
 # --- the real tree: the committed manifest passes in strict mode ---
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?
