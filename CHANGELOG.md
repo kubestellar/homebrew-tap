@@ -3842,6 +3842,7 @@ branch coverage and the ungated binding in both directions.
   pinned to a past commit back to origin/main - which would load the
   broken formula the recovery is escaping; the prefix keeps the
   install on the pinned checkout.
+- `scripts/check_file_size_ratchet.sh`'s strict walk now reaches `scripts/` sub-directories at any depth, closing the port gap where an over-ceiling file under `scripts/lib/` (or a nested mode directory) passed strict mode clean while the walk's own comment claimed recursion; four regression arms pin both the `scripts/lib/` and the nested-mode shapes (issue #1251).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

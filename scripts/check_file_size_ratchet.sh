@@ -192,9 +192,19 @@ strict_hot_files() {
   # failure inside the piped group would kill the walk mid-stream - the
   # process-substitution call site ignores exit statuses, but the function
   # must also be safe to invoke directly (the regression suite does).
+  # scripts/ is walked RECURSIVELY (issue #1251): the port from
+  # kubestellar-mcp #1800 kept the original's "reaches scripts/lib at
+  # any depth (recursively)" comment above but carried only its
+  # -maxdepth 1 find line, so an over-ceiling file under any scripts/
+  # sub-directory (scripts/lib/, scripts/notify-modes/sub/, a new
+  # scripts/modes/ tree) passed strict mode clean - the
+  # directory-shaped un-watch the walk exists to catch. The recursion
+  # also reaches scripts/notify-modes/ and scripts/patrol-modes/, so
+  # the walk no longer needs their separate find line (the maxdepth-1
+  # scripts find is what made it necessary); the .md trees stay their
+  # own walks.
   {
-    find "$REPO_ROOT/scripts" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
-    find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null || true
+    find "$REPO_ROOT/scripts" -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
     find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
     find "$REPO_ROOT/docs" -type f -name '*.md' 2>/dev/null || true
   } | while IFS= read -r f; do
