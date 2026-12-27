@@ -3825,6 +3825,23 @@ branch coverage and the ungated binding in both directions.
   the runbook's two triage steps and `docs/slo.md`'s two mode
   records to the tested state in both directions, so the arms cannot
   silently lose their execution again.
+- `runbooks/formula-rollback.md`: the User Self-Service Recovery
+  Option 1 taught `brew install <raw-githubusercontent URL>`, the URL
+  form Homebrew's Formulary has refused since the "Require explicit
+  private package source loading" change of 2026-11-09 (the same
+  restriction that closed the path form Option B's fix addressed) - a
+  user following the shared recovery procedure mid-incident hit
+  "Loading formulae from paths or URLs is not supported; use a formula
+  name." from the very first command. The option now pins the local
+  tap clone to the known-good commit with git and installs through
+  the tap-qualified name, the form every other brew command in the
+  runbook already uses, with a note returning the clone to main after
+  the fix is live. The install line carries the
+  HOMEBREW_NO_AUTO_UPDATE=1 prefix because brew auto-updates every
+  installed tap before install, and that update rebases a clone
+  pinned to a past commit back to origin/main - which would load the
+  broken formula the recovery is escaping; the prefix keeps the
+  install on the pinned checkout.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
