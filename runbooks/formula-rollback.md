@@ -209,12 +209,29 @@ If users are affected before a rollback PR is merged, share this recovery proced
 
 ### Option 1: Install a specific older version from git
 
+`brew install <URL>` no longer works: the same Homebrew "Require
+explicit private package source loading" change of 2026-11-09 that
+closed the path form in Option B also refuses a raw URL argument
+(`Formulary.loader_for` rejects any reference that is not a bare or
+tap-qualified package name, and `FromURILoader` is now a deprecated
+stub that raises `FormulaUnavailableError`). Git, not brew, is the
+tool that reaches a specific older commit of the tap:
+
 ```bash
 # Uninstall the broken version
 brew uninstall kubestellar/tap/<formula-name>
 
-# Install from a specific commit of the tap
-brew install https://raw.githubusercontent.com/kubestellar/homebrew-tap/<good-commit-sha>/Formula/<formula-name>.rb
+# Point your local clone of the tap at the last known-good commit and
+# install through the tap-qualified name (the same name form the rest
+# of this runbook uses; Homebrew refuses .rb paths and URLs)
+cd "$(brew --repository kubestellar/tap)"
+git fetch origin
+git checkout <good-commit-sha>
+brew install --formula kubestellar/tap/<formula-name>
+
+# After the fix is live, return your clone to main so later
+# brew upgrade installs stay on the published channel
+git checkout main
 ```
 
 ### Option 2: Install from a specific upstream release URL directly
