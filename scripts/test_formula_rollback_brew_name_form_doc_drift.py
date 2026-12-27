@@ -287,6 +287,31 @@ class FormulaRollbackBrewNameFormDocDriftTests(unittest.TestCase):
             "in the runbook already uses (issue #1244)",
         )
 
+    def test_option_1_install_disables_brew_auto_update(self):
+        # The checkout pin is what makes Option 1 reach the older
+        # commit, and brew's auto-update silently undoes it: `brew
+        # install` runs `brew update --auto-update` first, the update
+        # walks every installed tap, and for a clone whose HEAD is not
+        # at origin/main (exactly the state `git checkout
+        # <good-commit-sha>` creates) it rebases HEAD to the tip - so
+        # an unprefixed install loads the broken formula the recovery
+        # is escaping, and every command still exits 0. The
+        # HOMEBREW_NO_AUTO_UPDATE=1 prefix is the only thing keeping
+        # the install on the pinned checkout (issue #1244, the folded
+        # #1247 finding).
+        step = self._option_1_step()
+        self.assertRegex(
+            step,
+            reflow_safe("HOMEBREW_NO_AUTO_UPDATE=1 brew install --formula kubestellar/tap/<formula-name>"),
+            "runbooks/formula-rollback.md's Option 1 teaches an "
+            "unprefixed 'brew install' from a clone pinned to a past "
+            "commit; brew auto-updates every installed tap before "
+            "install and that update rebases the pinned clone back to "
+            "origin/main, loading the broken formula the recovery is "
+            "escaping - the install line needs the "
+            "HOMEBREW_NO_AUTO_UPDATE=1 prefix (issue #1244)",
+        )
+
     def test_option_1_no_longer_teaches_the_refused_url_form(self):
         # The other direction of the doc fix: the raw-githubusercontent
         # URL install that Homebrew's Formulary refuses must be gone

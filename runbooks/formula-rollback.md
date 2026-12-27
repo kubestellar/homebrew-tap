@@ -227,7 +227,12 @@ brew uninstall kubestellar/tap/<formula-name>
 cd "$(brew --repository kubestellar/tap)"
 git fetch origin
 git checkout <good-commit-sha>
-brew install --formula kubestellar/tap/<formula-name>
+# The install is prefixed with HOMEBREW_NO_AUTO_UPDATE=1 because brew
+# auto-updates every installed tap before install, and that update
+# rebases a clone pinned to a past commit back to origin/main - which
+# would load the broken formula the recovery is escaping. The prefix
+# keeps the install on the pinned checkout.
+HOMEBREW_NO_AUTO_UPDATE=1 brew install --formula kubestellar/tap/<formula-name>
 
 # After the fix is live, return your clone to main so later
 # brew upgrade installs stay on the published channel
