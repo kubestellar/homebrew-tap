@@ -180,21 +180,30 @@ done
 # group opened on a `done < <({` line (the same #741/#824 attribution
 # family the mapfile comment above records), which left the whole strict
 # walk permanently uncovered in the per-file floors the shell coverage
-# gate enforces. The walk itself is unchanged: same find set, same wc
-# filter.
+# gate enforces. The walk keeps the same wc filter; only the scripts
+# find's reach changed (recursive, issue #1248).
 strict_hot_files() {
   # The tap's layout: suites are top-level scripts/test_*.sh (the
   # issue #1213 split keeps the family parts there), mode bodies
   # live under scripts/notify-modes/ and scripts/patrol-modes/, and
   # the runbooks carry their own hot files.
+  # The scripts walk is recursive (issue #1248): the original port
+  # kept kubestellar-mcp's comment promising a recursive reach but
+  # dropped the recursive find line while keeping -maxdepth 1 on the
+  # top-level scan, so an over-800-line file under scripts/lib/ or
+  # any nested mode directory was invisible to the completeness arm -
+  # the un-watch-by-deletion hole one directory deeper. One recursive
+  # find covers every scripts/ sub-directory, so the separate
+  # notify-modes/patrol-modes line is gone too (the recursive walk
+  # reaches those directories; keeping both would report the same
+  # file twice).
   # `|| true` per find (not just 2>/dev/null): a watched directory that does
   # not exist makes find exit 1, and under `set -euo pipefail` an un-guarded
   # failure inside the piped group would kill the walk mid-stream - the
   # process-substitution call site ignores exit statuses, but the function
   # must also be safe to invoke directly (the regression suite does).
   {
-    find "$REPO_ROOT/scripts" -maxdepth 1 -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
-    find "$REPO_ROOT/scripts/notify-modes" "$REPO_ROOT/scripts/patrol-modes" -maxdepth 1 -type f -name '*.sh' 2>/dev/null || true
+    find "$REPO_ROOT/scripts" -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
     find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
     find "$REPO_ROOT/docs" -type f -name '*.md' 2>/dev/null || true
   } | while IFS= read -r f; do
