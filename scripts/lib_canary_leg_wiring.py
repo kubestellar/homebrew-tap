@@ -27,13 +27,14 @@ import unittest
 from pathlib import Path
 
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 from lib_alert_canary_step import step_body
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 _SUMMARY_STEP_NAME = "- name: Emit canary CI-observability summary"
 

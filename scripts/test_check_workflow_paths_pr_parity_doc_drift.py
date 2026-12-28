@@ -34,12 +34,13 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 GATE_SCRIPT = REPO_ROOT / "scripts" / "check_workflow_paths.py"
 GATE_TEST = REPO_ROOT / "scripts" / "test_check_workflow_paths.py"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 GATE_SCRIPT_PATH = "scripts/check_workflow_paths.py"
 GATE_TEST_PATH = "scripts/test_check_workflow_paths.py"

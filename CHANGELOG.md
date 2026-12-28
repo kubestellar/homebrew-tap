@@ -2428,6 +2428,28 @@ the achieved iteration count (recorded in the section's failure
 message) instead of the `unit tests + drift check` job's own 10-minute
 cap. The section's exit contract and the helpers under test are
 unchanged (issue #1171).
+- `docs/slo.md` (1550 lines, at its file-size-ratchet ceiling with zero
+headroom) split into a `docs/slo/` directory the `lib_runbook_pages.py`
+way: an index page (`README.md`, carrying the title, the
+user-facing-service section, the SLIs table and the Recommendations
+section) plus one page per concern group of the SLOs section (core
+targets, structured-summary records and gates, patrol and canary
+records, alert layer and workflow-lint gates, alert-coverage gaps and
+formula currency). `docs/slo.md` remains as a redirect stub. Every
+heading anchor and every sentence moved verbatim. New
+`scripts/lib_slo_pages.py` (the `lib_runbook_pages.py` shape, with the
+shared Path-like mechanics extracted into
+`scripts/lib_split_doc_pages.py` so both readers share one
+implementation) gives every reader the concatenated one-document view:
+the four lib choke points (`lib_wiring_doc_drift.py`,
+`lib_gate_doc_drift.py`, `lib_canary_leg_wiring.py`,
+`check_canary_summary_legs.py`) and the 22 self-reader suites
+(`SLO_DOC` constants and the one direct `open()`) read through it. The
+`.github/file-size-ratchet.txt` single `docs/slo.md 1550` row is
+retired for the split pages' own rows seeded at their landed sizes with
+headroom the ceiling denied the deferred entries (issue #1256, the
+#1251 remainder's first child; the deferred bullet itself lands in
+#1257).
 
 ### Fixed
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of

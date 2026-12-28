@@ -156,8 +156,11 @@ class _Tree:
         # liveness, demo, other - and six bound legs: the eight env
         # keys minus the two plumbing vars). The claims sit in their
         # own sentences so the anchors' quantifier requirement holds.
-        (root / "docs").mkdir()
-        (root / "docs" / "slo.md").write_text(SLO_DOC, encoding="utf-8")
+        # The SLO doc is the #1256 split directory: the synthetic
+        # claims live on the split pages the same way the real ones
+        # do, so the gate's page walk (not a single-file read) is
+        # what the synthetic tree exercises.
+        _write_slo_pages(root)
         runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
         runbook_dir.mkdir(parents=True)
         (runbook_dir / "README.md").write_text(RUNBOOK_PAGE, encoding="utf-8")
@@ -165,11 +168,50 @@ class _Tree:
 
 # The synthetic documents' prose-integer claims, matched to the counts
 # the synthetic summary step derives (three windows, six bound legs).
-SLO_DOC = """# Synthetic SLO entry
+# The synthetic SLO entry text: the claims the prose-integer site
+# reads, stated with the counts the synthetic tree derives (three
+# windows, six bound legs). Every mutation case below rewrites this
+# text and rebuilds the pages through synthetic_slo_pages().
+SLO_DOC = (
+    "# Synthetic SLO entry\n\n"
+    "The record carries all three detector windows and the summary step\n"
+    "binds all six detector legs, each leg defaulting to unknown.\n"
+)
 
-The record carries all three detector windows and the summary step
-binds all six detector legs, each leg defaulting to unknown.
-"""
+
+def synthetic_slo_pages(entry: str = SLO_DOC) -> dict[str, str]:
+    """The #1256 split shape around a (possibly mutated) entry text.
+
+    The claims live on the slo-core-targets page the gate's page walk
+    reads, with an index page beside it, so the synthetic tree
+    exercises the same page-walk read the real split carries.
+    """
+    return {
+        "README.md": "# Synthetic SLO index\n",
+        "slo-core-targets.md": entry,
+    }
+
+
+# The default pages the _Tree helper writes (the unmutated entry).
+SLO_PAGES = synthetic_slo_pages()
+
+
+def _write_slo_pages(
+    root: Path, entry: str | dict[str, str] = SLO_DOC
+) -> None:
+    """Write the synthetic split pages under a synthetic tree root.
+
+    ``entry`` is the entry text (str, wrapped in the split shape) or a
+    full pages dict; ``exist_ok`` lets a caller overwrite the pages
+    the ``_Tree`` helper already wrote.
+    """
+    pages = (
+        synthetic_slo_pages(entry) if isinstance(entry, str) else entry
+    )
+    slo_dir = root / "docs" / "slo"
+    slo_dir.mkdir(parents=True, exist_ok=True)
+    for name, text in pages.items():
+        (slo_dir / name).write_text(text, encoding="utf-8")
 
 RUNBOOK_PAGE = """# Synthetic runbook page
 
@@ -196,12 +238,19 @@ class ProseIntegerSiteTests(unittest.TestCase):
     Each case below breaks exactly one side of that agreement.
     """
 
-    def _check(self, slo: str = SLO_DOC, runbook: str = RUNBOOK_PAGE,
+    def _check(self, slo: str | dict[str, str] | None = None,
+               runbook: str = RUNBOOK_PAGE,
                steps: str = SUMMARY_STEP) -> list[str]:
+        # slo is the synthetic entry text (str) or a full pages dict;
+        # None means the unmutated pages. A fresh copy each call so a
+        # mutation in one test cannot leak into the next.
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _Tree(root, steps)
-            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            pages = synthetic_slo_pages(slo) if isinstance(slo, str) else (
+                {k: v for k, v in (slo or SLO_PAGES).items()}
+            )
+            _write_slo_pages(root, pages)
             runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
             (runbook_dir / "README.md").write_text(runbook, encoding="utf-8")
             return gate.check_all(root)
@@ -219,7 +268,7 @@ class ProseIntegerSiteTests(unittest.TestCase):
         violations = self._check(slo=slo)
         self.assertTrue(
             any(
-                "slo.md" in v and "bound detector legs" in v
+                "docs/slo/" in v and "bound detector legs" in v
                 and "five (5)" in v and "derives 6" in v
                 for v in violations
             ),
@@ -267,14 +316,14 @@ class ProseIntegerSiteTests(unittest.TestCase):
         violations = self._check(slo=slo)
         self.assertTrue(
             any(
-                "slo.md" in v and "no 'detector windows' prose-integer claim" in v
+                "docs/slo/" in v and "no 'detector windows' prose-integer claim" in v
                 for v in violations
             ),
             violations,
         )
         self.assertTrue(
             any(
-                "slo.md" in v and "no 'bound detector legs' prose-integer claim" in v
+                "docs/slo/" in v and "no 'bound detector legs' prose-integer claim" in v
                 for v in violations
             ),
             violations,
@@ -338,7 +387,7 @@ class ProseIntegerSiteTests(unittest.TestCase):
             1,
         )
         violations = self._check(steps=steps)
-        for doc in ("slo.md", "scheduled-workflow-failure"):
+        for doc in ("docs/slo/", "runbooks/scheduled-workflow-failure/"):
             self.assertTrue(
                 any(
                     doc in v and "detector windows" in v
@@ -378,14 +427,18 @@ class RecordSideClauseSiteTests(unittest.TestCase):
     """
 
     def _tree(
-        self, slo: str = SLO_DOC, runbook: str = RUNBOOK_PAGE,
+        self, slo: str | dict[str, str] | None = None,
+        runbook: str = RUNBOOK_PAGE,
         mode: str = MODE_SCRIPT, steps: str = SUMMARY_STEP,
         ledger: dict | None = None,
     ) -> list[str]:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _Tree(root, steps, mode)
-            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            pages = synthetic_slo_pages(slo) if isinstance(slo, str) else (
+                {k: v for k, v in (slo or SLO_PAGES).items()}
+            )
+            _write_slo_pages(root, pages)
             runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
             (runbook_dir / "README.md").write_text(runbook, encoding="utf-8")
             if ledger is not None:
@@ -427,7 +480,7 @@ class RecordSideClauseSiteTests(unittest.TestCase):
         violations = self._tree(slo=slo)
         self.assertTrue(
             any(
-                "slo.md" in v and "no record-side window family" in v
+                "docs/slo/" in v and "no record-side window family" in v
                 for v in violations
             ),
             violations,
@@ -439,7 +492,7 @@ class RecordSideClauseSiteTests(unittest.TestCase):
         violations = self._record_side_tree(
             slo=SLO_DOC, runbook=RUNBOOK_PAGE
         )
-        for doc in ("slo.md", "scheduled-workflow-failure"):
+        for doc in ("docs/slo/", "runbooks/scheduled-workflow-failure/"):
             self.assertTrue(
                 any(
                     doc in v and "record-side window families (other)" in v
@@ -489,7 +542,7 @@ class RecordSideClauseSiteTests(unittest.TestCase):
             1,
         )
         violations = self._record_side_tree(slo=slo, runbook=runbook)
-        for doc in ("slo.md", "scheduled-workflow-failure"):
+        for doc in ("docs/slo/", "runbooks/scheduled-workflow-failure/"):
             self.assertTrue(
                 any(
                     doc in v and "omits" in v and "other" in v
@@ -548,7 +601,7 @@ class RecordSideClauseSiteTests(unittest.TestCase):
         violations = self._record_side_tree(slo=slo, runbook=runbook)
         self.assertTrue(
             any(
-                "slo.md" in v and "2 'record-side legs' clauses" in v
+                "docs/slo/" in v and "2 'record-side legs' clauses" in v
                 for v in violations
             ),
             violations,
@@ -625,7 +678,7 @@ class RecordSideClauseSiteTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             _Tree(root, SUMMARY_STEP, mode)
-            (root / "docs" / "slo.md").write_text(slo, encoding="utf-8")
+            _write_slo_pages(root, slo)
             (root / "runbooks" / "scheduled-workflow-failure" / "README.md").write_text(
                 runbook, encoding="utf-8"
             )
@@ -874,7 +927,8 @@ class CheckAllTests(unittest.TestCase):
             # count. The pre-#1184 shape of this case (exemption alone,
             # docs untouched) is the drift PR #1173 shipped; the ledger
             # carries it, the docs do not.
-            (root / "docs" / "slo.md").write_text(
+            _write_slo_pages(
+                root,
                 SLO_DOC.replace(
                     "The record carries all three detector windows and the "
                     "summary step",
@@ -882,7 +936,6 @@ class CheckAllTests(unittest.TestCase):
                     "sixth window's record-side legs and the summary step",
                     1,
                 ),
-                encoding="utf-8",
             )
             runbook_dir = root / "runbooks" / "scheduled-workflow-failure"
             (runbook_dir / "README.md").write_text(

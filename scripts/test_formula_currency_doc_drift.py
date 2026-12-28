@@ -36,10 +36,12 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "check_formula_currency.py"
 SCRIPT_SUITE = REPO_ROOT / "scripts" / "test_check_formula_currency.py"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "validate-formulae.yml"
 
 

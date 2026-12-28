@@ -177,15 +177,19 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
                     "in the same PR",
                 )
 
-    def test_strict_walk_covers_docs_and_slo_md_is_listed(self):
+    def test_strict_walk_covers_docs_and_slo_pages_are_listed(self):
         # The walk's docs/ extension and the docs/slo.md row landed
         # together: slo.md was the repository's hottest doc (1550
         # lines, 48 drift-suite readers) while no size bound watched
         # docs/. Both halves must stay: dropping the find line
-        # un-watches every doc again, and deleting the row re-arms
-        # the strict failure the row exists to seed. The find line is
+        # un-watches every doc again, and deleting the rows re-arms
+        # the strict failure the rows exist to seed. The find line is
         # pinned by its own token (not a comment-only mention): the
-        # same non-comment discipline the wiring act above uses.
+        # same non-comment discipline the wiring act above uses. The
+        # #1256 split retired the single docs/slo.md row the way the
+        # manifest header's "successor files" clause describes: the
+        # file is a stub now, and the row's duty moved to the split
+        # pages' own rows.
         gate_text = GATE_SCRIPT.read_text(encoding="utf-8")
         self.assertRegex(
             gate_text,
@@ -195,8 +199,8 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
             ),
             "check_file_size_ratchet.sh's strict walk no longer scans "
             "docs/ for over-ceiling markdown files; every hot doc is "
-            "un-watched again (the docs/slo.md row's reason for "
-            "existing); restore the find line or remove the row and "
+            "un-watched again (the docs/slo pages' rows' reason for "
+            "existing); restore the find line or remove the rows and "
             "this pin in the same PR",
         )
         manifest_rows = [
@@ -204,15 +208,25 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
             for line in RATCHET_MANIFEST.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        self.assertIn(
-            "docs/slo.md",
-            manifest_rows,
-            ".github/file-size-ratchet.txt no longer carries a "
-            "docs/slo.md row while the strict walk scans docs/: the "
-            "seeded row is what keeps the repo's hottest doc (1550 "
-            "lines at the seed) inside the gate; restore the row or "
-            "retire it with a split in the same PR",
-        )
+        for page in (
+            "docs/slo/README.md",
+            "docs/slo/slo-core-targets.md",
+            "docs/slo/slo-structured-records.md",
+            "docs/slo/slo-patrol-canary-records.md",
+            "docs/slo/slo-alert-layer-and-lint.md",
+            "docs/slo/slo-coverage-gaps.md",
+        ):
+            with self.subTest(page=page):
+                self.assertIn(
+                    page,
+                    manifest_rows,
+                    ".github/file-size-ratchet.txt no longer carries a "
+                    f"{page} row while the strict walk scans docs/: the "
+                    "split pages' rows are what keep the SLO document "
+                    "inside the gate after the #1256 split retired the "
+                    "single-file row; restore the row or retire it with "
+                    "a split in the same PR",
+                )
 
     def test_manifest_exists_and_docs_name_it(self):
         # The manifest is the gate's data file; both documents name

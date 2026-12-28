@@ -51,11 +51,12 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 README = REPO_ROOT / "README.md"
 ALERT_WORKFLOW = WORKFLOWS_DIR / "scheduled-workflow-failure-issue.yml"
 

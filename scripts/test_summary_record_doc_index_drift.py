@@ -51,11 +51,13 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 CONTRIBUTING = REPO_ROOT / "CONTRIBUTING.md"
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 
@@ -158,10 +160,14 @@ class SummaryRecordDocIndexDriftTests(unittest.TestCase):
                     "scripts/test_summary_record_doc_index_drift.py "
                     "in the same PR",
                 )
+        # The SLO doc is the #1256 split directory read as one text
+        # through SloPages; its anchor check is the view's own
+        # is_file (every page exists), cited by the view's name
+        # (slo.md) rather than a path-relative display.
         for label, path in (("doc", SLO_DOC), ("doc", CONTRIBUTING)):
             self.assertTrue(
                 path.is_file(),
-                f"{path.relative_to(REPO_ROOT)} no longer exists - the "
+                f"{getattr(path, 'name', path)} no longer exists - the "
                 "doc index this suite holds cannot anchor; update "
                 "scripts/test_summary_record_doc_index_drift.py in the "
                 "same PR",

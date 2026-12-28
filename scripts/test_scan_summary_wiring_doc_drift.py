@@ -60,11 +60,13 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 # The three workflows the folded finding names and any wiring must
 # cover completely: the SLI rows point at codeql.yml and scorecard.yml

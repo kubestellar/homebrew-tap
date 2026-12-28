@@ -76,6 +76,7 @@ from pathlib import Path
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -102,7 +103,7 @@ SUITE_INVOCATION_RE = re.compile(
 INVARIANTS_SUITE = (
     REPO_ROOT / "scripts" / "test_scheduled_workflow_failure_issue_invariants.py"
 )
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 # The owner-ruled grace period (kubestellar/console-marketplace#1200)
 # ended 2026-12-10: the scheduled 07:48 UTC run and the 08:31 UTC

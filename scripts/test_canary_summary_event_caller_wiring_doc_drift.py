@@ -41,11 +41,12 @@ import unittest
 
 from lib_alert_canary_step import step_body
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 # The recorded wiring state (#25697 convention): True since the
 # workflow half landed (issue #1110's wiring, the #1108 two-halves

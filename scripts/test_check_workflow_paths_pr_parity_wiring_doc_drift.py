@@ -53,6 +53,8 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 _MODE_FLAG_RE = re.compile(r"--pr-filter-parity\b")
 # The wiring act: a step in actionlint.yml must pass this mode flag. A
 # comment-only mention would satisfy the naive regex; the filter
@@ -65,7 +67,7 @@ from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 RUNBOOK = runbook_pages()
 _HERE = Path(__file__).resolve().parent
-SLO_DOC = _HERE.parent / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 ACTIONLINT = _HERE.parent / ".github" / "workflows" / "actionlint.yml"
 
 

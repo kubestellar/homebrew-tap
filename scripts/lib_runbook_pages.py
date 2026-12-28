@@ -23,6 +23,11 @@ wherever it lands.
 
 from pathlib import Path
 
+# The split-document mechanics are shared with the SLO split's reader
+# (#1256): one base class owns the Path-like concatenated-page view,
+# so the jscpd ratchet (baseline 0) sees one implementation.
+from lib_split_doc_pages import _SplitDocPages
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RUNBOOK_DIR = REPO_ROOT / "runbooks" / "scheduled-workflow-failure"
 
@@ -39,26 +44,17 @@ _PAGE_NAMES = (
 _STUB_NAME = "scheduled-workflow-failure.md"
 
 
-class RunbookPages:
-    """A ``Path``-like view of the split runbook's concatenated text."""
+class RunbookPages(_SplitDocPages):
+    """A ``Path``-like view of the split runbook's concatenated text.
 
-    def __init__(self) -> None:
-        self._pages = [RUNBOOK_DIR / name for name in _PAGE_NAMES]
+    The Path-like mechanics (the concatenated read, the stub name, the
+    all-pages-exist check) are the base class's; only the directory,
+    the page order and the stub name are this document's own.
+    """
 
-    def read_text(self, encoding: str = "utf-8") -> str:
-        """Return every split page's text, concatenated in order."""
-        return "\n\n".join(
-            page.read_text(encoding=encoding) for page in self._pages
-        )
-
-    @property
-    def name(self) -> str:
-        """The old single file's name, as the suites' messages cite it."""
-        return _STUB_NAME
-
-    def is_file(self) -> bool:
-        """True while every split page exists (the doc's existence)."""
-        return all(page.is_file() for page in self._pages)
+    _dir = RUNBOOK_DIR
+    _page_names = _PAGE_NAMES
+    _stub_name = _STUB_NAME
 
 
 def runbook_pages() -> RunbookPages:

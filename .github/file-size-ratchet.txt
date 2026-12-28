@@ -39,22 +39,33 @@
 # splits both files in one PR and lowers the rows in the same change,
 # the split move the header describes.
 scripts/notify-modes/canary-summary.sh 1075
-# docs/slo.md joined the watch with the walk's docs/ extension (the
-# same change): the file was the repository's hottest doc - 1550
-# lines at main 3994e21 (2026-12-27), the SLOs section alone 1418
-# lines with zero subsections, 100+ commits in its history and 26
-# landings in the 12 days before this row - while no size bound
-# watched docs/ (the manifest header names scripts, suites and
-# runbooks; the strict walk walked the same three). The seed is the
-# landed main size, so the row bounds only regrowth from here; the
-# 48 drift suites that read the file keep their whole-file regex
-# anchors working untouched.
-docs/slo.md 1550
+# docs/slo.md's row was retired by the #1256 split (the "successor
+# files" move the header describes): the 1550-line file became a
+# docs/slo/ directory of six pages (index + five concern groups)
+# read as one document through scripts/lib_slo_pages.py, and
+# docs/slo.md itself is now a 33-line redirect stub. The stub sits
+# far under the 800-line default ceiling, so it needs no row; the
+# split pages are seeded below at their landed sizes, each with room
+# for its concern group to grow - the headroom the 1550-row ceiling
+# denied the deferred entries. The 48 drift suites that read the
+# document keep their whole-file regex anchors working untouched
+# through the concatenated view.
+scripts/check_canary_summary_legs.py 805
+docs/slo/README.md 160
+docs/slo/slo-core-targets.md 160
+docs/slo/slo-structured-records.md 210
+docs/slo/slo-patrol-canary-records.md 360
+docs/slo/slo-alert-layer-and-lint.md 430
+docs/slo/slo-coverage-gaps.md 310
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
-scripts/test_check_canary_summary_legs.py 901
-scripts/test_patrol_first_run_recurrence_doc_drift.py 1366
-scripts/test_patrol_fix_verification_doc_drift.py 952
+scripts/test_check_canary_summary_legs.py 954
+# reseed note (#1256): both patrol doc-drift suites grew by exactly
+# one line each - the lib_slo_pages import their SLO_DOC constant now
+# reads through - new wiring, not moved-bulk regrowth, the same shape
+# as the #1251 canary-summary reseed above.
+scripts/test_patrol_first_run_recurrence_doc_drift.py 1367
+scripts/test_patrol_fix_verification_doc_drift.py 953
 scripts/test_shell_coverage_gate.sh 850
 scripts/test_startup_failure_patrol.clean-window.sh 71
 # the dispatch part's row was retired when its suite grew past the
