@@ -42,23 +42,22 @@ the tested mode flips the state. The workflow half landed with the
 live branch: the runbook's pending wording is gone and this suite
 holds it gone.
 
-The pinned doc is the runbook's triage step alone, not
-``docs/slo.md``: that file sits at its file-size-ratchet ceiling
-(1550 lines, seeded at the landed main size by the row that watches
-it), so the class's coverage record lives single-sourced in the
-runbook's numbered triage step until the doc's split lands - adding
-an SLO entry today would redden the size ratchet on a file with zero
-headroom. When the split lands and the entry gains room, extend this
-suite with the slo.md pin the stuck-queued sibling carries (the
-pending wording anchored to this entry's own subject, both
-directions).
+The pinned docs are the runbook's triage step and the SLO document's
+coverage-gap entry. The class's SLO entry was deliberately deferred
+while the pre-split ``docs/slo.md`` sat at its 1550-line
+file-size-ratchet ceiling with zero headroom (the coverage record
+lived single-sourced in the runbook's numbered triage step), and the
+#1256 split removed that ceiling: issue #1257 landed the entry on
+the split pages and this suite carries the slo.md pin the
+stuck-queued sibling always had (the wording anchored to this
+entry's own subject, both directions).
 
 Both directions are pinned, the family's standard shape:
 
 - while no executed line of the workflow invokes
-  ``stuck-inprogress-count``, the runbook paragraph must carry the
-  not-yet wording anchored to this entry's own subject (the
-  finished-jobs residue class / the mode's count);
+  ``stuck-inprogress-count``, both docs must carry the not-yet
+  wording anchored to this entry's own subject (the finished-jobs
+  residue class / the mode's count);
 - once a step that invokes the mode exists in ``alert-canary.yml``,
   the not-yet wording must be dropped in the same PR that lands it.
 
@@ -89,6 +88,38 @@ RUNBOOK_PENDING_RE = reflow_safe(
     "The mode is not yet invoked by any workflow: the alarm step"
 )
 
+# The SLO entry's pending pin, anchored to this entry's own subject
+# the same way (the #892 rule): the doc carries several near-identical
+# "not yet invoked/wired" clauses whose own steps stay genuinely
+# unwired - and the stranded-check sibling's pending phrase shares its
+# opening words with this entry's - so an un-anchored wired-branch
+# assertNotRegex scanning the whole document would fail on a sibling
+# entry's correct pending clause the day this entry flips. Pairing the
+# clause with this entry's own step name keeps the pin on this entry
+# alone.
+SLO_PENDING_RE = reflow_safe(
+    "The workflow half is parked for a workflows-capable lane to"
+    " land the Check for stuck in_progress runs step"
+)
+
+# The wired-branch host claim, the stranded sibling's two-sided
+# shape: once the step lands, the entry must name the host step it
+# runs in, so a wiring PR that drops the pending clause without
+# stating where the check now runs still fails (a heading that
+# claims coverage its own entry does not explain).
+SLO_WIRED_RE = reflow_safe("Check for stuck in_progress runs")
+
+# The entry's own subject, the slicer the host pin reads: the bold
+# heading text that opens the finished-jobs residue gap entry (the
+# LAST "Alert-canary health" heading in the concatenated view - the
+# stranded-check entry shares the same bold prefix, so the slice
+# starts at this entry's own heading and reads to the end of the
+# document, which is this entry's end).
+SLO_ENTRY_SUBJECT_RE = reflow_safe(
+    "has the same gap shape for the state class neither a"
+    " conclusion-based arm nor an age-based liveness read can see"
+)
+
 # The by-hand backstop command the runbook teaches for the unwired
 # state; once the canary step lands, the runbook's paragraph must be
 # rewritten in the same PR (the command stays a valid manual check,
@@ -111,6 +142,22 @@ class StuckInprogressWiringDocDriftTests(unittest.TestCase):
         cls.runbook_text = state["runbook_text"]
         cls.canary_text = state["canary_text"]
         cls.wired = state["wired"]
+
+    def _slo_entry_text(self) -> str:
+        """The finished-jobs residue entry's own slice of the SLO doc.
+
+        The concatenated split-document view carries the step name in
+        the record-enumeration page too, so the wired-branch host pin
+        must read this entry's own text (its heading to the end of
+        its top-level bullet), the same slicing discipline the
+        heading suite applies: a whole-document assertRegex would
+        pass on the enumeration's mention while this entry itself
+        stopped naming the host.
+        """
+        subject = SLO_ENTRY_SUBJECT_RE.search(self.slo_text)
+        if subject is None:
+            return ""
+        return self.slo_text[subject.start() :]
 
     def test_wiring_state_is_decided_not_assumed(self):
         # The detector itself: either alert-canary.yml invokes the
@@ -151,6 +198,43 @@ class StuckInprogressWiringDocDriftTests(unittest.TestCase):
                 "teaching live coverage that does not exist",
             )
 
+    def test_slo_doc_matches_wiring_state(self):
+        # The SLO coverage-gap entry's pending wording, anchored to
+        # this entry's own subject: while the workflow invokes no
+        # stuck-inprogress-count mode the entry must say so, and once
+        # the step lands the parked wording must go in the same PR
+        # (the stuck-queued sibling's slo.md pin, carried here since
+        # #1257 landed the entry the #1251 deferral held back).
+        if self.wired:
+            self.assertNotRegex(
+                self.slo_text,
+                SLO_PENDING_RE,
+                "alert-canary.yml invokes stuck-inprogress-count but "
+                "the SLO document's finished-jobs residue entry still "
+                "says the workflow half is parked for a "
+                "workflows-capable lane; update the entry to the "
+                "landed-coverage wording in the wiring PR",
+            )
+            self.assertRegex(
+                self._slo_entry_text(),
+                SLO_WIRED_RE,
+                "alert-canary.yml invokes stuck-inprogress-count but "
+                "the SLO document's finished-jobs residue entry does "
+                "not name the wired host step; the entry must state "
+                "where the check now runs (the stranded-check "
+                "sibling's two-sided wired branch)",
+            )
+        else:
+            self.assertRegex(
+                self.slo_text,
+                SLO_PENDING_RE,
+                "the SLO document's finished-jobs residue entry does "
+                "not state that the workflow half is parked while "
+                "alert-canary.yml invokes no stuck-inprogress-count "
+                "mode; the entry is describing live coverage that "
+                "does not exist",
+            )
+
     def test_runbook_backstop_framing_matches_wiring_state(self):
         # The runbook's by-hand backstop ("this paragraph and the
         # by-hand count are the coverage") is the unwired state's
@@ -182,6 +266,7 @@ class StuckInprogressWiringDocDriftTests(unittest.TestCase):
         # stuck-inprogress alarm can find the tested half's
         # guarantees in one hop.
         for name, text in (
+            ("docs/slo.md", self.slo_text),
             ("runbook", self.runbook_text),
         ):
             with self.subTest(doc=name):

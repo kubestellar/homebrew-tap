@@ -296,3 +296,71 @@
   stays as the class's coverage (a re-introduced shared
   `pull_request_target` group, on this workflow or any other,
   strands checks again) and for residue a burst leaves behind.
+- **Alert-canary health** has the same gap shape for the state class
+  neither a conclusion-based arm nor an age-based liveness read can
+  see: a run whose **jobs ran and completed while the run-level
+  record never closed** - `status=in_progress`, `conclusion=null`,
+  forever. Every conclusion-based detector is blind by construction
+  (the alert workflow's `workflow_run` arms fire only on completed
+  events such a run never emits, `list-runs` and
+  `event-caller-failure-count` query runs that CONCLUDED, and
+  `stranded-check-count` filters `cancelled` conclusions), and the
+  weekly-stale liveness read counts the stuck run's own
+  `created_at`/`updated_at` timestamps as freshness (a workflow
+  whose runs stick reads as perfectly alive), while
+  `stuck-queued-count` scopes to `status=queued`, which a run stuck
+  `in_progress` is outside by definition. The worst case is a
+  PR-gating workflow stuck this way: the check sits pending on the
+  PR forever WITH green jobs behind it, so the run's own log page
+  looks healthy while the merge is silently blocked - strictly worse
+  to triage than the queued shape, where at least no job pretends to
+  have passed. The class is proven live in the org: console's
+  `Label Helper` run
+  [30165202220](https://github.com/kubestellar/console/actions/runs/30165202220)
+  has sat `in_progress` since 2026-07-25T16:13:43Z while its one and
+  only job completed `success` seven seconds after the run was
+  created, invisible to console's own hourly stuck-detection patrol
+  for five months (console issue
+  [#26612](https://github.com/kubestellar/console/issues/26612):
+  that patrol queried the runs endpoint without the status filter,
+  so it only ever inspected the newest 30 runs - the structural
+  blindness the server-side `status=in_progress` filter closes by
+  construction). This repository held zero in_progress zombies at
+  the mode's landing (verified live), so the coverage is preventive
+  for the org-wide class. The script half has landed:
+  `scripts/startup_failure_patrol.sh`'s tested
+  `stuck-inprogress-count` mode (issue
+  [#1251](https://github.com/kubestellar/homebrew-tap/issues/1251),
+  the stuck-run family's second member after the queued zombie, the
+  console-marketplace [#1544](https://github.com/kubestellar/console-marketplace/issues/1544)
+  sibling's shape) counts runs still `in_progress` older than
+  `STUCK_INPROGRESS_THRESHOLD_HOURS` (default 6) over the
+  server-side `created=*..<before>` window reading the Actions API's
+  server-computed `total_count` (`per_page=1`, so a residue set
+  larger than any client page still counts exactly - the #846
+  page-ceiling class closed by construction), with the
+  dead-query-reds-the-detector polarity every mode carries
+  (`query_error` exits 1, never a fake zero); the si1-si10 section
+  of `scripts/test_startup_failure_patrol.stuck.sh`
+  regression-tests it. The workflow half is landed: the
+  `Check for stuck in_progress runs` step of
+  `alert-canary.yml` reads the count and files on a detected window
+  (deduping onto the stable `Workflow failure: run stuck
+  in_progress after its jobs completed` tracker title through the
+  tested `file-alarm` mode), and the summary record binds the
+  `stuck_inprogress_status`/`stuck_inprogress_run_count`/
+  `stuck_inprogress_action` legs from the step's outputs (each
+  defaulting to the literal `unknown` - never `clean`/`0`/`none` -
+  guarded by the vocabulary and status/count and status/action
+  coherence checks the stuck legs established, case 22 of
+  `scripts/test_workflow_failure_notify_canary_summary.sh`),
+  pinned to the wired state in both directions by
+  `scripts/test_canary_summary_stuck_inprogress_wiring_doc_drift.py`.
+  The manual triage shape is the runbook's 24th numbered triage step
+  (the class, the manual check, the 409-terminal-residue cancel
+  expectation, and the jobs-endpoint discriminator from the queued
+  class: a stuck-inprogress run's jobs completed; a stuck-queued
+  run's jobs endpoint reports `total_count: 0`), and the by-hand
+  command remains the between-runs backstop:
+  `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-inprogress-count`
+  (a non-zero count is the alarm).
