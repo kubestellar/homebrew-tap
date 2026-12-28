@@ -104,6 +104,27 @@ POINTER_SPECS = (
         ),
         "mode_marker": "stranded-check-count",
     },
+    {
+        # The stuck-inprogress pointer (issue #1251's workflow half):
+        # the finished-jobs residue class, the 24th numbered step -
+        # the fourth member of the pointer family, added with the
+        # step that carries it.
+        "key": "finished-jobs residue",
+        "pointer": (
+            "See runbooks/scheduled-workflow-failure.md, the "
+            "finished-jobs residue paragraph."
+        ),
+        "step_word": "24th",
+        "class_sentence": (
+            "For a `Workflow failure: run stuck in_progress after "
+            "its jobs completed` tracker (the finished-jobs residue "
+            "class, the sibling status value of step 17's "
+            "run-that-never-starts class): a workflow run "
+            "**started, its jobs ran and completed, and only the "
+            "run-level record never closed**"
+        ),
+        "mode_marker": "stuck-inprogress-count",
+    },
 )
 
 

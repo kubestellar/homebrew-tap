@@ -57,20 +57,20 @@ failing patrol share one tracker.
 
 **The canary's own liveness has a tested script half** (issue
 [#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
-the canary is the root of the watchdog chain - it carries six
+the canary is the root of the watchdog chain - it carries eight
 detector windows (alert-liveness, alert-failure, patrol-liveness,
-weekly-stale, stuck-queued, event-caller) - but the #926
-reverse-direction observer fires only on a canary run that COMPLETES
-red, so a canary that stops triggering entirely (Actions-UI disable,
-a `schedule:` block dropped in a refactor, GitHub's 60-day
-inactivity auto-disable) produces zero events, zero issues and six
-quiet windows at once. `scripts/workflow_failure_notify.sh`'s tested
-`canary-liveness-count` / `canary-liveness-body` modes are the mirror
+weekly-stale, stuck-queued, event-caller, stranded-check,
+stuck-inprogress) - but the #926 reverse-direction observer fires only on a canary run that COMPLETES
+red, so a canary that stops triggering entirely (Actions-UI
+disable, a dropped `schedule:` block, GitHub's 60-day
+inactivity auto-disable) produces zero events, zero issues and
+eight quiet windows at once. `scripts/workflow_failure_notify.sh`'s
+tested `canary-liveness-count` / `canary-liveness-body` modes are the mirror
 of the #837 pair with the watched file bound to
 `alert-canary.yml`: the count mode reads the canary's 24h run count
 through the Actions API's server-computed `total_count`
 (failed-query-is-fatal), and the body mode renders the alarm naming
-all six windows that die with the canary. The wiring host is the
+all eight windows that die with the canary. The wiring host is the
 `Check alert canary ran in last 24h` step in
 `startup-failure-patrol.yml` (the patrol, a different daily scheduled
 workflow, so the mutual-watch pair is loop-free by construction: an
@@ -625,7 +625,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all seven detector windows the summary
+  line. **The record carries all eight detector windows the summary
   step wires** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
@@ -645,11 +645,15 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   split family part), the
   event-caller window (`event_caller_status`/
   `event_caller_run_count`/`event_caller_action`, the #1111 record
-  half whose workflow binding landed with #1112), and the
+  half whose workflow binding landed with #1112), the
   stranded-check window (`stranded_check_status`/
-  `stranded_check_run_count`/`stranded_check_action`, the #1147
-  folded finding's record half whose workflow binding landed with
-  the `Check for stranded checks` step), each
+  `stranded_check_run_count`/`stranded_check_action`, whose
+  workflow binding landed with the `Check for stranded checks`
+  step), and the finished-jobs
+  residue window (`stuck_inprogress_status`/
+  `stuck_inprogress_run_count`/`stuck_inprogress_action`, issue
+  #1251's workflow half, the stuck-run family's second member),
+  each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
@@ -660,7 +664,7 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   `stuck_status: query_error` - the summary step re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
-  twenty-one detector legs** (the workflow half of #978 and its
+  twenty-four detector legs** (the workflow half of #978 and its
   successors: the weekly step writes its `$GITHUB_OUTPUT` tally, the
   stuck step captures `status=`/`count=` before its alarm branch,
   and the summary step's `env:` binds
@@ -668,22 +672,18 @@ for all three formulae, on macOS and Linux, amd64 and arm64.
   the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
   `CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*`
   wired by #1066, #1030/#1039 and #1076, the event-caller legs
-  `EVENT_CALLER_*` wired by #1112, and the stranded-check legs
+  `EVENT_CALLER_*` wired by #1112, the stranded-check legs
   `STRANDED_CHECK_*` wired by the `Check for stranded checks`
-  step), so a
+  step, and the stuck-inprogress legs `STUCK_INPROGRESS_*` wired
+  by the `Check for stuck in_progress runs` step), so a
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
-  The `stranded_check_status`/`stranded_check_run_count`/
-  `stranded_check_action` legs (the #1147 folded finding, whose
-  record half landed record-side first as PR #1173) are bound by
-  the `Check for stranded checks` step the workflows lane landed -
-  the record-side-first order the stuck, alert-health and
-  event-caller families took, closed when the wiring flipped
-  `scripts/test_canary_summary_stranded_wiring_doc_drift.py`.
+  The stranded-check legs landed record-side first (PR #1173),
+  closed when the wiring flipped the stranded wiring suite.
   The canary's detector steps (alert-liveness, alert-failure,
   patrol-liveness, weekly-stale, stuck, event-caller,
-  stranded-check) each carry
+  stranded-check, stuck-inprogress) each carry
   `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the

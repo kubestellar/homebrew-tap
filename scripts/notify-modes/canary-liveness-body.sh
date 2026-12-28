@@ -20,7 +20,7 @@
 #                       evidence, not just the claim)
 # canary-liveness-body is patrol-canary-body with the failure-mode
 # wording the canary needs: "never runs" is the detected state, not
-# "fails to start", and the body names the six detector windows that
+# "fails to start", and the body names the eight detector windows that
 # die with the canary (the whole point of watching the watchdog -
 # a dead canary is not one lost check, it is the repository's entire
 # scheduled-alerting layer going quiet). The same single-line shape
@@ -36,5 +36,5 @@
   require REPOSITORY
   require GITHUB_SERVER_URL
   require GITHUB_RUN_ID
-  printf 'No run of `%s` in the last 24h, so every window the canary checks is unwatched: alert-liveness, alert-failure, patrol-liveness, weekly-stale, stuck-queued and event-caller all go quiet together (the canary is the only detector for several of them, and a workflow that never runs files no issue and reddens nothing — the #926 watch covers only a run that completes red). It may be disabled (60 days of inactivity), have a broken schedule trigger, or never have been dispatched. Check https://github.com/%s/actions/workflows/%s and see runbooks/scheduled-workflow-failure.md. Patrol run: %s/%s/actions/runs/%s\n' \
+  printf 'No run of `%s` in the last 24h, so every window the canary checks is unwatched: alert-liveness, alert-failure, patrol-liveness, weekly-stale, stuck-queued, event-caller, stranded-check and stuck-inprogress all go quiet together (the canary is the only detector for several of them, and a workflow that never runs files no issue and reddens nothing — the #926 watch covers only a run that completes red). It may be disabled (60 days of inactivity), have a broken schedule trigger, or never have been dispatched. Check https://github.com/%s/actions/workflows/%s and see runbooks/scheduled-workflow-failure.md. Patrol run: %s/%s/actions/runs/%s\n' \
     "$CANARY_FILE" "$REPOSITORY" "$CANARY_FILE" "$GITHUB_SERVER_URL" "$REPOSITORY" "$GITHUB_RUN_ID"

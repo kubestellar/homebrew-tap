@@ -130,12 +130,17 @@ NON_LEG_VARS = set()
 # explicit because the suite names predate this gate and mix shapes:
 # action-leg suites are *_action (stuck_action, patrol_action,
 # runwide_action), window-family suites use the prefix alone
-# (alert_failure, event_caller), and the WEEKLY_*/STUCK_* bindings are
+# (alert_failure, event_caller, stuck_inprogress), and the
+# WEEKLY_*/STUCK_* bindings are
 # held by the legacy test_canary_summary_legs_wiring_doc_drift.py suite
-# (its SUMMARY_STEP_BINDS_STUCK_LEGS pin).
+# (its SUMMARY_STEP_BINDS_STUCK_LEGS pin). STUCK_INPROGRESS keys the
+# map ahead of STUCK (longest-prefix first, the leg_family walk) so
+# the finished-jobs residue family does not fold into the stuck-queued
+# action family.
 WIRING_SUITE_RE = re.compile(r"^test_canary_summary_(\w+?)_wiring_doc_drift\.py$")
 
 LEG_FAMILY_SUITES = {
+    "STUCK_INPROGRESS": "stuck_inprogress",
     "STUCK": "stuck_action",
     "PATROL_LIVENESS": "patrol_action",
     "CANARY_ACTION": "runwide_action",
@@ -250,6 +255,7 @@ RECORD_SIDE_WINDOW_NAMES = {
     "ALERT_FAILURE": "alert-failure",
     "PATROL_LIVENESS": "patrol-liveness",
     "WEEKLY": "weekly-stale",
+    "STUCK_INPROGRESS": "stuck-inprogress",
     "STUCK": "stuck-queued",
     "EVENT_CALLER": "event-caller",
     "STRANDED_CHECK": "stranded-check",

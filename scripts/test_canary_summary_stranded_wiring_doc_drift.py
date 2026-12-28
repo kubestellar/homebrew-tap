@@ -44,18 +44,13 @@ census token ``stranded`` the ``STRANDED_CHECK_*`` family derives to).
 
 import re
 import unittest
-from pathlib import Path
 
-# The split runbook (issue #1047): one page per section, read as one
-# document so every needle keeps matching wherever a section lives now.
-from lib_runbook_pages import runbook_pages
-
-from lib_alert_canary_step import step_body
-
-RUNBOOK = runbook_pages()
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+from lib_canary_leg_wiring import (
+    CanaryLegWiringTestCase,
+    record_side_regex,
+    step_invokes_mode,
+    summary_bindings,
+)
 
 # The recorded wiring state (#25697 convention): True since the
 # workflow half landed - the `Check for stranded checks` step invokes
@@ -91,50 +86,23 @@ _MODE_INVOCATION_RE = re.compile(r"startup_failure_patrol\.sh stranded-check-cou
 # (the #892 reflow-safe style), so a cosmetic re-wrap of either doc
 # still matches while dropping or rewording the phrase still trips the
 # assertion.
-_RECORD_SIDE_RE = re.compile(
-    r"\s+".join(
-        re.escape(word)
-        for word in (
-            "The `stranded_check_status`/`stranded_check_run_count`/"
-            "`stranded_check_action` legs are record-side only"
-        ).split()
-    ),
-    re.IGNORECASE,
+_RECORD_SIDE_RE = record_side_regex(
+    "`stranded_check_status`/`stranded_check_run_count`/"
+    "`stranded_check_action`"
 )
-_RUNBOOK_RECORD_SIDE_RE = re.compile(
-    r"\s+".join(
-        re.escape(word)
-        for word in (
-            "The stranded-check legs are record-side only"
-        ).split()
-    ),
-    re.IGNORECASE,
-)
+_RUNBOOK_RECORD_SIDE_RE = record_side_regex("stranded-check")
 
 
-class CanarySummaryStrandedWiringDocDriftTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.canary_text = ALERT_CANARY.read_text(encoding="utf-8")
-        cls.slo_text = SLO_DOC.read_text(encoding="utf-8")
-        cls.runbook_text = RUNBOOK.read_text(encoding="utf-8")
-        cls.summary_step = step_body(cls.canary_text, _SUMMARY_STEP_NAME)
-        cls.stranded_step = step_body(cls.canary_text, _STRANDED_STEP_NAME)
+class CanarySummaryStrandedWiringDocDriftTests(CanaryLegWiringTestCase):
+    STEP_NAME = _STRANDED_STEP_NAME
 
     def _bindings(self) -> set[str]:
         """The STRANDED_CHECK_* env keys the summary step binds."""
-        found: set[str] = set()
-        for match in _SUMMARY_BIND_RE.finditer(self.summary_step):
-            found.add(match.group(1))
-        return found
+        return summary_bindings(_SUMMARY_BIND_RE, self.canary_text)
 
     def _step_invokes_mode(self) -> bool:
         """Whether any executed line of alert-canary.yml invokes the mode."""
-        return any(
-            _MODE_INVOCATION_RE.search(line)
-            and not line.lstrip().startswith("#")
-            for line in self.canary_text.splitlines()
-        )
+        return step_invokes_mode(_MODE_INVOCATION_RE, self.canary_text)
 
     def test_wiring_state_is_decided_not_assumed(self):
         # The detector itself: while unwired, the summary step binds
@@ -211,7 +179,7 @@ class CanarySummaryStrandedWiringDocDriftTests(unittest.TestCase):
         if STRANDED_CHECK_LEGS_WIRED:
             self.skipTest("the legs are wired; the step is required")
         self.assertEqual(
-            self.stranded_step,
+            self.family_step,
             "",
             "alert-canary.yml carries a 'Check for stranded checks' "
             "step but STRANDED_CHECK_LEGS_WIRED is still False and "

@@ -519,6 +519,131 @@ jobs:
           echo "stuck_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Check for stuck in_progress runs
+        # The finished-jobs residue leg (issue #1251's workflow half,
+        # the second member of the stuck-run family after the queued
+        # zombie step above, landed script-first as the tested
+        # stuck-inprogress-count mode): a run that STARTED, its jobs
+        # ran and completed, and only the run-level record never
+        # closed - it sits `status=in_progress`, `conclusion=null`,
+        # forever, with green jobs behind it. Every conclusion-based
+        # detector is blind to the class by construction (the alert
+        # workflow's `workflow_run` arms fire only on completed events
+        # a run stuck this way never emits, `list-runs` and
+        # `event-caller-failure-count` query runs that CONCLUDED,
+        # `stranded-check-count` filters `cancelled` conclusions), the
+        # weekly-stale liveness read counts the stuck run's own
+        # timestamps as freshness (a workflow whose runs stick reads
+        # as perfectly alive), and the stuck-queued step above scopes
+        # to `status=queued`, which a run stuck `in_progress` is
+        # outside by definition. The class is proven live in the org:
+        # console's Label Helper run 30165202220 sat `in_progress`
+        # since 2026-07-25 while its one job completed `success`
+        # seven seconds in, invisible to console's own hourly patrol
+        # for five months (console #26612: that patrol queried the
+        # runs endpoint without the status filter, so it only ever
+        # inspected the newest 30 runs - the structural blindness the
+        # mode's server-side `status=in_progress` filter closes by
+        # construction). The worst case is a PR-gating workflow stuck
+        # this way: the check sits pending forever WITH green jobs
+        # behind it, so the run's own log page looks healthy while the
+        # merge is silently blocked - strictly worse to triage than
+        # the queued shape, where at least no job pretends to have
+        # passed. The count comes from the mode's server-side
+        # `created=*..<before>` window
+        # (STUCK_INPROGRESS_THRESHOLD_HOURS, default 6), reading the
+        # Actions API's server-computed `total_count`, with the same
+        # capture-then-branch read and exit contract the stuck-queued
+        # step carries: 0 on a successful query whether the count is
+        # zero or non-zero (the alarm branch belongs to this step),
+        # 1 on a failed or unparsable query, which under this step's
+        # default `bash -e` reds the canary instead of reading as a
+        # clean window.
+        # Guard (issue #987): same independence property as the steps
+        # above - this step's alarm exit 1 by design must not suppress
+        # the summary step's measurement below.
+        # The status/count outputs are the record's stuck_inprogress
+        # legs (#978's workflow half, the same write-ahead rule the
+        # stuck-queued step's legs carry): written before the alarm
+        # branch so a detected or dead state still reaches the summary
+        # step below. The dead-query arm writes status=query_error
+        # before its exit 1, because under this step's default
+        # `bash -e` the mode's fatal exit would otherwise kill the
+        # step before any $GITHUB_OUTPUT write and the record would
+        # read stuck_inprogress_status=unknown for the one state the
+        # runbook teaches triagers to read as the dead-query signal
+        # (#978's record contract: query_error, never unknown, on a
+        # dead stuck query).
+        # The stuck_inprogress_action output is the arm's action leg
+        # (#1019's workflow half, the leg the script half guarded):
+        # what this step DID about its window - 'none' on the
+        # measured-clean exit, 'comment'/'issue' before the alarm
+        # branch's two filings, each write ahead of the exit or gh
+        # call it precedes so it survives into
+        # steps.stuck-inprogress.outputs. The dead-query arm writes
+        # no action (only 'unknown' describes a query that died
+        # before any branch ran; the mode's coherence guard requires
+        # exactly that literal there).
+        id: stuck-inprogress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # Capture-then-branch, not a plain capture: under this
+          # step's default `bash -e` a dead query's exit 1 would kill
+          # the step before any $GITHUB_OUTPUT write (the reviewer's
+          # finding on PR #979), leaving both record legs at their
+          # 'unknown' defaults when the docs teach query_error.
+          if ! COUNT=$(scripts/startup_failure_patrol.sh stuck-inprogress-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          COUNT=${COUNT#run_count=}
+          echo "Runs stuck in_progress older than the threshold: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "stuck_inprogress_action=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=stuck" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          # Dedup onto one stable title so a multi-day zombie comments
+          # one issue instead of filing one per day: the same shape the
+          # steps above use. The alarm-filing decision itself is
+          # delegated to the tested file-alarm mode of
+          # scripts/workflow_failure_notify.sh (issue #1084's workflow
+          # half): the mode owns the dedup, the label ensure, the
+          # frozen label set and the comment/create polarity, and
+          # prints action=comment|issue ahead of the gh call it
+          # describes (the #1028 write-ahead rule, now the mode's own
+          # tested contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's stuck_inprogress_action output after the filing, so
+          # the record's vocabulary and the summary step's binding are
+          # unchanged.
+          WORKFLOW_NAME="run stuck in_progress after its jobs completed"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks and escaped quotes (the same string the stuck-queued step above inlines); the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
+          BODY="A workflow run's jobs all completed while the run-level record never closed: it sits \`in_progress\` with \`conclusion=null\` older than the stuck-inprogress threshold (${COUNT} run(s) currently match). A run stuck this way has no completed event, so no failure-based alert can see it; it updates the newest-run age, so the liveness arms read it as alive; and on a PR-gating workflow it sits as a pending check with green jobs behind it, silently blocking the merge while the run's own log page looks healthy. Find the stuck run(s): \`gh api \"repos/$REPOSITORY/actions/runs?status=in_progress&per_page=100\" --jq '.workflow_runs[] | [.id, .name, .created_at, .updated_at] | @tsv'\` (a run whose \`updated_at\` is hours behind \`created_at\` with no conclusion is the residue shape; its jobs endpoint reports completed jobs, the discriminator from the queued class whose jobs endpoint reports \`total_count: 0\`), then cancel each \`gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel\` (a maintainer step - agent tokens are denied the Actions write endpoints) and expect \`409 Conflict\` for a run whose jobs already completed: terminal residue that clears only by GitHub-side expiry or a support request, so recording it beats retrying. See runbooks/scheduled-workflow-failure.md, the finished-jobs residue paragraph."
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "stuck_inprogress_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
+          exit 1
+
       - name: Check for stranded checks
         # The stranded-check leg (issue #1147's folded finding, the
         # detection half of #1158, the workflow half the
@@ -781,6 +906,20 @@ jobs:
           STRANDED_CHECK_STATUS: ${{ steps.stranded-check.outputs.status || 'unknown' }}
           STRANDED_CHECK_RUN_COUNT: ${{ steps.stranded-check.outputs.count || 'unknown' }}
           STRANDED_CHECK_ACTION: ${{ steps.stranded-check.outputs.stranded_check_action || 'unknown' }}
+          # The stuck-inprogress window's record legs (issue #1251's
+          # workflow half, the #1019 family's finished-jobs residue
+          # member): what the stuck-inprogress step measured about the
+          # runs-whose-jobs-finished-but-whose-record-never-closed
+          # window and DID about a detected one - the absent binding is
+          # the literal 'unknown', never a clean-looking value (the
+          # absent-measurement polarity every leg carries). Key-name
+          # mapping: the step writes status, count and
+          # stuck_inprogress_action, while the mode's env contract
+          # names are STUCK_INPROGRESS_STATUS /
+          # STUCK_INPROGRESS_RUN_COUNT / STUCK_INPROGRESS_ACTION.
+          STUCK_INPROGRESS_STATUS: ${{ steps.stuck-inprogress.outputs.status || 'unknown' }}
+          STUCK_INPROGRESS_RUN_COUNT: ${{ steps.stuck-inprogress.outputs.count || 'unknown' }}
+          STUCK_INPROGRESS_ACTION: ${{ steps.stuck-inprogress.outputs.stuck_inprogress_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the

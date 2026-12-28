@@ -29,7 +29,16 @@
 # 800-line default ceiling, including files under scripts/notify-modes,
 # scripts/patrol-modes and docs). When a split retires a file, repoint or
 # remove its row in the same PR and seed the successor files.
-scripts/notify-modes/canary-summary.sh 926
+# Reseed note (issue #1251's workflow half): the stuck-inprogress leg
+# family (three legs, guards and case 22) grows the canary-summary pair
+# past the 926/1370 seeds the #1224 reseed set. The growth is this
+# landing's own reviewed work (the eighth detector window's record
+# legs, the same per-family block every prior window added), so the
+# rows reseed to the landed sizes; the only-tightens contract is
+# unaffected. A follow-up that wants the pair back under 926/1370
+# splits both files in one PR and lowers the rows in the same change,
+# the split move the header describes.
+scripts/notify-modes/canary-summary.sh 1075
 # docs/slo.md joined the watch with the walk's docs/ extension (the
 # same change): the file was the repository's hottest doc - 1550
 # lines at main 3994e21 (2026-12-27), the SLOs section alone 1418
@@ -48,7 +57,12 @@ scripts/test_patrol_first_run_recurrence_doc_drift.py 1366
 scripts/test_patrol_fix_verification_doc_drift.py 952
 scripts/test_shell_coverage_gate.sh 850
 scripts/test_startup_failure_patrol.clean-window.sh 71
-scripts/test_startup_failure_patrol.dispatch.sh 44
+# the dispatch part's row was retired when its suite grew past the
+# seed with the stuck-inprogress near-miss pin (a new case, not
+# moved-bulk regrowth): at 49 lines it sits under the 800-line
+# default ceiling, where the strict walk keeps watching it without
+# forcing the raise-without-shrink a sub-default row would demand
+# (the stranded sc22 precedent).
 # the event-caller part's row was retired when its suite grew past
 # the seed with the e10a warn-passthrough regression case (a new
 # case, not moved-bulk regrowth): at 317 lines it sits under the
@@ -68,5 +82,10 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # regrowth): at 497 lines it sits under the 800-line default ceiling,
 # where the strict walk keeps watching it without forcing the
 # raise-without-shrink a sub-default row would demand.
-scripts/test_startup_failure_patrol.stuck.sh 159
-scripts/test_workflow_failure_notify_canary_summary.sh 1370
+# the stuck part's row was retired when its suite grew past the
+# seed with the si1-si10 stuck-inprogress section (new regression
+# cases, not moved-bulk regrowth): at 307 lines it sits under the
+# 800-line default ceiling, where the strict walk keeps watching it
+# without forcing the raise-without-shrink a sub-default row would
+# demand (the stranded sc22 precedent).
+scripts/test_workflow_failure_notify_canary_summary.sh 1530

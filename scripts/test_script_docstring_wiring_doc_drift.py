@@ -142,6 +142,18 @@ SITES = {
             "The workflow half is landed"
         ),
     },
+    "stuck-inprogress-count.sh": {
+        "script": REPO_ROOT / "scripts" / "patrol-modes" / "stuck-inprogress-count.sh",
+        "workflow": "alert-canary.yml",
+        "act": re.compile(r"stuck-inprogress-count"),
+        "more_workflows": (),
+        "pending": _reflow_safe(
+            "The workflow half is parked for a workflows-capable lane"
+        ),
+        "wired": _reflow_safe(
+            "The workflow half is landed"
+        ),
+    },
 }
 
 

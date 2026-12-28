@@ -29,6 +29,11 @@ assert_contains "unknown mode lists event-caller-failure-count" "$output" "event
 # too (the same operator-near-miss rule, the lockstep gate's third
 # site).
 assert_contains "unknown mode lists stranded-check-count" "$output" "stranded-check-count"
+# The unknown-mode message must teach the stuck-inprogress mode's
+# name too (the same operator-near-miss rule: an operator who types
+# stuck-inprogress or stuckinprogress-count finds the right one in
+# the diagnostic).
+assert_contains "unknown mode lists stuck-inprogress-count" "$output" "stuck-inprogress-count"
 
 # --- no-mode (empty-argument) error contract: the dispatcher with no
 # argument at all exits 1 naming the empty mode (restored here after

@@ -95,7 +95,8 @@ class ParseArgsTests(unittest.TestCase):
             "scripts/check_canary_summary_legs.py,"
             "scripts/check_formula_currency.py,"
             "scripts/repin_quickstart_tag.py,"
-            "scripts/check_action_vocabulary_derivation.py",
+            "scripts/check_action_vocabulary_derivation.py,"
+            "scripts/lib_canary_leg_wiring.py",
         )
 
     def test_include_flag_overrides_default(self):
@@ -281,7 +282,8 @@ class MainGuardTests(_GateEnvIsolationMixin, unittest.TestCase):
             "scripts/check_canary_summary_legs.py,"
             "scripts/check_formula_currency.py,"
             "scripts/repin_quickstart_tag.py,"
-            "scripts/check_action_vocabulary_derivation.py",
+            "scripts/check_action_vocabulary_derivation.py,"
+            "scripts/lib_canary_leg_wiring.py",
             True,
         )
 
