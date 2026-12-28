@@ -33,7 +33,7 @@
 # Required env vars:
 #   REPOSITORY        - e.g. "kubestellar/homebrew-tap" (list-runs,
 #                       patrol-body, clean-window-body, patrol-summary,
-#                       stuck-queued-count)
+#                       stuck-queued-count, stuck-inprogress-count)
 #   PATROL_STATUS     - patrol-summary only: "pass" (query succeeded,
 #                       zero runs in the window - a clean window, the
 #                       vocabulary unittest_summary.sh's status field
@@ -78,6 +78,19 @@
 #                       loudly exactly like LOOKBACK_HOURS, for the
 #                       same false-all-clear reason: a broken window
 #                       computation must not read as a clean queue.
+#   STUCK_INPROGRESS_THRESHOLD_HOURS - stuck-inprogress-count only:
+#                       how old a run still `in_progress` must be
+#                       before it counts as stuck (default 6; every
+#                       genuine run of any workflow in this repository
+#                       finishes in minutes, so 6h is far above any
+#                       legitimate execution while still catching a
+#                       same-day residue, the same discrimination
+#                       STUCK_THRESHOLD_HOURS holds for the queued
+#                       class). A non-numeric, zero, or leading-zero
+#                       value fails loudly exactly like
+#                       LOOKBACK_HOURS, for the same false-all-clear
+#                       reason: a broken window computation must not
+#                       read as a clean window.
 #   EVENT_CALLER_WINDOW_HOURS - event-caller-failure-count only: the
 #                       lookback window for the event-triggered
 #                       reusable-caller class (default 26, a separate
@@ -125,6 +138,12 @@
 # the alarm branch belongs to the caller), 1 on a failed or unparsable
 # query or a non-numeric STUCK_THRESHOLD_HOURS, so a dead query can
 # never read as a clean queue.
+# stuck-inprogress-count exit status: 0 on a successful query whether
+# the count is zero or non-zero (a non-zero count is the detected
+# state, the alarm branch belongs to the caller), 1 on a failed or
+# unparsable query or a non-numeric
+# STUCK_INPROGRESS_THRESHOLD_HOURS, so a dead query can never read as
+# a clean window.
 # event-caller-failure-count exit status: 0 on a successful query
 # whether the count is zero or non-zero (a non-zero count is the
 # detected state, the alarm branch belongs to the caller), 1 on a

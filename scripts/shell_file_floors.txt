@@ -59,6 +59,7 @@ scan_summary.sh=100
 shell_coverage_gate.sh=97
 startup_failure_patrol.sh=100
 stranded-check-count.sh=90
+stuck-inprogress-count.sh=90
 stuck-queued-count.sh=94
 unittest_summary.sh=100
 verify_pr_title.sh=100

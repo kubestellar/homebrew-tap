@@ -2,7 +2,7 @@
 # test_startup_failure_patrol.stuck.sh - the stuck family's slice
 # of the startup-failure-patrol regression suite (issue #1213 split
 # from the former single-file scripts/test_startup_failure_patrol.sh,
-# check-for-check identical; the mcp #1806 shape). The stuck-queued-count mode (the run-that-never-starts class), s1-s10.
+# check-for-check identical; the mcp #1806 shape). The stuck-queued-count mode (the run-that-never-starts class), s1-s10; the stuck-inprogress-count mode (the finished-jobs residue class, the sibling status value), si1-si10.
 #
 # Usage: scripts/test_startup_failure_patrol.stuck.sh
 # Exit status: 0 if all assertions pass, 1 otherwise.
@@ -154,6 +154,154 @@ assert_exit_code "stuck-queued warn-on-stderr stdout-only exit" 0 "$code"
 if [ "$stdout_only" != "run_count=2" ]; then
   fail "stuck-queued warn-on-stderr stdout is exactly the count line" \
     "expected 'run_count=2' on stdout alone, got '$stdout_only'"
+fi
+
+# --- stuck-inprogress-count: the finished-jobs residue class (the ---
+# --- sibling status value of the run-that-never-starts class;      ---
+# --- si1-si10)                                                    ---
+
+# --- si1: the query shape: repo-wide runs endpoint, status=in_progress,
+# server-side closed window, per_page=1 ---
+stub_si="$work_dir/stub_si"
+make_stub_gh "$stub_si" "1" 0
+output=$(GH="$stub_si/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress base exit" 0 "$code"
+assert_contains "stuck-inprogress prints the run_count line" "$output" "run_count=1"
+argv="$(cat "$stub_si/gh.argv")"
+assert_contains "stuck-inprogress argv targets the repository-wide runs endpoint" "$argv" \
+  "repos/kubestellar/homebrew-tap/actions/runs?"
+assert_contains "stuck-inprogress argv filters on in_progress status" "$argv" "status=in_progress"
+assert_contains "stuck-inprogress argv server-side closed window" "$argv" "created=*.."
+assert_contains "stuck-inprogress argv page size" "$argv" "per_page=1"
+si_line_count="$(printf '%s\n' "$output" | grep -c . || true)"
+if [ "$si_line_count" -ne 1 ]; then
+  fail "stuck-inprogress single-line contract" "expected exactly one output line, got $si_line_count"
+fi
+
+# --- si3: a non-zero count is the detected state, not a failure:
+# exit 0 (the alarm branch belongs to the caller). Asserted
+# explicitly on the base case above so the contract has its own
+# named line in the suite output. ---
+assert_exit_code "stuck-inprogress non-zero count is not a failure" 0 "$code"
+
+# --- si4: a zero count is a clean window: exit 0, run_count=0 ---
+stub_si_clean="$work_dir/stub_si_clean"
+make_stub_gh "$stub_si_clean" "0" 0
+output=$(GH="$stub_si_clean/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress zero-count exit" 0 "$code"
+assert_contains "stuck-inprogress zero-count line" "$output" "run_count=0"
+
+# --- si5: a failed query is fatal, prints NO count line, and the
+# diagnostic names the repo and the status filter ---
+stub_si_dead="$work_dir/stub_si_dead"
+make_stub_gh "$stub_si_dead" "gh: authentication failed" 1
+output=$(GH="$stub_si_dead/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress failed-query exit" 1 "$code"
+assert_contains "stuck-inprogress failed-query diagnostic names the repo" "$output" \
+  "repo=kubestellar/homebrew-tap"
+assert_contains "stuck-inprogress failed-query diagnostic names the status filter" "$output" \
+  "status=in_progress"
+assert_not_contains "stuck-inprogress failed-query prints no count line" "$output" "run_count="
+
+# --- si6: an unparsable total_count must not print as a count ---
+stub_si_badjson="$work_dir/stub_si_badjson"
+make_stub_gh "$stub_si_badjson" "null" 0
+output=$(GH="$stub_si_badjson/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress unparsable-total exit" 1 "$code"
+assert_contains "stuck-inprogress unparsable-total diagnostic" "$output" "unparsable total_count"
+assert_not_contains "stuck-inprogress unparsable-total prints no count line" "$output" "run_count="
+
+# --- si7: a non-numeric threshold fails loudly (the LOOKBACK_HOURS
+# refusal shape): a broken window computation must not read as a
+# clean window ---
+output=$(GH="$stub_si/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  STUCK_INPROGRESS_THRESHOLD_HOURS="six" "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress non-numeric-threshold exit" 1 "$code"
+assert_contains "stuck-inprogress non-numeric-threshold message" "$output" \
+  "STUCK_INPROGRESS_THRESHOLD_HOURS must be a positive integer"
+assert_not_contains "stuck-inprogress non-numeric-threshold prints no count line" "$output" "run_count="
+
+# --- si7b: a zero threshold is refused the same way (the #1164
+# contract): STUCK_INPROGRESS_THRESHOLD_HOURS=0 sends the query out
+# as created=*..now with no lower bound, counting every in_progress
+# run ever as stuck - a clean-looking number over an unmeasured
+# window ---
+output=$(GH="$stub_si/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  STUCK_INPROGRESS_THRESHOLD_HOURS=0 "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress zero-threshold exit" 1 "$code"
+assert_contains "stuck-inprogress zero-threshold message" "$output" \
+  "STUCK_INPROGRESS_THRESHOLD_HOURS must be a positive integer"
+assert_not_contains "stuck-inprogress zero-threshold prints no count line" "$output" "run_count="
+
+# --- si8: missing REPOSITORY is the required-env-var refusal ---
+output=$(GH="$stub_si/gh" "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress missing-env exit" 1 "$code"
+assert_contains "stuck-inprogress missing-env message" "$output" \
+  "missing required env var REPOSITORY"
+
+# --- si9: the threshold override reaches the query (the default is
+# 6h); a threshold of 48h must move the created= window earlier ---
+stub_si_win="$work_dir/stub_si_win"
+make_stub_gh "$stub_si_win" "0" 0
+output=$(GH="$stub_si_win/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  STUCK_INPROGRESS_THRESHOLD_HOURS=48 "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress threshold-override exit" 0 "$code"
+assert_contains "stuck-inprogress threshold override reaches the query" \
+  "$(cat "$stub_si_win/gh.argv")" "created=*.."
+si_win_default="$(sed -n 's/.*created=\*\.\.\([^ ]*\).*/\1/p' "$stub_si/gh.argv")"
+si_win_overridden="$(sed -n 's/.*created=\*\.\.\([^ ]*\).*/\1/p' "$stub_si_win/gh.argv")"
+if [ -z "$si_win_default" ] || [ -z "$si_win_overridden" ] || [ "$si_win_default" = "$si_win_overridden" ]; then
+  fail "stuck-inprogress threshold override changes the window" \
+    "STUCK_INPROGRESS_THRESHOLD_HOURS=48 must move the created=*.. window (default 6h); read default=$si_win_default overridden=$si_win_overridden"
+fi
+
+# --- si10: a gh that succeeds while warning on stderr keeps the
+# single-line stdout contract (the #1538 review shape): the count line
+# stays exactly one line on stdout and the warning passes through to
+# stderr, so a capture that merged the streams cannot read the
+# multi-line value as an unparsable total and red a healthy window. ---
+stub_si_warn="$work_dir/stub_si_warn"
+mkdir -p "$stub_si_warn"
+cat > "$stub_si_warn/gh" <<STUB_SI
+#!/usr/bin/env bash
+printf '%s\n' "\$*" > "$stub_si_warn/gh.argv"
+if [ "\$1" != "api" ]; then
+  echo "unexpected gh invocation: \$*" >&2
+  exit 99
+fi
+echo "gh: warning: rate limit approaching" >&2
+printf '%s' "2"
+exit 0
+STUB_SI
+chmod +x "$stub_si_warn/gh"
+output=$(GH="$stub_si_warn/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>&1)
+code=$?
+assert_exit_code "stuck-inprogress warn-on-stderr exit" 0 "$code"
+assert_contains "stuck-inprogress warn-on-stderr count line" "$output" "run_count=2"
+assert_contains "stuck-inprogress warn-on-stderr warning passes through" "$output" \
+  "gh: warning: rate limit approaching"
+assert_not_contains "stuck-inprogress warn-on-stderr no unparsable diagnostic" "$output" \
+  "unparsable total_count"
+si_stdout_only=$(GH="$stub_si_warn/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" stuck-inprogress-count 2>/dev/null)
+code=$?
+assert_exit_code "stuck-inprogress warn-on-stderr stdout-only exit" 0 "$code"
+if [ "$si_stdout_only" != "run_count=2" ]; then
+  fail "stuck-inprogress warn-on-stderr stdout is exactly the count line" \
+    "expected 'run_count=2' on stdout alone, got '$si_stdout_only'"
 fi
 
 finish "stuck"

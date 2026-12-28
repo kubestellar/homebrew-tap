@@ -559,3 +559,73 @@
    is the only pin on the lookback filter's drop behavior). Close
    the auto-filed tracker on the first green `Validate Formulae`
    run on `main`.
+24. For a `Workflow failure: run stuck in_progress after its jobs
+   completed` tracker (the finished-jobs residue class, the sibling
+   status value of step 17's run-that-never-starts class): a workflow
+   run **started, its jobs ran and completed, and only the run-level
+   record never closed** - it sits `status=in_progress`,
+   `conclusion=null`, forever, with green jobs behind it. Every
+   conclusion-based detector is blind to the class by construction
+   (the alert workflow's `workflow_run` arms fire only on completed
+   events a run stuck this way never emits, `list-runs` and
+   `event-caller-failure-count` query runs that CONCLUDED, and
+   `stranded-check-count` filters `cancelled` conclusions), the
+   weekly-stale liveness read counts the stuck run's own timestamps
+   as freshness (a workflow whose runs stick reads as perfectly
+   alive), and `stuck-queued-count` scopes to `status=queued`, which
+   a run stuck `in_progress` is outside by definition. The class is
+   proven live in the org: console's `Label Helper` run
+   [30165202220](https://github.com/kubestellar/console/actions/runs/30165202220)
+   has sat `in_progress` since 2026-07-25T16:13:43Z while its one
+   job completed `success` seven seconds in, invisible to console's
+   own hourly stuck-detection patrol for five months (console issue
+   [#26612](https://github.com/kubestellar/console/issues/26612):
+   that patrol queried the runs endpoint without the status filter,
+   so it only ever inspected the newest 30 runs - the structural
+   blindness the server-side `status=in_progress` filter closes by
+   construction, which is the shape this repository's mode uses).
+   This repository held zero in_progress zombies at the mode's
+   landing (verified live), so the coverage is preventive for the
+   org-wide class, the same reasoning steps 17 and the liveness job
+   took. The detector is the tested `stuck-inprogress-count` mode of
+   `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.stuck.sh`'s si1-si10 section
+   regression-tests it): it counts runs still `in_progress` older
+   than `STUCK_INPROGRESS_THRESHOLD_HOURS` (default 6) over the
+   server-side `created=*..<before>` window, reading the Actions
+   API's server-computed `total_count`. **The worst case is a
+   PR-gating workflow stuck this way: the check sits pending on the
+   PR forever WITH green jobs behind it, so the run's own log page
+   looks healthy while the merge is silently blocked - strictly
+   worse to triage than the queued shape, where at least no job
+   pretends to have passed.** The mode is not yet invoked by any
+   workflow: the alarm step belongs to `alert-canary.yml` (beside
+   the `Check for stuck queued runs` step, the same capture-then-
+   branch, dedup and record-legs shape), a `.github/workflows/`
+   change this repository's agent lanes cannot push, so until a
+   workflows-capable lane or a maintainer lands it this paragraph
+   and the by-hand count are the coverage:
+   `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-inprogress-count`
+   (a non-zero count is the alarm). To eyeball the raw data the mode
+   reads: `gh api "repos/$REPOSITORY/actions/runs?status=in_progress&per_page=100" --jq '.workflow_runs[] | [.id, .name, .created_at, .updated_at] | @tsv'`
+   - a run whose `updated_at` is hours behind `created_at` with no
+   conclusion is the residue shape. Triage: read the run's jobs
+   first (`repos/<repo>/actions/runs/<id>/jobs` - a stuck
+   in_progress run's jobs completed, which is the discriminator from
+   the queued class, whose jobs endpoint reports `total_count: 0`);
+   the failure is in the run-level lifecycle record, not in any
+   workflow file this repository owns, so cancel the run (Actions
+   UI or `gh api -X POST repos/$REPOSITORY/actions/runs/RUN-ID/cancel`,
+   a maintainer step - agent tokens are denied the Actions write
+   endpoints) and expect the cancel to answer `409 Conflict` for a
+   run whose jobs already completed: terminal residue that clears
+   only by GitHub-side expiry or a support request, the same
+   expectation the queued class documents - recording it beats
+   retrying. On a PR-gating workflow, re-run or re-push so the gate
+   has a live run to conclude on. Several repositories of the org
+   stuck in the same window is a GitHub-side incident, not a tap
+   defect; corroborate before changing anything (the same rule the
+   correlated-burst section carries). On the mode's alarm step
+   landing, this paragraph flips to the wired wording in the same
+   PR (`scripts/test_stuck_inprogress_wiring_doc_drift.py` holds
+   both directions).

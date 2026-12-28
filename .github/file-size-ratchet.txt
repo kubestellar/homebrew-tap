@@ -48,7 +48,12 @@ scripts/test_patrol_first_run_recurrence_doc_drift.py 1366
 scripts/test_patrol_fix_verification_doc_drift.py 952
 scripts/test_shell_coverage_gate.sh 850
 scripts/test_startup_failure_patrol.clean-window.sh 71
-scripts/test_startup_failure_patrol.dispatch.sh 44
+# the dispatch part's row was retired when its suite grew past the
+# seed with the stuck-inprogress near-miss pin (a new case, not
+# moved-bulk regrowth): at 49 lines it sits under the 800-line
+# default ceiling, where the strict walk keeps watching it without
+# forcing the raise-without-shrink a sub-default row would demand
+# (the stranded sc22 precedent).
 # the event-caller part's row was retired when its suite grew past
 # the seed with the e10a warn-passthrough regression case (a new
 # case, not moved-bulk regrowth): at 317 lines it sits under the
@@ -68,5 +73,10 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # regrowth): at 497 lines it sits under the 800-line default ceiling,
 # where the strict walk keeps watching it without forcing the
 # raise-without-shrink a sub-default row would demand.
-scripts/test_startup_failure_patrol.stuck.sh 159
+# the stuck part's row was retired when its suite grew past the
+# seed with the si1-si10 stuck-inprogress section (new regression
+# cases, not moved-bulk regrowth): at 307 lines it sits under the
+# 800-line default ceiling, where the strict walk keeps watching it
+# without forcing the raise-without-shrink a sub-default row would
+# demand (the stranded sc22 precedent).
 scripts/test_workflow_failure_notify_canary_summary.sh 1370
