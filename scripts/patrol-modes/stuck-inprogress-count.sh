@@ -54,14 +54,18 @@
 #     non-numeric STUCK_INPROGRESS_THRESHOLD_HOURS so a dead query can
 #     never read as a clean window - the same dead-query-reds-the-
 #     detector polarity every mode in this script carries.
-#     The workflow half is parked for a workflows-capable lane
-#     or a maintainer: the alarm step belongs to
-#     `.github/workflows/alert-canary.yml` (beside the stuck-queued
-#     step), a change this lane's token cannot push.
-#     scripts/test_stuck_inprogress_wiring_doc_drift.py and the
-#     docstring-wiring SITES entry hold the docs and this header to
-#     that unwired state in both directions, so neither half can
-#     silently drift from the other.
+#     The workflow half is landed: the `Check for stuck in_progress
+#     runs` step of `alert-canary.yml` reads the count (this mode)
+#     and files the tracker, with STUCK_INPROGRESS_STATUS /
+#     STUCK_INPROGRESS_RUN_COUNT / STUCK_INPROGRESS_ACTION legs in
+#     the CANARY_SUMMARY record (the canary-summary mode's guards
+#     hold the vocabulary and the status/count and status/action
+#     coherence the stuck legs established),
+#     scripts/test_stuck_inprogress_wiring_doc_drift.py held the
+#     unwired state in both directions until the step landed, and
+#     scripts/test_script_docstring_
+#     wiring_doc_drift.py holds this header to the landed state in
+#     both directions.
 
 # The finished-jobs residue observer (the sibling class of the
 # stuck-queued detector): counts this repository's workflow runs that

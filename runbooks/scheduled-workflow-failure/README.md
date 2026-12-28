@@ -164,9 +164,9 @@ event (the watch fires on it), but a canary that stops triggering
 entirely - disabled in the Actions UI, a `schedule:` block dropped in
 a refactor, GitHub's 60-day scheduled-workflow inactivity
 auto-disable - completes nothing, files nothing and reddens nothing,
-and all six of its detector windows (alert-liveness, alert-failure,
-patrol-liveness, weekly-stale, stuck-queued, event-caller) go quiet
-together. The canary cannot watch itself for this class (a dead
+and all eight of its detector windows (alert-liveness,
+alert-failure, patrol-liveness, weekly-stale, stuck-queued,
+event-caller, stranded-check, stuck-inprogress) go quiet together. The canary cannot watch itself for this class (a dead
 canary runs no step), and the alert workflow's `workflow_run` arm
 needs a completed run to fire. The tested script half has landed
 (issue [#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
@@ -178,7 +178,7 @@ the watched file bound to `alert-canary.yml`: the count mode reads
 the canary's 24h run count through the Actions API's
 server-computed `total_count` (failed-query-is-fatal, so a dead
 query never reads as a quiet canary), and the body mode renders the
-alarm naming all six windows that die with the canary, deduping onto
+alarm naming all eight windows that die with the canary, deduping onto
 the same `Workflow failure: Alert Workflow Canary` title the #926
 watch files. The wiring host is the `Check alert canary ran
 in last 24h` step in `startup-failure-patrol.yml` - the patrol, a
@@ -244,7 +244,7 @@ wording in the same change.
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all seven detector windows the summary step wires (issue
+carries all eight detector windows the summary step wires (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
@@ -253,26 +253,30 @@ carries all seven detector windows the summary step wires (issue
 `alert_failure_startup_count`/`alert_failure_action`), the stuck
 legs (`stuck_status`/`stuck_run_count`), the event-caller legs
 (`event_caller_status`/`event_caller_run_count`/
-`event_caller_action`) and the stranded-check legs
+`event_caller_action`), the stranded-check legs
 (`stranded_check_status`/`stranded_check_run_count`/
-`stranded_check_action`), each leg `unknown` when its
+`stranded_check_action`) and the finished-jobs residue legs
+(`stuck_inprogress_status`/`stuck_inprogress_run_count`/
+`stuck_inprogress_action`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
 `alert_failure_status: query_error`,
 `stuck_status: query_error`,
-`event_caller_status: query_error` or
-`stranded_check_status: query_error` is a dead query on that leg (the
+`event_caller_status: query_error`,
+`stranded_check_status: query_error` or
+`stuck_inprogress_status: query_error` is a dead query on that leg (the
 record's
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero,
 `alert_failure_status: failing`,
 `stuck_status: stuck`,
-`event_caller_status: detected` or
-`stranded_check_status: stranded` on a green job is the canary
+`event_caller_status: detected`,
+`stranded_check_status: stranded` or
+`stuck_inprogress_status: stuck` on a green job is the canary
 working — the
 tracker the detected step filed is the alarm. **The summary step binds
-all twenty-one detector legs** (the workflow half of #978 and its
+all twenty-four detector legs** (the workflow half of #978 and its
 successors: the weekly step writes its
 `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
 before its alarm branch, and the summary step's `env:` binds
@@ -280,9 +284,10 @@ before its alarm branch, and the summary step's `env:` binds
 the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
 `CANARY_ACTION`, the alert-health legs `ALERT_FAILURE_*` wired
 by #1066, #1030/#1039 and #1076, the event-caller legs
-`EVENT_CALLER_*` wired by #1112, and the stranded-check legs
+`EVENT_CALLER_*` wired by #1112, the stranded-check legs
 `STRANDED_CHECK_*` wired by the `Check for stranded checks`
-step), so a leg
+step, and the stuck-inprogress legs `STUCK_INPROGRESS_*` wired by
+the `Check for stuck in_progress runs` step), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
 
@@ -302,6 +307,19 @@ record-side-first order the stuck, alert-health and event-caller
 families took; `scripts/test_canary_summary_stranded_wiring_doc_drift.py`
 held this paragraph to the unwired state in both directions and the
 wiring PR flipped it with the step.
+
+**The stuck-inprogress legs are wired**: the finished-jobs residue
+window (issue #1251, the stuck-run family's second member - a run
+whose jobs completed while the run-level record never closed) is
+measured by the canary's `Check for stuck in_progress runs` step
+(the tested `stuck-inprogress-count` mode), whose outputs the
+summary step binds as `STUCK_INPROGRESS_STATUS`/
+`STUCK_INPROGRESS_RUN_COUNT`/`STUCK_INPROGRESS_ACTION`:
+`stuck_inprogress_status: "stuck"` on a green canary is the canary
+working (the tracker the step filed is the alarm) and
+`stuck_inprogress_status: "query_error"` a dead query the summary
+step re-surfaces. The triage for the tracker this step files is the
+24th numbered step of the Immediate Triage page.
 
 **The stuck arm's action leg** (`stuck_action`, the console #25766
 record-contract class, this repository's 6th sibling instance): the

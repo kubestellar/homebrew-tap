@@ -33,3 +33,10 @@ The historical anchor links into this file resolve on the split pages:
   Immediate Triage page:
   [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
   its 19th numbered step.
+- the finished-jobs residue class section (the finished-jobs
+  residue alarm body's pointer, "See
+  runbooks/scheduled-workflow-failure.md, the finished-jobs residue
+  paragraph.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 24th numbered step.

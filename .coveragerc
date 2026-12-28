@@ -220,6 +220,16 @@ branch = True
 #     source is what holds it to the ratchet. A silent regression
 #     here could let the next guard revert to a hand-copied spelling
 #     and widen a vocabulary while every behavior suite stays green.
+#   * lib_canary_leg_wiring.py - the shared per-leg-family wiring
+#     plumbing (file paths, the summary-step env-key walk, the
+#     executed-line mode-invocation test, the record-side regex
+#     builder, the family test-case base) the stranded-check and
+#     stuck-inprogress canary-summary wiring suites import, extracted
+#     when the second family's landing tripped the jscpd ratchet
+#     (baseline 0). Same discovery-imported duty shape as
+#     lib_wiring_doc_drift above. A silent regression here could let
+#     both suites' binding and invocation pins drift while every
+#     suite keeps passing.
 include =
     scripts/validate_formulae.py
     scripts/formula_parser.py
@@ -249,6 +259,7 @@ include =
     scripts/check_formula_currency.py
     scripts/repin_quickstart_tag.py
     scripts/check_action_vocabulary_derivation.py
+    scripts/lib_canary_leg_wiring.py
 
 [report]
 show_missing = True

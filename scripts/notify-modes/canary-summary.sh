@@ -227,6 +227,45 @@
 #                       action keeps every status, so the guards are
 #                       safe ahead of the workflow half that will bind
 #                       the env.
+#   STUCK_INPROGRESS_STATUS - the stuck-inprogress step's status
+#                       vocabulary ("clean"/"stuck"/"query_error",
+#                       the finished-jobs residue class, the stuck-run
+#                       family's second member), or "unknown" when not
+#                       bound. The eighth detector window: the
+#                       stuck-inprogress-count mode of
+#                       scripts/startup_failure_patrol.sh (issue
+#                       #1251's script half, landed script-first)
+#                       counts runs still `in_progress` older than
+#                       STUCK_INPROGRESS_THRESHOLD_HOURS - runs whose
+#                       jobs ran and completed while the run-level
+#                       record never closed, the state no
+#                       conclusion-based or age-based detector can see
+#                       (a stuck run updates the timestamps the
+#                       liveness arms read as freshness). The legs land
+#                       wired with the step (the alert-canary.yml
+#                       stuck-inprogress step and this summary step's
+#                       three STUCK_INPROGRESS_* env bindings), held to
+#                       the vocabulary and coherence guards the stuck
+#                       and stranded families established.
+#   STUCK_INPROGRESS_RUN_COUNT - the stuck-inprogress step's count, or
+#                       "unknown"
+#   STUCK_INPROGRESS_ACTION - what the stuck-inprogress arm DID about
+#                       its window ("none" for a measured clean window
+#                       it filed nothing about, "comment" or "issue"
+#                       when it commented on or filed the
+#                       stuck-inprogress tracker), or "unknown" when
+#                       not bound - never "none": the absent binding
+#                       is not a measured did-nothing (the same
+#                       polarity every action leg carries). Guarded by
+#                       STUCK_INPROGRESS_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "stuck" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a query
+#                       that died before any branch ran). An "unknown"
+#                       action keeps every status, so the guards are
+#                       safe ahead of the workflow half that will bind
+#                       the env.
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -411,6 +450,24 @@
   # literal "unknown" - never "none" - the same polarity every action
   # leg carries.
   stranded_check_action="${STRANDED_CHECK_ACTION:-unknown}"
+  # The stuck-inprogress window's legs (the #1019 family's
+  # finished-jobs residue member, issue #1251's workflow half): the
+  # stuck-inprogress-count mode of scripts/startup_failure_patrol.sh
+  # (landed script-first, the same two-half shape the stuck-queued,
+  # stranded-check and event-caller entries took) is invoked by
+  # alert-canary.yml's stuck-inprogress step, which writes these
+  # outputs - the legs land with the wiring, held to the vocabulary
+  # and coherence guards below. Each leg defaults to the literal
+  # "unknown" - never a clean-looking value - so an absent binding (a
+  # dropped step output, a renamed leg) can never read as a measured
+  # clean window.
+  stuck_inprogress_status="${STUCK_INPROGRESS_STATUS:-unknown}"
+  stuck_inprogress_run_count="${STUCK_INPROGRESS_RUN_COUNT:-unknown}"
+  # The stuck-inprogress arm's action leg: the record must say what
+  # the arm DID, not only what it measured. The absent binding is the
+  # literal "unknown" - never "none" - the same polarity every action
+  # leg carries.
+  stuck_inprogress_action="${STUCK_INPROGRESS_ACTION:-unknown}"
   # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
   # an out-of-vocabulary value is a caller bug, and the record must
   # not silently carry it as though it were measured. The guard fires
@@ -807,6 +864,92 @@
     echo "workflow_failure_notify.sh: canary-summary: a query_error STRANDED_CHECK_STATUS requires the STRANDED_CHECK_ACTION literal unknown (got '${stranded_check_action}')" >&2
     exit 1
   fi
+  # The stuck-inprogress window's guards, the same fail-fast contract
+  # the stranded-check legs carry: the legs read the step the workflow
+  # half (alert-canary.yml's stuck-inprogress step, issue #1251's
+  # wiring half) writes, so a binding that half supplies must already
+  # be held to the vocabulary and the status/count and
+  # status/action coherence the stuck pair established - a typo'd or
+  # incoherent binding exits 1 without printing a record that reads
+  # as a run that happened.
+  case "$stuck_inprogress_status" in
+    clean|stuck|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_STATUS '$stuck_inprogress_status' is not in the stuck-inprogress vocabulary (clean|stuck|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The stuck-inprogress action leg's own vocabulary guard. The
+  # membership test derives from STUCK_INPROGRESS_ACTION_VOCABULARY
+  # itself (issue #1192), so the constant is the guard's source,
+  # not just its message text.
+  if ! in_action_vocabulary "$stuck_inprogress_action" "$STUCK_INPROGRESS_ACTION_VOCABULARY"; then
+      echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_ACTION must be one of ${STUCK_INPROGRESS_ACTION_VOCABULARY} (got '${stuck_inprogress_action}')" >&2
+      exit 1
+  fi
+  # The count keeps the tallies' contract: a measured count is a
+  # non-negative integer, an absent one is the literal "unknown", and
+  # nothing else may parse as a count.
+  if [ "$stuck_inprogress_run_count" != "unknown" ]; then
+    case "$stuck_inprogress_run_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_RUN_COUNT must be a non-negative integer or 'unknown', got '$stuck_inprogress_run_count'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The status/count coherence, the same broken-hand-off class the
+  # stuck pair checks reject: a measured clean window has the count
+  # at zero, and a measured stuck window has a non-zero count,
+  # because the step derives its status from the same count. A
+  # query_error status carries the literal "unknown" count (the
+  # query died before any count existed).
+  if [ "$stuck_inprogress_status" = "clean" ] && [ "$stuck_inprogress_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_STATUS 'clean' with STUCK_INPROGRESS_RUN_COUNT '$stuck_inprogress_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$stuck_inprogress_status" = "stuck" ] && [ "$stuck_inprogress_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_STATUS 'stuck' with STUCK_INPROGRESS_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$stuck_inprogress_status" = "query_error" ] && [ "$stuck_inprogress_run_count" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: STUCK_INPROGRESS_STATUS 'query_error' with STUCK_INPROGRESS_RUN_COUNT '$stuck_inprogress_run_count' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # every pair check above rejects): a measured stuck_inprogress_status
+  # pins what the arm's action leg may say, because the workflow
+  # writes stuck_inprogress_action on the exit path its measurement
+  # selected - a clean window only reaches the arm that filed nothing
+  # (none), a stuck window always reaches a filing arm (never none:
+  # the arm that measured a stuck window and did nothing about it is
+  # the invisible-action shape this leg exists to prevent), and a
+  # query_error status never reached a filing branch (the arm died
+  # before acting, so only unknown can describe it). An unknown
+  # status keeps any action (the unbound-measurement case), the same
+  # one-sided rule every pair check carries.
+  if [ "$stuck_inprogress_status" = "clean" ]; then
+    case "$stuck_inprogress_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean STUCK_INPROGRESS_STATUS requires STUCK_INPROGRESS_ACTION none (got '${stuck_inprogress_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stuck_inprogress_status" = "stuck" ]; then
+    case "$stuck_inprogress_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a stuck STUCK_INPROGRESS_STATUS requires a filing STUCK_INPROGRESS_ACTION, not none (got '${stuck_inprogress_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$stuck_inprogress_status" = "query_error" ] && [ "$stuck_inprogress_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_INPROGRESS_STATUS requires the STUCK_INPROGRESS_ACTION literal unknown (got '${stuck_inprogress_action}')" >&2
+    exit 1
+  fi
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
@@ -890,6 +1033,9 @@
     stranded_check_status:str="${stranded_check_status}" \
     stranded_check_run_count:str="${stranded_check_run_count}" \
     stranded_check_action:str="${stranded_check_action}" \
+    stuck_inprogress_status:str="${stuck_inprogress_status}" \
+    stuck_inprogress_run_count:str="${stuck_inprogress_run_count}" \
+    stuck_inprogress_action:str="${stuck_inprogress_action}" \
     window_hours="${WINDOW_HOURS:-24}" \
     action:str="${CANARY_ACTION:-unknown}"
   # A query_error (or an unexpected status value) must not read as a
@@ -921,6 +1067,9 @@
     exit_code=1
   fi
   if [ "$stranded_check_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$stuck_inprogress_status" = "query_error" ]; then
     exit_code=1
   fi
   exit "$exit_code"

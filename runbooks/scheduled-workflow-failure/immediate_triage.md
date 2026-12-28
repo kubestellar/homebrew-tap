@@ -598,13 +598,17 @@
    PR forever WITH green jobs behind it, so the run's own log page
    looks healthy while the merge is silently blocked - strictly
    worse to triage than the queued shape, where at least no job
-   pretends to have passed.** The mode is not yet invoked by any
-   workflow: the alarm step belongs to `alert-canary.yml` (beside
-   the `Check for stuck queued runs` step, the same capture-then-
-   branch, dedup and record-legs shape), a `.github/workflows/`
-   change this repository's agent lanes cannot push, so until a
-   workflows-capable lane or a maintainer lands it this paragraph
-   and the by-hand count are the coverage:
+   pretends to have passed.** The mode is invoked by the canary's
+   `Check for stuck in_progress runs` step (beside the stuck-queued
+   step, the same capture-then-branch, dedup and record-legs
+   shape): a non-zero count files the
+   `Workflow failure: run stuck in_progress after its jobs
+   completed` tracker this step triages, and the record legs to
+   read are `stuck_inprogress_status`/
+   `stuck_inprogress_run_count`/`stuck_inprogress_action` in the
+   canary's `CANARY_SUMMARY` line (the `query_error` polarity that
+   never reads as a fake zero). The by-hand count remains valid
+   between canary runs:
    `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-inprogress-count`
    (a non-zero count is the alarm). To eyeball the raw data the mode
    reads: `gh api "repos/$REPOSITORY/actions/runs?status=in_progress&per_page=100" --jq '.workflow_runs[] | [.id, .name, .created_at, .updated_at] | @tsv'`
@@ -625,7 +629,4 @@
    has a live run to conclude on. Several repositories of the org
    stuck in the same window is a GitHub-side incident, not a tap
    defect; corroborate before changing anything (the same rule the
-   correlated-burst section carries). On the mode's alarm step
-   landing, this paragraph flips to the wired wording in the same
-   PR (`scripts/test_stuck_inprogress_wiring_doc_drift.py` holds
-   both directions).
+   correlated-burst section carries).

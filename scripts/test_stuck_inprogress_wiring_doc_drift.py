@@ -23,22 +23,24 @@ mode first, its #1544). This repository held zero in_progress zombies
 at the mode's landing, so the coverage is preventive. The mode's
 behavior is regression-tested in the si1-si10 section of
 ``scripts/test_startup_failure_patrol.stuck.sh``; the workflow step
-that would alarm on a non-zero count (a ``Check for stuck in_progress
+that alarms on a non-zero count (the ``Check for stuck in_progress
 runs`` step in ``.github/workflows/alert-canary.yml``, deduping onto
-a stable ``Workflow failure: run stuck in_progress after its jobs
+the stable ``Workflow failure: run stuck in_progress after its jobs
 completed`` title, publishing
 ``stuck_inprogress_status``/``stuck_inprogress_run_count``/
 ``stuck_inprogress_action`` record legs and exiting 1 on a detected
-window) needs workflows-write access this mode's landing author does
-not have, so the mode landed script-first (the same two-half shape
-the stuck-queued (#971), stranded-check (#1147) and canary-liveness
-(#1136) entries took) and the docs describe it as pending.
+window) landed with a workflows-capable lane, closing the two-half
+shape the stuck-queued (#971), stranded-check (#1147) and
+canary-liveness (#1136) entries took.
 
 This suite is the wiring-doc drift family's seventh member. It keys
 on the same wiring act the stuck-queued sibling does: a non-comment
 executed line of ``alert-canary.yml`` invoking the mode. A comment
 mentioning the mode does not wire it, and any wiring shape that calls
-the tested mode flips the state.
+the tested mode flips the state. The workflow half landed with the
+``Check for stuck in_progress runs`` step, so the wired branch is the
+live branch: the runbook's pending wording is gone and this suite
+holds it gone.
 
 The pinned doc is the runbook's triage step alone, not
 ``docs/slo.md``: that file sits at its file-size-ratchet ceiling
