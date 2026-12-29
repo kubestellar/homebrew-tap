@@ -45,12 +45,14 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_FILE = (
     REPO_ROOT / ".github" / "workflows" / "scheduled-workflow-failure-issue.yml"
 )
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 
 EXPECTED_WATCHED_WORKFLOWS = {

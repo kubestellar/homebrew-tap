@@ -40,9 +40,13 @@ from pathlib import Path
 # document so every needle keeps matching wherever a section lives now.
 from lib_runbook_pages import runbook_pages
 
+# The split SLO document (issue #1256): the same one-document view for
+# docs/slo.md's pages.
+from lib_slo_pages import slo_pages
+
 RUNBOOK = runbook_pages()
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
 ALERT_ISSUE_WORKFLOW = (
     REPO_ROOT / ".github" / "workflows" / "scheduled-workflow-failure-issue.yml"

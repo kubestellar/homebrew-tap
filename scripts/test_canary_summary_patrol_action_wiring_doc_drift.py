@@ -47,11 +47,12 @@ from lib_alert_canary_step import step_body
 # The split runbook (issue #1047): one page per section, read as one
 # document so every needle keeps matching wherever the section lives now.
 from lib_runbook_pages import runbook_pages
+from lib_slo_pages import slo_pages
 
 RUNBOOK = runbook_pages()
 REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
 ALERT_CANARY = REPO_ROOT / ".github" / "workflows" / "alert-canary.yml"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 # The recorded wiring state (#25697 convention): False until the
 # workflow half lands - the patrol-liveness step writes no

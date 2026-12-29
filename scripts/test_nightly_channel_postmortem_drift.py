@@ -36,11 +36,13 @@ other ``scripts/test_*.py`` in this repository follows).
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POSTMORTEM = (
     REPO_ROOT / "docs" / "postmortems" / "2026-01-29-nightly-clobber-stable-channel.md"
 )
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 VALIDATOR = REPO_ROOT / "scripts" / "validate_formulae.py"
 WARN_TEST = REPO_ROOT / "scripts" / "test_nightly_channel_warning_invariants.py"
 FORMULA_DIR = REPO_ROOT / "Formula"

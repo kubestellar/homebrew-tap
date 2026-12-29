@@ -2428,6 +2428,28 @@ the achieved iteration count (recorded in the section's failure
 message) instead of the `unit tests + drift check` job's own 10-minute
 cap. The section's exit contract and the helpers under test are
 unchanged (issue #1171).
+- `docs/slo.md` (1550 lines, at its file-size-ratchet ceiling with zero
+headroom) split into a `docs/slo/` directory the `lib_runbook_pages.py`
+way: an index page (`README.md`, carrying the title, the
+user-facing-service section, the SLIs table and the Recommendations
+section) plus one page per concern group of the SLOs section (core
+targets, structured-summary records and gates, patrol and canary
+records, alert layer and workflow-lint gates, alert-coverage gaps and
+formula currency). `docs/slo.md` remains as a redirect stub. Every
+heading anchor and every sentence moved verbatim. New
+`scripts/lib_slo_pages.py` (the `lib_runbook_pages.py` shape, with the
+shared Path-like mechanics extracted into
+`scripts/lib_split_doc_pages.py` so both readers share one
+implementation) gives every reader the concatenated one-document view:
+the four lib choke points (`lib_wiring_doc_drift.py`,
+`lib_gate_doc_drift.py`, `lib_canary_leg_wiring.py`,
+`check_canary_summary_legs.py`) and the 22 self-reader suites
+(`SLO_DOC` constants and the one direct `open()`) read through it. The
+`.github/file-size-ratchet.txt` single `docs/slo.md 1550` row is
+retired for the split pages' own rows seeded at their landed sizes with
+headroom the ceiling denied the deferred entries (issue #1256, the
+#1251 remainder's first child; the deferred bullet itself lands in
+#1257).
 
 ### Fixed
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
@@ -3845,6 +3867,7 @@ branch coverage and the ungated binding in both directions.
   broken formula the recovery is escaping; the prefix keeps the
   install on the pinned checkout.
 - The hot-file size ratchet's strict walk now reaches `scripts/` sub-directories at any depth: the ported comment promised a recursive reach while the find line carried `-maxdepth 1`, so an over-800-line file under `scripts/lib/` or a nested mode directory was invisible to the completeness arm - the un-watch-by-deletion hole one directory deeper (the kubestellar-mcp #1796 patrol-split shape). The separate notify-modes/patrol-modes find line is folded into the one recursive walk, and the regression suite gains four strict arms pinning both new shapes in the unlisted-fail and listed-pass directions.
+- `docs/slo/slo-coverage-gaps.md`: the finished-jobs residue class's own SLO entry, deferred by PR #1252 while `docs/slo.md` sat at its 1550-line file-size-ratchet ceiling (the #1256 split removed the ceiling). The entry names the class (a run whose jobs ran and completed while the run-level record never closed - `status=in_progress`, `conclusion=null`, forever), why every conclusion-based detector is blind by construction and why the weekly-stale liveness read counts the stuck run's own timestamps as freshness, the org proof (console's Label Helper run 30165202220, stuck in_progress since 2026-07-25 with its one job green seven seconds in, invisible to console's status-filter-less patrol for five months - console #26612), the tested `stuck-inprogress-count` mode (si1-si10 of `scripts/test_startup_failure_patrol.stuck.sh`), the wired `Check for stuck in_progress runs` step, the three `stuck_inprogress_*` record legs and the by-hand backstop command. `scripts/test_stuck_inprogress_wiring_doc_drift.py` gains the slo.md pin its own docstring promised (the pending wording anchored to this entry's own subject, both directions, plus the wired-branch host-step pin sliced to the entry), its module docstring's deferral paragraph flips to the delivered state, and the coverage-gaps page's ratchet row reseeds to the landed size (the #1224 reseed shape for a landing's own reviewed growth).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

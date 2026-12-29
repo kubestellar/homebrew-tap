@@ -185,6 +185,13 @@ branch = True
 #     discovery-imported duty shape as lib_wiring_doc_drift above. A
 #     silent regression here could let every doc-drift suite read a
 #     redirect stub instead of the runbook's real text.
+#   * lib_slo_pages.py - the split-SLO-document reader (issue #1256:
+#     docs/slo.md became a directory, one page per concern group) that
+#     gives every doc-drift suite's SLO_DOC constant its Path-like
+#     view of the concatenated pages, the lib_runbook_pages shape one
+#     doc over. Same discovery-imported duty shape. A silent
+#     regression here could let every doc-drift suite read the slo.md
+#     redirect stub instead of the SLO document's real text.
 #   * check_formula_currency.py - the formula-currency gate added for
 #     issue #1128 (the missed-update direction of channel integrity:
 #     an upstream stable release publishes and the formula update
@@ -255,6 +262,7 @@ include =
     scripts/lib_workflow_steps.py
     scripts/check_mode_arm_lockstep.py
     scripts/lib_runbook_pages.py
+    scripts/lib_slo_pages.py
     scripts/check_canary_summary_legs.py
     scripts/check_formula_currency.py
     scripts/repin_quickstart_tag.py

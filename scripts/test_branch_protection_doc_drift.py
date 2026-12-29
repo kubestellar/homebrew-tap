@@ -48,10 +48,12 @@ import re
 import unittest
 from pathlib import Path
 
+from lib_slo_pages import slo_pages
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 POLICY_DOC = REPO_ROOT / ".github" / "branch-protection-policy.md"
 RUNBOOK = REPO_ROOT / "runbooks" / "apply-main-branch-protection.md"
-SLO_DOC = REPO_ROOT / "docs" / "slo.md"
+SLO_DOC = slo_pages()
 
 # The applied state, as recorded in the admin's closing comment on #678
 # (2026-10-09T15:13:47Z) and verified live (branch reports protected, the

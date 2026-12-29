@@ -36,7 +36,7 @@ These issues are created by
   fails, or
 - `Homebrew CI` or `Validate Formulae` fails on `main`.
 
-This closes the alert gap described in [`docs/slo.md`](../../docs/slo.md#slos-service-level-objectives):
+This closes the alert gap described in [`docs/slo.md`](../../docs/slo/README.md#slos-service-level-objectives):
 previously these scheduled/`main` runs could fail silently, with detection
 depending on someone noticing a red check.
 

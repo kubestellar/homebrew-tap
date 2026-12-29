@@ -279,7 +279,7 @@ If `brew install`/`brew upgrade` is broken for any formula in this tap, start he
 - [Formula Rollback Runbook](runbooks/formula-rollback.md) — detection, triage, rollback, and user self-service recovery steps
 - [Scheduled Workflow Failure Runbook](runbooks/scheduled-workflow-failure/README.md): triage a failing `CodeQL Analysis`, `OpenSSF Scorecard`, `Fuzzing`, `Homebrew CI`, `Validate Formulae`, `Stale Issues`, or `actionlint` run; the automated `workflow_run`-based failure-alert workflow that files the tracking issue is already live; also covers the correlated [`pull_request_target` `startup_failure` burst class](runbooks/scheduled-workflow-failure/incident_class_correlated.md) (detected by the daily [startup-failure patrol](.github/workflows/startup-failure-patrol.yml), the only viable detector since a `workflow_run` arm can never observe a `startup_failure` source; see the incident-class section)
 - [CI / Scheduled-Scan Failure Detection Runbook](runbooks/ci-scan-failure-detection.md) *(superseded — kept for historical background only)*
-- [SLOs/SLIs](docs/slo.md) — CI health targets and detection/mitigation time budgets
+- [SLOs/SLIs](docs/slo/README.md) — CI health targets and detection/mitigation time budgets
 - [File an incident report](https://github.com/kubestellar/homebrew-tap/issues/new?template=incident.md)
 - [Postmortem template](docs/postmortem-template.md) — for incidents exceeding the mitigation budget or affecting more than a handful of users
 - [Postmortems index](docs/postmortems/README.md) — filed postmortems with date, severity, and one-line summaries

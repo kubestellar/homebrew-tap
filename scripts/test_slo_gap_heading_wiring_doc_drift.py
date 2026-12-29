@@ -60,6 +60,7 @@ the pinned phrase still trips it.
 import re
 import unittest
 
+from lib_slo_pages import slo_pages
 from lib_wiring_doc_drift import invocation_lines, reflow_safe
 
 # The wiring act, the same one every event-caller suite reads: a
@@ -93,8 +94,11 @@ _BODY_WIRED_SENTENCE_RE = reflow_safe("The workflow half has landed too")
 class SloGapHeadingWiringDocDriftTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with open("docs/slo.md", encoding="utf-8") as handle:
-            cls.slo_text = handle.read()
+        # The SLO document is the #1256 split directory read as one
+        # text (the same view lib_slo_pages gives every doc-drift
+        # suite); the direct open() this suite used on the single
+        # file would now read only the redirect stub.
+        cls.slo_text = slo_pages().read_text(encoding="utf-8")
         with open(
             ".github/workflows/alert-canary.yml", encoding="utf-8"
         ) as handle:

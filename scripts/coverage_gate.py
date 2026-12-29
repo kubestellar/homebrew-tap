@@ -131,6 +131,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
             "scripts/lib_workflow_steps.py,"
             "scripts/check_mode_arm_lockstep.py,"
             "scripts/lib_runbook_pages.py,"
+            "scripts/lib_slo_pages.py,"
             "scripts/check_canary_summary_legs.py,"
             "scripts/check_formula_currency.py,"
             "scripts/repin_quickstart_tag.py,"

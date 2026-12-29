@@ -181,12 +181,20 @@ ENV_PLUMBING = {"REPOSITORY", "ALERT_FILE"}
 # A steps.<id>. reference inside an env entry's value (the feeding step).
 STEP_REF_RE = re.compile(r"steps\.([a-z0-9][a-z0-9-]*)\.")
 
-# The two documents whose prose integers the gate pins. The SLO doc is
-# one file; the runbook is the split directory read as one text (issue
-# #1047's shape, the same view every doc-drift suite reads through
-# lib_runbook_pages).
-SLO_DOC_PATH = "docs/slo.md"
+# The two documents whose prose integers the gate pins, both split
+# directories read as one text: the SLO document (issue #1256, the
+# same view every doc-drift suite reads through lib_slo_pages) and
+# the runbook (issue #1047, read through lib_runbook_pages).
+SLO_PAGES_DIR = "docs/slo"
 RUNBOOK_PAGES_DIR = "runbooks/scheduled-workflow-failure"
+SLO_PAGES = (
+    "README.md",
+    "slo-core-targets.md",
+    "slo-structured-records.md",
+    "slo-patrol-canary-records.md",
+    "slo-alert-layer-and-lint.md",
+    "slo-coverage-gaps.md",
+)
 
 # The prose-integer anchors. Each matches the claim sentence's stable
 # prefix and captures the integer word, whitespace-flexible the way
@@ -442,12 +450,13 @@ def derived_record_side_families(
 def _doc_texts(root: Path) -> list[tuple[str, str]]:
     """The (label, text) pairs the prose-integer site reads.
 
-    The SLO doc is one file. The runbook is the #1047 split directory:
-    the index page plus every section page concatenated, the same view
-    lib_runbook_pages gives the doc-drift suites; a claim that moves
-    between pages keeps matching wherever it lands. A page that does
-    not exist reads as empty text so a renamed page fails as a missing
-    anchor instead of crashing the gate.
+    The SLO doc and the runbook are both split directories (#1256 and
+    #1047): the index page plus every section page concatenated, the
+    same view lib_slo_pages and lib_runbook_pages give the doc-drift
+    suites; a claim that moves between pages keeps matching wherever
+    it lands. A page that does not exist reads as empty text so a
+    renamed page fails as a missing anchor instead of crashing the
+    gate.
     """
     pages = [
         "README.md",
@@ -456,9 +465,13 @@ def _doc_texts(root: Path) -> list[tuple[str, str]]:
         "closing_the_loop.md",
     ]
     texts: list[tuple[str, str]] = []
-    slo = root / SLO_DOC_PATH
+    slo_parts = []
+    for page in SLO_PAGES:
+        path = root / SLO_PAGES_DIR / page
+        if path.is_file():
+            slo_parts.append(path.read_text(encoding="utf-8"))
     texts.append(
-        (SLO_DOC_PATH, slo.read_text(encoding="utf-8") if slo.is_file() else "")
+        (f"{SLO_PAGES_DIR}/ (split pages)", "\n\n".join(slo_parts))
     )
     runbook_parts = []
     for page in pages:
