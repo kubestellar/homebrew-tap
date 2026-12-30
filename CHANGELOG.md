@@ -2452,6 +2452,7 @@ headroom the ceiling denied the deferred entries (issue #1256, the
 #1257).
 
 ### Fixed
+- Repointed all 34 relative links the #1256 `docs/slo.md` -> `docs/slo/` split stranded one directory level short: the moved text kept the one-level-deep `../` prefix the old `docs/slo.md` used (plus three bare `postmortem-template.md`/`severity-levels.md`/`postmortems/<file>` links that had pointed at `docs/` siblings), so every workflow, runbook, script and postmortem link on four of the six pages - including the repo README's own SLO entry point and the runbook's step-3 incident pointer - 404'd on GitHub from the moment the split landed (issue #1269; the runbook split #1047 did not hit the class because its pages were always two levels deep). New `scripts/test_doc_relative_links.py` resolves every relative link in the repository's markdown against the linking file's own directory and fails on any non-existent target, with a fixture arm pinning the depth-short shape, so the next doc move that forgets its link depth reddens `unit tests + drift check` on the PR that lands it instead of shipping silently.
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
   the formula-currency detector: the comment above the by-hand command
   still said the workflow half - a step in `validate-formulae.yml`'s daily

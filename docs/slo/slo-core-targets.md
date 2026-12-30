@@ -8,7 +8,7 @@
   finding is `` `version X.Y.Z` is redundant with version scanned from URL ``
   is a cosmetic lint finding tied to `goreleaserbot`'s stable-version-tag
   formula bumps, not a broken install — see the
-  [Known Recurring Failure Signatures](../runbooks/scheduled-workflow-failure/README.md#known-recurring-failure-signatures)
+  [Known Recurring Failure Signatures](../../runbooks/scheduled-workflow-failure/README.md#known-recurring-failure-signatures)
   table in the Scheduled Workflow Failure Runbook (confirmed at
   [#426](https://github.com/kubestellar/homebrew-tap/issues/426) and
   [#511](https://github.com/kubestellar/homebrew-tap/issues/511)).
@@ -31,7 +31,7 @@
   release URL, or a yanked binary after its `sha256` was already pinned — is
   now caught by this scheduled run within the ≤15-minute detection SLO below,
   and a failed scheduled run is itself alerted on by
-  [`scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   (it watches `Validate Formulae` for both `schedule` and `main`-push
   failures).
 - **Time to detect a broken `main` release ≤ 15 minutes.** CI on `main` normally
@@ -39,9 +39,9 @@
   is reported. An automated `workflow_run`-triggered job that files a
   `kind/bug` tracking issue on a `Homebrew CI`/`Validate Formulae` `main`
   failure (linking this doc and the
-  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure/README.md))
+  [Scheduled Workflow Failure Runbook](../../runbooks/scheduled-workflow-failure/README.md))
   is now active at
-  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   (applied in #441, closing the gap previously tracked in
   [#316](https://github.com/kubestellar/homebrew-tap/issues/316)).
 - **This detection window does not include a pre-merge gate for most
@@ -55,7 +55,7 @@
   admin-PAT formula pushes, applied by the repo admin on 2026-10-09 and
   recorded in [#678](https://github.com/kubestellar/homebrew-tap/issues/678)
   (see `.github/branch-protection-policy.md` and
-  [`runbooks/apply-main-branch-protection.md`](../runbooks/apply-main-branch-protection.md)
+  [`runbooks/apply-main-branch-protection.md`](../../runbooks/apply-main-branch-protection.md)
   for the applied shape). The same admin bypass has a second consumer:
   Prow tide merges PRs with admin rights, so a PR whose required
   contexts never reported (a fork PR whose workflow-approval gate was
@@ -70,18 +70,18 @@
   all on whichever platform `brew-ci.yml` itself is currently degraded on
   (see the Linux outage in [#409](https://github.com/kubestellar/homebrew-tap/issues/409)).
 - **Time to rollback/mitigate ≤ 2 hours** for a confirmed broken release, using the
-  [Formula Rollback Runbook](../runbooks/formula-rollback.md). Incidents exceeding
+  [Formula Rollback Runbook](../../runbooks/formula-rollback.md). Incidents exceeding
   this budget, or affecting more than a handful of users, should get a
-  [postmortem](postmortem-template.md). See
-  [`docs/severity-levels.md`](severity-levels.md) for how this budget maps to
-  the P1–P4 severity field on the [incident](../.github/ISSUE_TEMPLATE/incident.md)
-  and [postmortem](postmortem-template.md) templates.
+  [postmortem](../postmortem-template.md). See
+  [`docs/severity-levels.md`](../severity-levels.md) for how this budget maps to
+  the P1–P4 severity field on the [incident](../../.github/ISSUE_TEMPLATE/incident.md)
+  and [postmortem](../postmortem-template.md) templates.
   **This budget was missed:** the `brew-ci.yml`
   Linux "untrusted tap" outage (see above, and
   [#373](https://github.com/kubestellar/homebrew-tap/issues/373)) ran
   ~16.6 days past this 2-hour threshold — no incident issue or postmortem
   was filed until
-  [`docs/postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md`](postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md)
+  [`docs/postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md`](../postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md)
   ([#409](https://github.com/kubestellar/homebrew-tap/issues/409)) — but the
   outage itself is now resolved as of
   [PR #487](https://github.com/kubestellar/homebrew-tap/pull/487) (both
@@ -105,7 +105,7 @@
   no overwrite landed). The incident was P3 — installs never broke, the
   defect was channel integrity, which no SLI watched — which is exactly why
   it needed the any-level budget rule to get its
-  [postmortem](postmortems/2026-01-29-nightly-clobber-stable-channel.md)
+  [postmortem](../postmortems/2026-01-29-nightly-clobber-stable-channel.md)
   ([#839](https://github.com/kubestellar/homebrew-tap/issues/839)); the
   tap-side regression detector is `validate_formulae.py`'s non-fatal
   nightly-channel WARN, pinned by
@@ -116,10 +116,10 @@
   [#337](https://github.com/kubestellar/homebrew-tap/issues/337) — an
   automated alert now fires if a scheduled run itself fails to complete (as
   opposed to reporting findings), via
-  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   (applied in #441; also watches `Fuzzing`, `Homebrew CI`, `Validate
   Formulae`, and `Stale Issues` — see the
-  [Scheduled Workflow Failure Runbook](../runbooks/scheduled-workflow-failure/README.md)).
+  [Scheduled Workflow Failure Runbook](../../runbooks/scheduled-workflow-failure/README.md)).
 - **Weekly security-scan health for `Scorecard analysis` was 0% between
   `2026-09-10T05:33:06Z` and 2026-09-17**, not just unalerted: every
   `scorecard.yml` run in that window failed at the `Pull
@@ -141,7 +141,7 @@
   [#337](https://github.com/kubestellar/homebrew-tap/issues/337) where nothing
   re-validated formula syntax, structure, or URL/checksum format between
   `Formula/**` diffs.
-  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   already watches `Fuzzing` for failed runs, so the existing alert now has a
   scheduled run to watch.
 - **Stale-triage health ≥ 99%** for the scheduled `Stale Issues` run. Like the
@@ -149,6 +149,6 @@
   trigger, and an automated alert now fires if the scheduled run itself fails
   (infra/runner failure, reusable-workflow breakage, permissions regression)
   via
-  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`.github/workflows/scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   (applied in #441, closing the gap previously tracked in
   [#365](https://github.com/kubestellar/homebrew-tap/issues/365)).
