@@ -9,7 +9,13 @@
   `VERIFY_RELEASE_HEALTH_SUMMARY:`. This was applied in
   [#479](https://github.com/kubestellar/homebrew-tap/pull/479), closing the
   `workflows` permission gap previously tracked here and in
-  [#425](https://github.com/kubestellar/homebrew-tap/issues/425).
+  [#425](https://github.com/kubestellar/homebrew-tap/issues/425). The step
+  runs before the ubuntu-only untap teardown empties the Cellar (issue
+  [#1263](https://github.com/kubestellar/homebrew-tap/issues/1263)): for its
+  first 102 days the teardown sat above the summary step, so every ubuntu
+  run recorded `installed_count:0` no matter what the install leg
+  installed, and the reorder is pinned by
+  `scripts/test_brew_ci_summary_step_order_doc_drift.py`.
 - **Formula CI health** also has a structured-summary record for the
   `brew-audit-and-install` job's own namesake step, the one every later
   per-step record in this section descends from:
