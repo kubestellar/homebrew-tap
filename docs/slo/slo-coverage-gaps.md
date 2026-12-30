@@ -7,7 +7,7 @@
   while every `pull_request`-triggered workflow on the same head SHA stays
   green) were **not alerted on** from first observation until the
   scheduled Actions-API patrol landed
-  ([`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml),
+  ([`startup-failure-patrol.yml`](../../.github/workflows/startup-failure-patrol.yml),
   which files a deduplicated `workflow-failure` issue from a daily
   26-hour-lookback query of the Actions API). The patrol is detection
   only; classification still follows the runbook's response ladder
@@ -23,7 +23,7 @@
   on GitHub's privileged dispatch path, not a repo-local defect (evidence
   and the response ladder:
   [Scheduled Workflow Failure Runbook — incident
-  class](../runbooks/scheduled-workflow-failure/incident_class_correlated.md)).
+  class](../../runbooks/scheduled-workflow-failure/incident_class_correlated.md)).
   Merge safety was never at risk (both required checks run on
   `pull_request` and were green on every affected head), so the cost of the
   gap is misdirected triage time, not user impact — and paging on every
@@ -36,13 +36,13 @@
   constraint proven in
   [kubestellar/console-kb#3980](https://github.com/kubestellar/console-kb/issues/3980):
   a `workflow_run`-triggered arm in
-  [`scheduled-workflow-failure-issue.yml`](../.github/workflows/scheduled-workflow-failure-issue.yml)
+  [`scheduled-workflow-failure-issue.yml`](../../.github/workflows/scheduled-workflow-failure-issue.yml)
   can never observe these runs (GitHub does not start the downstream run for
   a `startup_failure` source), so the only viable detector is a scheduled
   Actions-API patrol, which lives under `.github/workflows/` and needs a
   workflows-capable lane or maintainer to land. That patrol has since
   landed as
-  [`startup-failure-patrol.yml`](../.github/workflows/startup-failure-patrol.yml)
+  [`startup-failure-patrol.yml`](../../.github/workflows/startup-failure-patrol.yml)
   (daily 08:13 UTC, 26-hour lookback, deduplicated `workflow-failure`
   issue), so the gap entry above records the pre-patrol state and the
   constraint that ruled out the `workflow_run`-arm alternative; the
@@ -232,7 +232,7 @@
   `scripts/test_canary_summary_event_caller_wiring_doc_drift.py`
   pins both halves to the wired state. The manual triage shape is
   the runbook's 18th numbered triage step
-  ([Immediate Triage](../runbooks/scheduled-workflow-failure/immediate_triage.md)),
+  ([Immediate Triage](../../runbooks/scheduled-workflow-failure/immediate_triage.md)),
   and the by-hand command remains the between-runs backstop. This is
   the tap port of console-kb#4311 / console#26039; the class is
   org-wide because all five files are near-identical across the

@@ -88,7 +88,7 @@
   matching the other `*_SUMMARY:` lines above. Before this, the step
   emitted zero log output on any branch, which is the exact gap called out
   in the
-  [`brew-ci.yml` Linux "untrusted tap"](postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md)
+  [`brew-ci.yml` Linux "untrusted tap"](../postmortems/2026-08-31-brew-ci-linux-untrusted-tap.md)
   postmortem's Action Items ("a smoke check that fails loudly instead of
   silently degrading when tap-registration behavior changes"). Applied in
   [#654](https://github.com/kubestellar/homebrew-tap/pull/654).
