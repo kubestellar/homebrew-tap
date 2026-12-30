@@ -316,7 +316,11 @@ class RepoTests(unittest.TestCase):
         # loop's WEEKLY_FILE export and the gate must report it, so the
         # zero on the real tree is not "the gate never fires".
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
-        export_line = "            export WEEKLY_FILE\n"
+        # The #1273 widening made the export multi-var (WEEKLY_FILE plus
+        # the per-file PERIOD_HOURS/GRACE_HOURS the loop table feeds);
+        # deleting the whole line still removes every binding the gate
+        # reads, so the #983-shape simulation is unchanged.
+        export_line = "            export WEEKLY_FILE PERIOD_HOURS GRACE_HOURS\n"
         self.assertIn(export_line, text, "weekly export line must match the real workflow")
         broken = text.replace(export_line, "", 1)
         self.assertNotEqual(broken, text, "the export deletion must change the file")
@@ -356,7 +360,9 @@ class RepoTests(unittest.TestCase):
         # real tree's OK path is pinned above; both exit codes of main
         # stay covered).
         text = (REPO_ROOT / ".github/workflows/alert-canary.yml").read_text(encoding="utf-8")
-        broken = text.replace("            export WEEKLY_FILE\n", "", 1)
+        broken = text.replace(
+            "            export WEEKLY_FILE PERIOD_HOURS GRACE_HOURS\n", "", 1
+        )
         self.assertNotEqual(broken, text, "the export deletion must change the file")
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
