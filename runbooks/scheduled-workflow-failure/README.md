@@ -256,25 +256,29 @@ legs (`stuck_status`/`stuck_run_count`), the event-caller legs
 (`event_caller_status`/`event_caller_run_count`/
 `event_caller_action`), the stranded-check legs
 (`stranded_check_status`/`stranded_check_run_count`/
-`stranded_check_action`) and the finished-jobs residue legs
+`stranded_check_action`), the finished-jobs residue legs
 (`stuck_inprogress_status`/`stuck_inprogress_run_count`/
-`stuck_inprogress_action`), each leg `unknown` when its
+`stuck_inprogress_action`) and the twin-push blind-spot legs
+(`cancelled_failure_status`/`cancelled_failure_run_count`/
+`cancelled_failure_action`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
 `alert_failure_status: query_error`,
 `stuck_status: query_error`,
 `event_caller_status: query_error`,
-`stranded_check_status: query_error` or
-`stuck_inprogress_status: query_error` is a dead query on that leg (the
+`stranded_check_status: query_error`,
+`stuck_inprogress_status: query_error` or
+`cancelled_failure_status: query_error` is a dead query on that leg (the
 record's
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero,
 `alert_failure_status: failing`,
 `stuck_status: stuck`,
 `event_caller_status: detected`,
-`stranded_check_status: stranded` or
-`stuck_inprogress_status: stuck` on a green job is the canary
+`stranded_check_status: stranded`,
+`stuck_inprogress_status: stuck` or
+`cancelled_failure_status: detected` on a green job is the canary
 working — the
 tracker the detected step filed is the alarm. **The summary step binds
 all twenty-seven detector legs** (the workflow half of #978 and its

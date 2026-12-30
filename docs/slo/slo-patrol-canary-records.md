@@ -176,19 +176,26 @@
   stranded-check window (`stranded_check_status`/
   `stranded_check_run_count`/`stranded_check_action`, whose
   workflow binding landed with the `Check for stranded checks`
-  step), and the finished-jobs
+  step), the finished-jobs
   residue window (`stuck_inprogress_status`/
   `stuck_inprogress_run_count`/`stuck_inprogress_action`, issue
   #1251's workflow half, the stuck-run family's second member),
+  and the twin-push blind-spot window
+  (`cancelled_failure_status`/`cancelled_failure_run_count`/
+  `cancelled_failure_action`, issue #1266's workflow half, the
+  cancelled-`main`-run class the job-level read discriminates),
   each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
-  the record: a green canary job with `weekly_stale` non-zero or
-  `stuck_status: stuck` is the canary working (the tracker the
-  detected step filed is the alarm); a red one is either a dead query
-  on any leg (`status: query_error`, `weekly_error` non-zero, or
-  `stuck_status: query_error` - the summary step re-surfaces a
+  the record: a green canary job with `weekly_stale` non-zero,
+  `stuck_status: stuck` or
+  `cancelled_failure_status: detected` is the canary working (the
+  tracker the detected step filed is the alarm); a red one is either
+  a dead query on any leg (`status: query_error`, `weekly_error`
+  non-zero, `stuck_status: query_error` or
+  `cancelled_failure_status: query_error` - the summary step
+  re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
   twenty-seven detector legs** (the workflow half of #978 and its
