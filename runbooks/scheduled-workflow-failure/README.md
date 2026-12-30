@@ -533,12 +533,19 @@ files or comments on a deduplicated per-file `Workflow failure: Weekly
 liveness: <file>` tracker when the verdict is stale; between canary runs
 the manual backstop is to check each workflow's Actions page for a run
 in the last eight days (one week plus the 60h grace the landed mode
-allows). The
+allows). Since [#1273](https://github.com/kubestellar/homebrew-tap/issues/1273)
+the same step watches the three daily-cron workflows too (`brew-ci.yml`,
+`validate-formulae.yml`, `stale.yml`) at a 24h period + 36h grace, so
+the tap's artifact-drift detection cannot go dark with every alert
+green; the daily three's own backstop is a run in the last ~60 hours
+(one day plus the 36h grace their table entries allow). The
 `weekly-stale` / `weekly-stale-body` modes of
 `scripts/workflow_failure_notify.sh` (regression-tested in
 `scripts/test_workflow_failure_notify_weekly_stale.sh`) are the tested
 half the canary step calls: one `verdict=fresh|stale` line per
-weekly workflow, a failed query fatal, a workflow with no runs at all
+watched workflow (the period+grace pair is per-file, passed through
+the mode's `PERIOD_HOURS`/`GRACE_HOURS` env), a failed query fatal,
+a workflow with no runs at all
 reported stale with `age_hours=unknown` — never fresh. The per-file
 stale filing itself goes through the tested `file-alarm` mode, and
 its exit is carried into the loop's `weekly_error` tally (issue
