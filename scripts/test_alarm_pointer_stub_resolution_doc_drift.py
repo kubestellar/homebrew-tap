@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 r"""Drift tests pinning every canary alarm body's runbook pointer to
 the split runbook's redirect stub and its target section (issue
-#1211, the #1055 fix class's second and third members).
+#1211, the #1055 fix class's second through fourth members).
 
-``alert-canary.yml`` files three tracker alarms whose ``BODY=`` lines
+``alert-canary.yml`` files four tracker alarms whose ``BODY=`` lines
 end with the same pointer shape: "See
 runbooks/scheduled-workflow-failure.md, the <subject> section." That
 file is the split runbook's redirect stub (the #1047 split kept it so
 the alarm bodies' file references stay valid), and the stub's
-resolution list resolved only ONE of the three pointers - the
+resolution list resolved only ONE of the four pointers - the
 run-that-never-starts paragraph, the member #1055 fixed - while the
-event-caller pointer (landed #1112) and the stranded-check pointer
-(landed #1210) dangled: a responder following either landed on a
+event-caller pointer (landed #1112), the stranded-check pointer
+(landed #1210) and the finished-jobs-residue pointer (landed #1252)
+dangled: a responder following either landed on a
 page that named neither their section nor the page holding it, and
 had to guess which of the four split pages to open.
 
-This suite closes the class for the two dangling members, in both
+This suite closes the class for the three dangling members, in both
 directions, driven by one spec table (one row per pointer) rather
 than one suite copy per member - the same shared-factory move
 ``lib_gate_doc_drift.py`` made when the actionlint gate doc-drift
@@ -36,8 +37,8 @@ The stuck alarm's pointer stays pinned by its own #1055 pair
 (``test_stuck_alarm_stub_resolution_doc_drift.py`` /
 ``test_stuck_alarm_runbook_target_doc_drift.py``); folding that
 member into this spec table would duplicate their subject, so this
-suite's specs deliberately cover only the two pointers no suite
-pinned.
+suite's specs deliberately cover only the three pointers no suite
+pinned (event-caller, stranded-check, finished-jobs residue).
 
 Standard-library ``unittest`` only; ``validate-formulae.yml`` picks
 the file up through ``scripts/unittest_summary.sh``'s ``test_*.py``
