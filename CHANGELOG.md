@@ -3883,6 +3883,19 @@ branch coverage and the ungated binding in both directions.
   #1273). The period and grace are passed per file through the tested
   `weekly-stale` mode's existing `PERIOD_HOURS`/`GRACE_HOURS` env; no
   script change was needed.
+- Cached the pinned-SHA kcov build in `validate-formulae.yml`'s
+  `unit tests + drift check` job (issue #1274): the ~34s
+  apt+clone+cmake rebuild of kcov v43 from commit
+  `a39874f938ce13f7a65f253120d1ec946b349ffe` ran on every one of the
+  ~100 monthly runs of this required job even though the build is
+  deterministic for a given pin. `actions/cache` (v4.3.0, pinned by
+  SHA like every action here) now restores the tarred binary keyed on
+  the pin itself, so a re-pin changes the key and rebuilds - the
+  immutable-digest pin discipline
+  `scripts/test_validate_formulae_kcov_pin.sh` enforces is untouched,
+  and the hit is observed as the restored tarball in the workspace
+  rather than a `cache-hit` output read (the step-output gate cannot
+  see an action's own outputs).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
