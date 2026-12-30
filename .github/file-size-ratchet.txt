@@ -83,13 +83,13 @@ docs/slo/slo-alert-layer-and-lint.md 430
 # row reseeds to the landed size the same way #1257's did; the
 # only-tightens contract is unaffected.
 # Reseed note (issue #1266): the cancelled-failure-count landing's
-# coverage-gap entry (the ninth detector window's gap record) grows
-# the page past the 376 seed, on top of #1273's daily-three widening.
-# The growth is this landing's own reviewed work (a new entry inside
-# the page's existing per-window list, not regrowth of split bulk),
-# so the row reseeds to the landed size the same way #1273's did; the
+# coverage-gap entry (the ninth detector window's gap record, 65
+# lines) grows the page past the 376 seed #1273's daily-three
+# widening set. The growth is this landing's own reviewed work (a
+# new entry inside the page's existing per-window list, not regrowth
+# of split bulk), so the row reseeds to the landed 441; the
 # only-tightens contract is unaffected.
-docs/slo/slo-coverage-gaps.md 431
+docs/slo/slo-coverage-gaps.md 441
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 954

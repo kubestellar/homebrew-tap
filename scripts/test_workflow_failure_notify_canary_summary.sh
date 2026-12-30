@@ -1328,8 +1328,8 @@ code=$?
 assert_exit_code "canary-summary stranded-check unknown-status exit" 0 "$code"
 assert_contains "canary-summary stranded-check unknown-status line" "$output" \
   '"stranded_check_status":"unknown","stranded_check_run_count":"unknown","stranded_check_action":"comment"'
-# --- 21i: the fully-bound record, all eight windows plus seven action
-# legs ---
+# --- 21i: the pre-ninth-window fully-bound record - eight bound
+# windows (the ninth, cancelled-failure, emits unbound; 23i binds all nine) ---
 output=$(env "${BASE_ENV[@]}" \
   CANARY_STATUS="pass" RUN_COUNT="153" CANARY_ACTION="none" \
   PATROL_LIVENESS="success" \
