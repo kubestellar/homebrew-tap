@@ -152,7 +152,7 @@
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all eight detector windows the summary
+  line. **The record carries all nine detector windows the summary
   step wires** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
@@ -191,7 +191,7 @@
   `stuck_status: query_error` - the summary step re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
-  twenty-four detector legs** (the workflow half of #978 and its
+  twenty-seven detector legs** (the workflow half of #978 and its
   successors: the weekly step writes its `$GITHUB_OUTPUT` tally, the
   stuck step captures `status=`/`count=` before its alarm branch,
   and the summary step's `env:` binds
@@ -201,8 +201,10 @@
   wired by #1066, #1030/#1039 and #1076, the event-caller legs
   `EVENT_CALLER_*` wired by #1112, the stranded-check legs
   `STRANDED_CHECK_*` wired by the `Check for stranded checks`
-  step, and the stuck-inprogress legs `STUCK_INPROGRESS_*` wired
-  by the `Check for stuck in_progress runs` step), so a
+  step, the stuck-inprogress legs `STUCK_INPROGRESS_*` wired by
+  the `Check for stuck in_progress runs` step, and the twin-push
+  blind-spot legs `CANCELLED_FAILURE_*` wired by the
+  `Check for cancelled-but-failing main runs` step), so a
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
@@ -210,7 +212,7 @@
   closed when the wiring flipped the stranded wiring suite.
   The canary's detector steps (alert-liveness, alert-failure,
   patrol-liveness, weekly-stale, stuck, event-caller,
-  stranded-check, stuck-inprogress) each carry
+  stranded-check, stuck-inprogress, cancelled-failure) each carry
   `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the

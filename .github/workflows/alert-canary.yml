@@ -748,6 +748,126 @@ jobs:
           echo "stranded_check_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Check for cancelled-but-failing main runs
+        # The twin-push blind-spot leg (issue #1266's workflow half,
+        # the workflow half the cancelled-failure-count mode landed
+        # without - the mode and its record legs landed script/record-side
+        # first): a `main` push whose CI job failed can end its run
+        # `cancelled`, and no detector this repository runs can see that
+        # combination - the alert workflow's gate reads
+        # `workflow_run.conclusion == 'failure'`, the canary's failure
+        # window counts `failure`/`startup_failure` conclusions (a
+        # cancelled run has neither), the patrol's `list-runs` and
+        # `event-caller-failure-count` modes filter those same
+        # conclusions, `stranded-check-count` requires an open PR on the
+        # head branch (a `main` push has none), `weekly-stale` reads the
+        # newest run's age (a cancelled newest run is fresh), and the
+        # stuck modes scope to `status=queued`/`status=in_progress` while
+        # a cancelled run is `status=completed`. The failing job's own
+        # check-run on the commit reads `failure`, so a human browsing
+        # the commit sees a red X - but nothing files, comments, or
+        # records it. The class fires on every stable `kubestellar-mcp`
+        # release: `goreleaserbot` pushes the two lockstep formulae as
+        # two separate commits about two seconds apart, the second push
+        # lands inside the first run's window, and the shared
+        # `${{ github.workflow }}-${{ github.ref }}` concurrency group
+        # (the #869 fix working as designed) cancels the first run
+        # mid-flight while its jobs' verdicts stand (runs 50584717228 and
+        # 52061314961, both with `unit tests + drift check` = failure, are
+        # the recorded instances). The count comes from the tested
+        # cancelled-failure-count mode of
+        # scripts/startup_failure_patrol.sh (its 26-hour window is
+        # CANCELLED_FAILURE_WINDOW_HOURS, overridable like every window
+        # mode), whose job-level read is the discriminator: a cancelled
+        # run with ZERO failing jobs is the legitimate merge-train cancel
+        # (the exact noise treating every `cancelled` as failure would
+        # page on), while a cancelled run hiding a failing job is the
+        # detected state.
+        # Guard (issue #987): same independence property as the steps
+        # above - this step's alarm exit 1 by design must not suppress
+        # the summary step's measurement below.
+        # The status/count outputs are the record's cancelled_failure
+        # legs (the #1019 family's twin-push member, the same
+        # write-ahead rule the stuck steps' legs carry): written before
+        # the alarm branch so a detected or dead state still reaches the
+        # summary step below. The dead-query arm writes
+        # status=query_error before its exit 1, because under this
+        # step's default `bash -e` the mode's fatal exit would otherwise
+        # kill the step before any $GITHUB_OUTPUT write and the record
+        # would read cancelled_failure_status=unknown for the one state
+        # the runbook teaches triagers to read as the dead-query signal
+        # (#978's record contract: query_error, never unknown, on a
+        # dead query).
+        # The cancelled_failure_action output is the arm's action leg
+        # (the #1019 family's twin-push action leg, the leg the script
+        # half guarded): what this step DID about its window - 'none' on
+        # the measured-clean exit, 'comment'/'issue' before the alarm
+        # branch's two filings, each write ahead of the exit or gh call
+        # it precedes so it survives into
+        # steps.cancelled-failure.outputs. The dead-query arm writes no
+        # action (only 'unknown' describes a query that died before any
+        # branch ran; the mode's coherence guard requires exactly that
+        # literal there).
+        id: cancelled-failure
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # Capture-then-branch, not a plain capture: under this
+          # step's default `bash -e` a dead query's exit 1 would kill
+          # the step before any $GITHUB_OUTPUT write (the reviewer's
+          # finding on PR #979), leaving both record legs at their
+          # 'unknown' defaults when the docs teach query_error.
+          if ! COUNT=$(scripts/startup_failure_patrol.sh cancelled-failure-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          COUNT=${COUNT#run_count=}
+          echo "Cancelled main-branch runs hiding a failing job: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "cancelled_failure_action=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=detected" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          # Dedup onto one stable title so a recurring twin-push shape
+          # comments one issue instead of filing one per release: the
+          # same shape the steps above use. The alarm-filing decision
+          # itself is delegated to the tested file-alarm mode of
+          # scripts/workflow_failure_notify.sh (issue #1084's workflow
+          # half): the mode owns the dedup, the label ensure, the
+          # frozen label set and the comment/create polarity, and
+          # prints action=comment|issue ahead of the gh call it
+          # describes (the #1028 write-ahead rule, now the mode's own
+          # tested contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's cancelled_failure_action output after the filing, so
+          # the record's vocabulary and the summary step's binding are
+          # unchanged.
+          WORKFLOW_NAME="cancelled main run hiding a failing job"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks and escaped quotes (the same string the steps above inline); the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
+          BODY="A \`main\` push whose CI job failed ended its run \`cancelled\` (${COUNT} run(s) in the 26-hour window): the run-level conclusion a cancelled run carries hides the failing job from every conclusion-based detector, while the job's own check-run on the commit reads \`failure\` - a human browsing the commit sees a red X nothing filed about. The recurring source is the stable-release twin push (\`goreleaserbot\` pushes the two lockstep formulae as two commits about two seconds apart; the shared concurrency group cancels the first run mid-flight while its jobs' verdicts stand). Triage: read the tip commit's own run first (\`gh api \"repos/$REPOSITORY/actions/runs?branch=main&per_page=5\" --jq '.workflow_runs[] | [.id, .name, .conclusion, .head_sha[0:8], .created_at] | @tsv'\` - the twin-push intermediate's verdict lives in the SECOND push's run, which is the one that completed); verify the second push arrived (\`git log --oneline origin/main | head\` - two formula bumps a second apart); if it did, the state is the 2-second intermediate and the tip commit's own green run is the verdict to read; if it did not, that is the stuck-tail case and the fix is the missing formula bump. See runbooks/scheduled-workflow-failure.md, the twin-push blind-spot section."
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "cancelled_failure_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
+          exit 1
+
       - name: Check for event-caller startup failures
         # The event-caller leg (issue #1108's workflow half,
         # widened to seven members by #1132's event-scoped
@@ -949,6 +1069,20 @@ jobs:
           STUCK_INPROGRESS_STATUS: ${{ steps.stuck-inprogress.outputs.status || 'unknown' }}
           STUCK_INPROGRESS_RUN_COUNT: ${{ steps.stuck-inprogress.outputs.count || 'unknown' }}
           STUCK_INPROGRESS_ACTION: ${{ steps.stuck-inprogress.outputs.stuck_inprogress_action || 'unknown' }}
+          # The twin-push blind-spot window's record legs (issue
+          # #1266's workflow half, the #1019 family's twin-push
+          # member): what the cancelled-failure step measured about the
+          # cancelled-main-runs-hiding-a-failing-job window and DID
+          # about a detected one - the absent binding is the literal
+          # 'unknown', never a clean-looking value (the
+          # absent-measurement polarity every leg carries).
+          # Key-name mapping: the step writes status, count and
+          # cancelled_failure_action, while the mode's env contract
+          # names are CANCELLED_FAILURE_STATUS /
+          # CANCELLED_FAILURE_RUN_COUNT / CANCELLED_FAILURE_ACTION.
+          CANCELLED_FAILURE_STATUS: ${{ steps.cancelled-failure.outputs.status || 'unknown' }}
+          CANCELLED_FAILURE_RUN_COUNT: ${{ steps.cancelled-failure.outputs.count || 'unknown' }}
+          CANCELLED_FAILURE_ACTION: ${{ steps.cancelled-failure.outputs.cancelled_failure_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the

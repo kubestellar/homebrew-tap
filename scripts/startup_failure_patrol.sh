@@ -76,8 +76,11 @@ case "$mode" in
   stranded-check-count)
     . "${MODES_DIR}/stranded-check-count.sh"
     ;;
+  cancelled-failure-count)
+    . "${MODES_DIR}/cancelled-failure-count.sh"
+    ;;
   *)
-    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count|stuck-inprogress-count|event-caller-failure-count|stranded-check-count)" >&2
+    echo "startup_failure_patrol.sh: unknown mode '$mode' (expected list-runs|patrol-body|clean-window-body|patrol-summary|stuck-queued-count|stuck-inprogress-count|event-caller-failure-count|stranded-check-count|cancelled-failure-count)" >&2
     exit 1
     ;;
 esac

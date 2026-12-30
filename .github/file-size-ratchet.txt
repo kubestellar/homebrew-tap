@@ -22,6 +22,12 @@
 # pushes a listed file past its ceiling fails the same battery check
 # the landing itself runs).
 #
+# Reseed note (issue #1266): the ninth detector window's legs grow all
+# three rows past their #1224 seeds in the same PR that lands them (the
+# mode's leg reads/guards/emission, its suite's case 23 and record pins,
+# and the coverage-gap entry): reseeded here to the landed sizes so the
+# ratchet holds the new state, not the pre-window one.
+#
 # The ratchet only tightens: a ceiling may be lowered any time (a
 # split lowers its own ceiling in the same PR); it may never be raised
 # without shrinking the file first; and a hot file cannot be un-watched
@@ -38,7 +44,7 @@
 # unaffected. A follow-up that wants the pair back under 926/1370
 # splits both files in one PR and lowers the rows in the same change,
 # the split move the header describes.
-scripts/notify-modes/canary-summary.sh 1075
+scripts/notify-modes/canary-summary.sh 1232
 # docs/slo.md's row was retired by the #1256 split (the "successor
 # files" move the header describes): the 1550-line file became a
 # docs/slo/ directory of six pages (index + five concern groups)
@@ -76,7 +82,14 @@ docs/slo/slo-alert-layer-and-lint.md 430
 # claim inside an existing entry, not regrowth of split bulk), so the
 # row reseeds to the landed size the same way #1257's did; the
 # only-tightens contract is unaffected.
-docs/slo/slo-coverage-gaps.md 376
+# Reseed note (issue #1266): the cancelled-failure-count landing's
+# coverage-gap entry (the ninth detector window's gap record) grows
+# the page past the 376 seed, on top of #1273's daily-three widening.
+# The growth is this landing's own reviewed work (a new entry inside
+# the page's existing per-window list, not regrowth of split bulk),
+# so the row reseeds to the landed size the same way #1273's did; the
+# only-tightens contract is unaffected.
+docs/slo/slo-coverage-gaps.md 431
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 954
@@ -119,4 +132,4 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # 800-line default ceiling, where the strict walk keeps watching it
 # without forcing the raise-without-shrink a sub-default row would
 # demand (the stranded sc22 precedent).
-scripts/test_workflow_failure_notify_canary_summary.sh 1530
+scripts/test_workflow_failure_notify_canary_summary.sh 1656

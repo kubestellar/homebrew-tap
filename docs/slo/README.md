@@ -57,20 +57,20 @@ failing patrol share one tracker.
 
 **The canary's own liveness has a tested script half** (issue
 [#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
-the canary is the root of the watchdog chain - it carries eight
+the canary is the root of the watchdog chain - it carries nine
 detector windows (alert-liveness, alert-failure, patrol-liveness,
 weekly-stale, stuck-queued, event-caller, stranded-check,
-stuck-inprogress) - but the #926 reverse-direction observer fires only on a canary run that COMPLETES
+stuck-inprogress, cancelled-failure) - but the #926 reverse-direction observer fires only on a canary run that COMPLETES
 red, so a canary that stops triggering entirely (Actions-UI
 disable, a dropped `schedule:` block, GitHub's 60-day
 inactivity auto-disable) produces zero events, zero issues and
-eight quiet windows at once. `scripts/workflow_failure_notify.sh`'s
+nine quiet windows at once. `scripts/workflow_failure_notify.sh`'s
 tested `canary-liveness-count` / `canary-liveness-body` modes are the mirror
 of the #837 pair with the watched file bound to
 `alert-canary.yml`: the count mode reads the canary's 24h run count
 through the Actions API's server-computed `total_count`
 (failed-query-is-fatal), and the body mode renders the alarm naming
-all eight windows that die with the canary. The wiring host is the
+all nine windows that die with the canary. The wiring host is the
 `Check alert canary ran in last 24h` step in
 `startup-failure-patrol.yml` (the patrol, a different daily scheduled
 workflow, so the mutual-watch pair is loop-free by construction: an

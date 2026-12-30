@@ -140,6 +140,7 @@ NON_LEG_VARS = set()
 WIRING_SUITE_RE = re.compile(r"^test_canary_summary_(\w+?)_wiring_doc_drift\.py$")
 
 LEG_FAMILY_SUITES = {
+    "CANCELLED_FAILURE": "cancelled_failure",
     "STUCK_INPROGRESS": "stuck_inprogress",
     "STUCK": "stuck_action",
     "PATROL_LIVENESS": "patrol_action",
@@ -263,6 +264,7 @@ RECORD_SIDE_WINDOW_NAMES = {
     "ALERT_FAILURE": "alert-failure",
     "PATROL_LIVENESS": "patrol-liveness",
     "WEEKLY": "weekly-stale",
+    "CANCELLED_FAILURE": "cancelled-failure",
     "STUCK_INPROGRESS": "stuck-inprogress",
     "STUCK": "stuck-queued",
     "EVENT_CALLER": "event-caller",
