@@ -11,10 +11,10 @@
 # so a canary that stops triggering entirely (disabled in the Actions
 # UI, `schedule:` dropped in a refactor, GitHub's 60-day
 # scheduled-workflow inactivity auto-disable) produces zero events and
-# zero signal anywhere - and with it die all eight detector windows the
+# zero signal anywhere - and with it die all nine detector windows the
 # canary carries (alert-liveness, alert-failure, patrol-liveness,
 # weekly-stale, stuck-queued, event-caller, stranded-check,
-# stuck-inprogress). The runbook's #926
+# stuck-inprogress, cancelled-failure). The runbook's #926
 # reverse-direction observer covers only a RED canary run; a canary
 # that never runs reddens nothing and files nothing. This mode is the
 # count half of the mirror observation that closes the loop: the

@@ -374,3 +374,68 @@
   command remains the between-runs backstop:
   `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh stuck-inprogress-count`
   (a non-zero count is the alarm).
+- **Alert-canary health** has the same gap shape for the state class
+  no conclusion-based arm, no age-based liveness read and no
+  status-based window can see: a `main` push whose CI **job failed**
+  while its **run-level conclusion is `cancelled`**. The combination
+  is invisible to every detector this repository runs: the alert
+  workflow's gate reads `workflow_run.conclusion == 'failure'` (a
+  cancelled run has neither conclusion the failure arms read), the
+  canary's failure window counts `failure`/`startup_failure`
+  conclusions (`list-runs` and `event-caller-failure-count` filter
+  those same sets), `stranded-check-count` requires an open PR on
+  the head branch (a `main` push has none), `weekly-stale` reads the
+  newest run's age (a cancelled newest run is fresh), and the stuck
+  modes scope to `status=queued`/`status=in_progress` while a
+  cancelled run is `status=completed`. The failing job's own
+  check-run on the commit reads `failure`, so a human browsing the
+  commit sees a red X - but nothing files, comments, or records it.
+  The class is not hypothetical: it fires on every stable
+  `kubestellar-mcp` release, because `goreleaserbot` pushes the two
+  lockstep formulae as two separate commits about two seconds apart,
+  and the second push lands inside the first run's window, so the
+  shared `${{ github.workflow }}-${{ github.ref }}` concurrency group
+  (the #869 fix working as designed) cancels the first run
+  mid-flight while its jobs' verdicts stand: runs
+  [50584717228](https://github.com/kubestellar/homebrew-tap/actions/runs/50584717228)
+  (v0.9.28, 2026-12-20 05:12:41Z) and
+  [52061314961](https://github.com/kubestellar/homebrew-tap/actions/runs/52061314961)
+  (v0.9.29, 2026-12-27 05:13:10Z), both with `unit tests + drift
+  check` = failure (5 lockstep assertions), neither filed anything
+  (issue
+  [#1266](https://github.com/kubestellar/homebrew-tap/issues/1266)
+  records the evidence table). The script half has landed:
+  `scripts/startup_failure_patrol.sh`'s tested
+  `cancelled-failure-count` mode counts completed runs on `main`
+  whose run-level conclusion is `cancelled` while any of their jobs
+  concluded `failure`, over the server-side
+  `branch=main&conclusion=cancelled&created=<since>..<until>`
+  window with both bounds stated server-side, pagination on each
+  page's raw count, a page-cap-exhausted walk fatal (never a
+  truncated clean window, the #846 class's contract), and the
+  job-level read as the discriminator: a cancelled run with ZERO
+  failing jobs is the legitimate merge-train cancel (the exact noise
+  treating every `cancelled` as failure would page on), while a
+  cancelled run hiding a failing job is the detected state - the
+  cf1-cf10 section of
+  `scripts/test_startup_failure_patrol.stuck.sh` regression-tests
+  it. The workflow half is landed: the
+  `Check for cancelled-but-failing main runs` step of
+  `alert-canary.yml` reads the count (the tested
+  cancelled-failure-count mode) and files on a detected window
+  (deduping onto the stable `Workflow failure: cancelled main run
+  hiding a failing job` tracker title through the tested
+  `file-alarm` mode), and the summary record binds the
+  `cancelled_failure_status`/`cancelled_failure_run_count`/
+  `cancelled_failure_action` legs from the step's outputs (each
+  defaulting to the literal `unknown` - never `clean`/`0`/`none` -
+  guarded by the vocabulary and status/count and status/action
+  coherence checks the stuck legs established), pinned to the wired
+  state in both directions by
+  `scripts/test_canary_summary_cancelled_failure_wiring_doc_drift.py`.
+  The manual triage shape is the runbook's 25th numbered triage step
+  (the twin-push signature, the second-push check, and the
+  tip-commit run as the verdict to read), and the by-hand command
+  remains the between-runs backstop:
+  `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh cancelled-failure-count`
+  (a non-zero count is the alarm).

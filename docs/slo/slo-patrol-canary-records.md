@@ -152,7 +152,7 @@
   (the `Emit canary CI-observability summary` step, reading the
   alert-liveness and patrol-liveness steps' outcomes through their
   step ids), so every canary run's log carries the `CANARY_SUMMARY:`
-  line. **The record carries all eight detector windows the summary
+  line. **The record carries all nine detector windows the summary
   step wires** (issue
   [#978](https://github.com/kubestellar/homebrew-tap/issues/978),
   the record-contract class kubestellar/console#25736 landed for its
@@ -176,22 +176,29 @@
   stranded-check window (`stranded_check_status`/
   `stranded_check_run_count`/`stranded_check_action`, whose
   workflow binding landed with the `Check for stranded checks`
-  step), and the finished-jobs
+  step), the finished-jobs
   residue window (`stuck_inprogress_status`/
   `stuck_inprogress_run_count`/`stuck_inprogress_action`, issue
   #1251's workflow half, the stuck-run family's second member),
+  and the twin-push blind-spot window
+  (`cancelled_failure_status`/`cancelled_failure_run_count`/
+  `cancelled_failure_action`, issue #1266's workflow half, the
+  cancelled-`main`-run class the job-level read discriminates),
   each
   leg defaulting to the literal `unknown` - never
   `success`/`fresh`/`0`/`clean` - when its measurement is not bound,
   so an absent leg cannot read as a measured clean window. Reading
-  the record: a green canary job with `weekly_stale` non-zero or
-  `stuck_status: stuck` is the canary working (the tracker the
-  detected step filed is the alarm); a red one is either a dead query
-  on any leg (`status: query_error`, `weekly_error` non-zero, or
-  `stuck_status: query_error` - the summary step re-surfaces a
+  the record: a green canary job with `weekly_stale` non-zero,
+  `stuck_status: stuck` or
+  `cancelled_failure_status: detected` is the canary working (the
+  tracker the detected step filed is the alarm); a red one is either
+  a dead query on any leg (`status: query_error`, `weekly_error`
+  non-zero, `stuck_status: query_error` or
+  `cancelled_failure_status: query_error` - the summary step
+  re-surfaces a
   sibling step's dead query so an `if: always()` step cannot wash it
   out) or that step's own alarm exit. **The summary step binds all
-  twenty-four detector legs** (the workflow half of #978 and its
+  twenty-seven detector legs** (the workflow half of #978 and its
   successors: the weekly step writes its `$GITHUB_OUTPUT` tally, the
   stuck step captures `status=`/`count=` before its alarm branch,
   and the summary step's `env:` binds
@@ -201,8 +208,10 @@
   wired by #1066, #1030/#1039 and #1076, the event-caller legs
   `EVENT_CALLER_*` wired by #1112, the stranded-check legs
   `STRANDED_CHECK_*` wired by the `Check for stranded checks`
-  step, and the stuck-inprogress legs `STUCK_INPROGRESS_*` wired
-  by the `Check for stuck in_progress runs` step), so a
+  step, the stuck-inprogress legs `STUCK_INPROGRESS_*` wired by
+  the `Check for stuck in_progress runs` step, and the twin-push
+  blind-spot legs `CANCELLED_FAILURE_*` wired by the
+  `Check for cancelled-but-failing main runs` step), so a
   leg reading `unknown` means its step genuinely did not run in that
   invocation - a skipped weekly window or a stuck step that never
   reached its outputs - never a binding that silently went missing.
@@ -210,7 +219,7 @@
   closed when the wiring flipped the stranded wiring suite.
   The canary's detector steps (alert-liveness, alert-failure,
   patrol-liveness, weekly-stale, stuck, event-caller,
-  stranded-check, stuck-inprogress) each carry
+  stranded-check, stuck-inprogress, cancelled-failure) each carry
   `if: always()` themselves
   ([#987](https://github.com/kubestellar/homebrew-tap/issues/987)),
   so a detected window that reds one step never suppresses the

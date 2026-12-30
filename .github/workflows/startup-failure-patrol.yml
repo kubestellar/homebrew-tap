@@ -207,11 +207,12 @@ jobs:
         # the alert workflow, the patrol, the weekly workflows and the
         # run-state classes, but the #926 watch fires only on a canary
         # run that COMPLETES red - a canary that stops triggering
-        # entirely completes nothing and all eight of its detector
+        # entirely completes nothing and all nine of its detector
         # windows go quiet together (alert-liveness, alert-failure,
         # patrol-liveness, weekly-stale, stuck-queued, event-caller,
-        # stranded-check and stuck-inprogress - the same enumeration
-        # the canary-liveness-body alarm carries). The canary cannot
+        # stranded-check, stuck-inprogress and cancelled-failure -
+        # the same enumeration the canary-liveness-body alarm
+        # carries). The canary cannot
         # watch itself (a dead canary runs no step); this patrol is
         # the mirror observer, the same Actions-API read the canary's
         # own patrol-liveness step applies to the patrol, so the

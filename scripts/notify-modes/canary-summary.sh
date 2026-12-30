@@ -266,6 +266,49 @@
 #                       action keeps every status, so the guards are
 #                       safe ahead of the workflow half that will bind
 #                       the env.
+#   CANCELLED_FAILURE_STATUS - the cancelled-failure step's status
+#                       vocabulary ("clean"/"detected"/"query_error",
+#                       the twin-push blind-spot class, issue #1266's
+#                       workflow half), or "unknown" when not bound.
+#                       The ninth detector window: the
+#                       cancelled-failure-count mode of
+#                       scripts/startup_failure_patrol.sh (landed
+#                       script-first) counts completed runs on `main`
+#                       whose run-level conclusion is `cancelled` while
+#                       any of their jobs concluded `failure` - the
+#                       combination no conclusion-based, age-based or
+#                       status-based detector can see (a cancelled run
+#                       has no conclusion the failure arms read, is
+#                       outside the queued/in_progress status scopes,
+#                       and satisfies every age window as fresh), and
+#                       which the stranded-check mode cannot reach
+#                       because a `main` push has no open PR on its
+#                       head branch. The legs land wired with the step
+#                       (the alert-canary.yml cancelled-failure step
+#                       and this summary step's three
+#                       CANCELLED_FAILURE_* env bindings), held to the
+#                       vocabulary and coherence guards the stuck
+#                       family established.
+#   CANCELLED_FAILURE_RUN_COUNT - the cancelled-failure step's count,
+#                       or "unknown"
+#   CANCELLED_FAILURE_ACTION - what the cancelled-failure arm DID
+#                       about its window ("none" for a measured clean
+#                       window it filed nothing about, "comment" or
+#                       "issue" when it commented on or filed the
+#                       twin-push blind-spot tracker), or "unknown"
+#                       when not bound - never "none": the absent
+#                       binding is not a measured did-nothing (the
+#                       same polarity every action leg carries).
+#                       Guarded by
+#                       CANCELLED_FAILURE_ACTION_VOCABULARY plus
+#                       status/action coherence guards: a "clean"
+#                       status requires "none", a "detected" status
+#                       requires a filing action, and a "query_error"
+#                       status requires the literal "unknown" (a query
+#                       that died before any branch ran). An "unknown"
+#                       action keeps every status, so the guards are
+#                       safe ahead of the workflow half that will bind
+#                       the env.
 # canary-summary prints a single `CANARY_SUMMARY:
 # {status,run_count,window_hours,action}` line via
 # scripts/lib_emit_summary.sh (the shared bash owner of the
@@ -468,6 +511,24 @@
   # literal "unknown" - never "none" - the same polarity every action
   # leg carries.
   stuck_inprogress_action="${STUCK_INPROGRESS_ACTION:-unknown}"
+  # The twin-push blind-spot window's legs (issue #1266's workflow
+  # half, the #1019 family's twin-push member): the
+  # cancelled-failure-count mode of
+  # scripts/startup_failure_patrol.sh (landed script-first, the same
+  # two-half shape every window family took) is invoked by
+  # alert-canary.yml's cancelled-failure step, which writes these
+  # outputs - the legs land with the wiring, held to the vocabulary
+  # and coherence guards below. Each leg defaults to the literal
+  # "unknown" - never a clean-looking value - so an absent binding (a
+  # dropped step output, a renamed leg) can never read as a measured
+  # clean window.
+  cancelled_failure_status="${CANCELLED_FAILURE_STATUS:-unknown}"
+  cancelled_failure_run_count="${CANCELLED_FAILURE_RUN_COUNT:-unknown}"
+  # The twin-push blind-spot arm's action leg: the record must say
+  # what the arm DID, not only what it measured. The absent binding is
+  # the literal "unknown" - never "none" - the same polarity every
+  # action leg carries.
+  cancelled_failure_action="${CANCELLED_FAILURE_ACTION:-unknown}"
   # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
   # an out-of-vocabulary value is a caller bug, and the record must
   # not silently carry it as though it were measured. The guard fires
@@ -950,6 +1011,96 @@
     echo "workflow_failure_notify.sh: canary-summary: a query_error STUCK_INPROGRESS_STATUS requires the STUCK_INPROGRESS_ACTION literal unknown (got '${stuck_inprogress_action}')" >&2
     exit 1
   fi
+  # The twin-push blind-spot window's guards, the same fail-fast
+  # contract the stuck-inprogress legs carry: the legs read the step
+  # the workflow half (alert-canary.yml's cancelled-failure step,
+  # issue #1266's wiring half) writes, so a binding that half
+  # supplies must already be held to the vocabulary and the
+  # status/count and status/action coherence the stuck pair
+  # established - a typo'd or incoherent binding exits 1 without
+  # printing a record that reads as a run that happened. The status
+  # vocabulary mirrors the mode's own detected-state reading:
+  # "clean" (count zero), "detected" (the alarm state, a non-zero
+  # count of cancelled main runs hiding a failing job), and
+  # "query_error" (the dead query the summary step re-surfaces).
+  case "$cancelled_failure_status" in
+    clean|detected|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_STATUS '$cancelled_failure_status' is not in the cancelled-failure vocabulary (clean|detected|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The cancelled-failure action leg's own vocabulary guard. The
+  # membership test derives from CANCELLED_FAILURE_ACTION_VOCABULARY
+  # itself (issue #1192), so the constant is the guard's source,
+  # not just its message text.
+  if ! in_action_vocabulary "$cancelled_failure_action" "$CANCELLED_FAILURE_ACTION_VOCABULARY"; then
+      echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_ACTION must be one of ${CANCELLED_FAILURE_ACTION_VOCABULARY} (got '${cancelled_failure_action}')" >&2
+      exit 1
+  fi
+  # The count keeps the tallies' contract: a measured count is a
+  # non-negative integer, an absent one is the literal "unknown", and
+  # nothing else may parse as a count.
+  if [ "$cancelled_failure_run_count" != "unknown" ]; then
+    case "$cancelled_failure_run_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_RUN_COUNT must be a non-negative integer or 'unknown', got '$cancelled_failure_run_count'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The status/count coherence, the same broken-hand-off class the
+  # stuck pair checks reject: a measured clean window has the count
+  # at zero, and a measured detected window has a non-zero count,
+  # because the step derives its status from the same count. A
+  # query_error status carries the literal "unknown" count (the
+  # query died before any count existed).
+  if [ "$cancelled_failure_status" = "clean" ] && [ "$cancelled_failure_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_STATUS 'clean' with CANCELLED_FAILURE_RUN_COUNT '$cancelled_failure_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$cancelled_failure_status" = "detected" ] && [ "$cancelled_failure_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_STATUS 'detected' with CANCELLED_FAILURE_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$cancelled_failure_status" = "query_error" ] && [ "$cancelled_failure_run_count" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: CANCELLED_FAILURE_STATUS 'query_error' with CANCELLED_FAILURE_RUN_COUNT '$cancelled_failure_run_count' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # every pair check above rejects): a measured cancelled_failure_status
+  # pins what the arm's action leg may say, because the workflow
+  # writes cancelled_failure_action on the exit path its measurement
+  # selected - a clean window only reaches the arm that filed nothing
+  # (none), a detected window always reaches a filing arm (never
+  # none: the arm that measured a detected window and did nothing
+  # about it is the invisible-action shape this leg exists to
+  # prevent), and a query_error status never reached a filing branch
+  # (the arm died before acting, so only unknown can describe it).
+  # An unknown status keeps any action (the unbound-measurement
+  # case), the same one-sided rule every pair check carries.
+  if [ "$cancelled_failure_status" = "clean" ]; then
+    case "$cancelled_failure_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean CANCELLED_FAILURE_STATUS requires CANCELLED_FAILURE_ACTION none (got '${cancelled_failure_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$cancelled_failure_status" = "detected" ]; then
+    case "$cancelled_failure_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a detected CANCELLED_FAILURE_STATUS requires a filing CANCELLED_FAILURE_ACTION, not none (got '${cancelled_failure_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$cancelled_failure_status" = "query_error" ] && [ "$cancelled_failure_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error CANCELLED_FAILURE_STATUS requires the CANCELLED_FAILURE_ACTION literal unknown (got '${cancelled_failure_action}')" >&2
+    exit 1
+  fi
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
@@ -1036,6 +1187,9 @@
     stuck_inprogress_status:str="${stuck_inprogress_status}" \
     stuck_inprogress_run_count:str="${stuck_inprogress_run_count}" \
     stuck_inprogress_action:str="${stuck_inprogress_action}" \
+    cancelled_failure_status:str="${cancelled_failure_status}" \
+    cancelled_failure_run_count:str="${cancelled_failure_run_count}" \
+    cancelled_failure_action:str="${cancelled_failure_action}" \
     window_hours="${WINDOW_HOURS:-24}" \
     action:str="${CANARY_ACTION:-unknown}"
   # A query_error (or an unexpected status value) must not read as a
@@ -1070,6 +1224,9 @@
     exit_code=1
   fi
   if [ "$stuck_inprogress_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$cancelled_failure_status" = "query_error" ]; then
     exit_code=1
   fi
   exit "$exit_code"

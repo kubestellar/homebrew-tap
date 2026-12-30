@@ -630,3 +630,55 @@
    stuck in the same window is a GitHub-side incident, not a tap
    defect; corroborate before changing anything (the same rule the
    correlated-burst section carries).
+25. For a `Workflow failure: cancelled main run hiding a failing job`
+   tracker (the twin-push blind-spot class, issue
+   [#1266](https://github.com/kubestellar/homebrew-tap/issues/1266)):
+   a `main` push whose CI job failed ended its run-level conclusion
+   `cancelled`, so every conclusion-based detector stayed quiet
+   while the failing job's own check-run on the commit reads
+   `failure` - a human browsing the commit sees a red X nothing
+   filed about. The recurring source is the stable-release twin
+   push: `goreleaserbot` pushes the two lockstep formulae
+   (`kc-agent`, `kubestellar-ops`/`kubestellar-deploy`) as two
+   separate commits about two seconds apart, the second push lands
+   inside the first run's window, and the shared
+   `${{ github.workflow }}-${{ github.ref }}` concurrency group (the
+   #869 fix working as designed - it exists to stop duplicate
+   analyses on superseded heads) cancels the first run mid-flight
+   while its jobs' verdicts stand. The detector is the tested
+   `cancelled-failure-count` mode of
+   `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.stuck.sh`'s cf1-cf10 section
+   regression-tests it): it counts completed runs on `main` whose
+   run-level conclusion is `cancelled` while any of their jobs
+   concluded `failure`, with the job-level read as the discriminator
+   - a cancelled run with zero failing jobs is the legitimate
+   merge-train cancel the mode deliberately does not count. The mode
+   is invoked by the canary's `Check for cancelled-but-failing main
+   runs` step (the same capture-then-branch, dedup and record-legs
+   shape the stuck steps use): a non-zero count files the
+   `Workflow failure: cancelled main run hiding a failing job`
+   tracker this step triages, and the record legs to read are
+   `cancelled_failure_status`/`cancelled_failure_run_count`/
+   `cancelled_failure_action` in the canary's `CANARY_SUMMARY` line
+   (the `query_error` polarity that never reads as a fake zero). The
+   by-hand count remains valid between canary runs:
+   `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh cancelled-failure-count`
+   (a non-zero count is the alarm). Triage, in order: read the tip
+   commit's own run first (`gh api "repos/$REPOSITORY/actions/runs?branch=main&per_page=5" --jq '.workflow_runs[] | [.id, .name, .conclusion, .head_sha[0:8], .created_at] | @tsv'`
+   - the twin-push intermediate's verdict lives in the SECOND
+   push's run, which is the one that completed); verify the second
+   push arrived (`git log --oneline origin/main | head` - two
+   formula bumps about two seconds apart); if it did, the state is
+   the 2-second intermediate and the tip commit's own run is the
+   verdict to read - green means the release channel is healthy and
+   the tracker closes as resolved-by-supersession, the same
+   expectation the redundant-version signature carries; if it did
+   not, that is the stuck-tail case and the fix is the missing
+   formula bump (the `test_console_quickstart_tag_matches_kc_agent_formula_tag`
+   drift class, step 12's repair half: `python3
+   scripts/repin_quickstart_tag.py`). Do not change the concurrency
+   group (it is the #869 fix) and do not file upstream against
+   `goreleaserbot`'s two-commit push shape without an owner's call -
+   both are out of scope for this triage step, and the issue body
+   records why.

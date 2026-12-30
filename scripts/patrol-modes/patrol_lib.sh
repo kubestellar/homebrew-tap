@@ -327,6 +327,40 @@ STRANDED_CHECK_DEFAULT_WINDOW_HOURS=26
 # walks' bounds can move independently.
 STRANDED_CHECK_MAX_PAGES=10
 
+# The default window for cancelled-failure-count, in hours. 26h mirrors
+# the other window modes' slightly-more-than-a-day shape so a daily
+# patrol never misses a straddling window, and is deliberately a
+# SEPARATE value from LOOKBACK_HOURS, STUCK_THRESHOLD_HOURS,
+# EVENT_CALLER_WINDOW_HOURS and STRANDED_CHECK_WINDOW_HOURS: this
+# class's lookback bounds its own question (which cancelled `main`
+# runs hid a failing job), and coupling it to another window would
+# widen or narrow one by moving another. Overridable via
+# CANCELLED_FAILURE_WINDOW_HOURS (validated by the same
+# malformed-value-fails-loudly contract the other windows carry:
+# non-numeric, zero and leading-zero values all refuse).
+CANCELLED_FAILURE_DEFAULT_WINDOW_HOURS=26
+
+# The page-walk bound for cancelled-failure-count's run walk: how many
+# pages of 100 raw cancelled main-branch runs the walk may fetch before
+# the cap exhaustion is fatal. The legitimate merge-train cancels plus
+# the twin-push intermediates keep the cancelled set on `main` in the
+# single digits per day, so 10 pages x 100 runs covers any real window
+# with the same headroom the other paged walks carry; beyond it the
+# mode fails loudly (never reports a truncated window as a clean one -
+# the #846 class's contract). A separate constant so the walks' bounds
+# can move independently.
+CANCELLED_FAILURE_MAX_PAGES=10
+
+# The page-walk bound for cancelled-failure-count's per-run job walk:
+# how many pages of 100 jobs one candidate run's jobs query may fetch
+# before the cap exhaustion is fatal. No workflow in this repository
+# runs anywhere near 1000 jobs (the busiest brew-ci gate carries a
+# handful), so 10 pages x 100 jobs is pure headroom; a run whose job
+# set exceeds it has not been read to its verdict, and an unread
+# verdict is fatal, never a clean one - the same truncation contract
+# the run walk carries one tier up.
+CANCELLED_FAILURE_MAX_JOB_PAGES=10
+
 # Fallback burst cutoff (ISO-8601, whole seconds UTC), used only when
 # neither the repository's Actions policy API nor POLICY_CUTOFF yields
 # an instant: the earliest activation instant recorded for the fleet's

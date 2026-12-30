@@ -164,9 +164,10 @@ event (the watch fires on it), but a canary that stops triggering
 entirely - disabled in the Actions UI, a `schedule:` block dropped in
 a refactor, GitHub's 60-day scheduled-workflow inactivity
 auto-disable - completes nothing, files nothing and reddens nothing,
-and all eight of its detector windows (alert-liveness,
+and all nine of its detector windows (alert-liveness,
 alert-failure, patrol-liveness, weekly-stale, stuck-queued,
-event-caller, stranded-check, stuck-inprogress) go quiet together. The canary cannot watch itself for this class (a dead
+event-caller, stranded-check, stuck-inprogress, cancelled-failure)
+go quiet together. The canary cannot watch itself for this class (a dead
 canary runs no step), and the alert workflow's `workflow_run` arm
 needs a completed run to fire. The tested script half has landed
 (issue [#1136](https://github.com/kubestellar/homebrew-tap/issues/1136)):
@@ -178,7 +179,7 @@ the watched file bound to `alert-canary.yml`: the count mode reads
 the canary's 24h run count through the Actions API's
 server-computed `total_count` (failed-query-is-fatal, so a dead
 query never reads as a quiet canary), and the body mode renders the
-alarm naming all eight windows that die with the canary, deduping onto
+alarm naming all nine windows that die with the canary, deduping onto
 the same `Workflow failure: Alert Workflow Canary` title the #926
 watch files. The wiring host is the `Check alert canary ran
 in last 24h` step in `startup-failure-patrol.yml` - the patrol, a
@@ -244,7 +245,7 @@ wording in the same change.
 
 Every canary run leaves a `CANARY_SUMMARY:` record in the
 `Emit canary CI-observability summary` step's log, and the record
-carries all eight detector windows the summary step wires (issue
+carries all nine detector windows the summary step wires (issue
 [#978](https://github.com/kubestellar/homebrew-tap/issues/978)):
 `status`/`run_count` (the alert-liveness window),
 `patrol_liveness`, the weekly tallies
@@ -255,28 +256,32 @@ legs (`stuck_status`/`stuck_run_count`), the event-caller legs
 (`event_caller_status`/`event_caller_run_count`/
 `event_caller_action`), the stranded-check legs
 (`stranded_check_status`/`stranded_check_run_count`/
-`stranded_check_action`) and the finished-jobs residue legs
+`stranded_check_action`), the finished-jobs residue legs
 (`stuck_inprogress_status`/`stuck_inprogress_run_count`/
-`stuck_inprogress_action`), each leg `unknown` when its
+`stuck_inprogress_action`) and the twin-push blind-spot legs
+(`cancelled_failure_status`/`cancelled_failure_run_count`/
+`cancelled_failure_action`), each leg `unknown` when its
 measurement is not bound — never a clean-looking value, so an absent
 leg reads as unmeasured, not as measured-clean. Reading the record
 when triaging a red canary run: `weekly_error` non-zero,
 `alert_failure_status: query_error`,
 `stuck_status: query_error`,
 `event_caller_status: query_error`,
-`stranded_check_status: query_error` or
-`stuck_inprogress_status: query_error` is a dead query on that leg (the
+`stranded_check_status: query_error`,
+`stuck_inprogress_status: query_error` or
+`cancelled_failure_status: query_error` is a dead query on that leg (the
 record's
 step re-surfaces it so an `if: always()` summary cannot wash a
 sibling step's red out); `weekly_stale` non-zero,
 `alert_failure_status: failing`,
 `stuck_status: stuck`,
 `event_caller_status: detected`,
-`stranded_check_status: stranded` or
-`stuck_inprogress_status: stuck` on a green job is the canary
+`stranded_check_status: stranded`,
+`stuck_inprogress_status: stuck` or
+`cancelled_failure_status: detected` on a green job is the canary
 working — the
 tracker the detected step filed is the alarm. **The summary step binds
-all twenty-four detector legs** (the workflow half of #978 and its
+all twenty-seven detector legs** (the workflow half of #978 and its
 successors: the weekly step writes its
 `$GITHUB_OUTPUT` tally, the stuck step captures `status=`/`count=`
 before its alarm branch, and the summary step's `env:` binds
@@ -286,8 +291,10 @@ the action legs `PATROL_LIVENESS_ACTION`/`STUCK_ACTION`/
 by #1066, #1030/#1039 and #1076, the event-caller legs
 `EVENT_CALLER_*` wired by #1112, the stranded-check legs
 `STRANDED_CHECK_*` wired by the `Check for stranded checks`
-step, and the stuck-inprogress legs `STUCK_INPROGRESS_*` wired by
-the `Check for stuck in_progress runs` step), so a leg
+step, the stuck-inprogress legs `STUCK_INPROGRESS_*` wired by
+the `Check for stuck in_progress runs` step, and the twin-push
+blind-spot legs `CANCELLED_FAILURE_*` wired by the
+`Check for cancelled-but-failing main runs` step), so a leg
 reading `unknown` means its step genuinely did not run in that
 invocation — visible, not silent.
 
@@ -567,6 +574,7 @@ check here before re-investigating from scratch.
 | `brew audit --strict` fails on exactly one formula with `` Stable: `version X.Y.Z` is redundant with version scanned from URL `` (no other finding) | `goreleaserbot`'s formula-bump commits always emit an explicit `version "X.Y.Z"` line. Homebrew's `redundant_version` strict-audit rule flags this whenever the tag is a plain semver (a stable release, e.g. `v0.9.15`) because the version is then also inferable from the download URL. It does **not** fire for nightly tags (e.g. `v0.9.15-nightly.20260920`), whose suffix isn't trivially URL-inferable — so this is specific to stable-version bump commits, confirmed recurring at [#426](https://github.com/kubestellar/homebrew-tap/issues/426) (`kc-agent` v0.3.41, 2026-09-13) and [#511](https://github.com/kubestellar/homebrew-tap/issues/511) (`kubestellar-deploy`, v0.9.15, 2026-09-20). | `brew audit --strict` is a lint, not an install check — `brew install`/`brew upgrade` are unaffected. In every observed case, main went green again within minutes once the next commit (usually a same-day nightly bump) superseded the flagged stable-version commit. **Confirm `main`'s current `Homebrew CI` run is green before closing** the auto-filed issue as resolved-by-supersession; do not treat it as a live incident once confirmed. The permanent fix (accepting a *sole* `redundant_version` finding as non-fatal in `scripts/brew_audit_all.sh`) landed in [#515](https://github.com/kubestellar/homebrew-tap/pull/515) (merged 2026-09-20) — the script now logs it as an `::warning::` and continues. If this signature re-appears on `main` after that date, look for a *regression* in the tolerance (e.g. an extra problem line alongside the redundant-version one, which is designed to still fail), not for an unfiled fix. |
 | `Validate Formulae` → `unit tests + drift check` fails `test_console_quickstart_tag_matches_kc_agent_formula_tag` with `` README quick-start pins ['vX.Y.Z'] but Formula/kc-agent.rb serves release tag vA.B.C `` | `goreleaserbot` repins `Formula/kc-agent.rb` automatically on every console stable release while nothing updates `README.md`'s quick-start pin — the drift class recorded in the [nightly-clobber postmortem](../../docs/postmortems/2026-01-29-nightly-clobber-stable-channel.md) and recurring at [#819](https://github.com/kubestellar/homebrew-tap/issues/819), [#834](https://github.com/kubestellar/homebrew-tap/pull/834), [#1001](https://github.com/kubestellar/homebrew-tap/issues/1001) and [#1150](https://github.com/kubestellar/homebrew-tap/issues/1150) (issue [1179](https://github.com/kubestellar/homebrew-tap/issues/1179) tracks the class). The drift test is the guard that makes the hand-edit mandatory — do not weaken it. | User installs are unaffected (`brew install kc-agent` reads the formula, not the README). Run the one-command repair half landed with #1179: `python3 scripts/repin_quickstart_tag.py` rewrites the README quick-start pin(s) to the tag the formula serves and prints a `REPIN_SUMMARY:` record (`--check` reports without editing). Open the repin as a PR citing the auto-filed issue, and close that issue on the green re-run of `Validate Formulae` on `main`. |
 | `Validate Formulae` → `unit tests + drift check` fails only `test_formula_test_block_readonly_invariants...test_test_block_chains_at_least_two_readonly_system_calls` for `kubestellar-deploy` and/or `kubestellar-ops` with `test do body has 1 read-only ... invocations, want at least 2` | Historically, `goreleaserbot`'s nightly formula-bump commits regenerated the whole `.rb` from a `brews[].test` template in [kubestellar-mcp `.goreleaser.yaml`](https://github.com/kubestellar/kubestellar-mcp/blob/main/.goreleaser.yaml) that only emitted `system bin/"<tool>", "version"`, wiping every in-tap re-add of the second `--help` call ([#532](https://github.com/kubestellar/homebrew-tap/pull/532), [#556](https://github.com/kubestellar/homebrew-tap/pull/556), [#564](https://github.com/kubestellar/homebrew-tap/pull/564), [#572](https://github.com/kubestellar/homebrew-tap/issues/572)). The upstream template was fixed in [kubestellar-mcp#1003](https://github.com/kubestellar/kubestellar-mcp/pull/1003) (merged 2026-09-26): the `brews[].test` block for both `kubestellar-ops` and `kubestellar-deploy` now chains `system bin/"<tool>", "version"` **and** `system bin/"<tool>", "--help"`. | Since the upstream fix, a fresh recurrence of this exact signature on `main` means the `brews[].test` block in `.goreleaser.yaml` regressed (either call dropped, or `goreleaserbot` is pushing from a pre-1003 branch) — verify [`.goreleaser.yaml`'s `brews:` section](https://github.com/kubestellar/kubestellar-mcp/blob/main/.goreleaser.yaml) still chains both calls before re-adding `--help` in the tap as a temporary patch, and do **not** weaken the invariant in `scripts/test_formula_test_block_readonly_invariants.py`. |
+| A `main` commit's CI shows a red X (`unit tests + drift check` = failure) while its workflow run reads `cancelled` and no issue was filed | The stable-release twin push: `goreleaserbot` pushes the two lockstep formulae as two separate commits about two seconds apart, and the second push lands inside the first run's window, so the shared `${{ github.workflow }}-${{ github.ref }}` concurrency group (the [#869](https://github.com/kubestellar/homebrew-tap/issues/869) fix working as designed) cancels the first run mid-flight while its jobs' verdicts stand. Recorded at v0.9.27 (run [49070710745](https://github.com/kubestellar/homebrew-tap/actions/runs/49070710745)), v0.9.28 (run [50584717228](https://github.com/kubestellar/homebrew-tap/actions/runs/50584717228)) and v0.9.29 (run [52061314961](https://github.com/kubestellar/homebrew-tap/actions/runs/52061314961)), all with the 5-assertion lockstep failure; issue [#1266](https://github.com/kubestellar/homebrew-tap/issues/1266) records the class and landed the detector. | Verify the second push arrived (`git log --oneline Formula/ | head` - two formula bumps about two seconds apart): if it did, the state is the 2-second intermediate and the tip commit's own run is the verdict to read (green means the release channel is healthy and the tracker closes as resolved-by-supersession); if it did not, that is the stuck-tail case and the fix is the missing formula bump (step 12's repair half, `python3 scripts/repin_quickstart_tag.py`). The cancelled-failure canary step now files the tracker automatically; the by-hand count is `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh cancelled-failure-count`. Do not change the concurrency group - it is the #869 fix. |
 | `Validate Formulae` → `unit tests + drift check` fails the file-size ratchet on exactly one or two rows with `file-size-ratchet: <path> is N lines, over its M-line ceiling` where N is the file's size on the merge commit of a PR that merged cleanly with green checks | A seed race between two same-day landings, not a regrowth the gate caught: the ratchet's manifest was seeded from a base commit ([#1216](https://github.com/kubestellar/homebrew-tap/pull/1216), seeded at `bf2f607`) while another PR merged minutes earlier and grew exactly the watched files ([#1223](https://github.com/kubestellar/homebrew-tap/pull/1223), merged 18 minutes before #1216, grew `scripts/notify-modes/canary-summary.sh` 838→926 and `scripts/test_workflow_failure_notify_canary_summary.sh` 1261→1370), so from the ratchet's own landing commit every battery run on `main` failed on rows no `main` commit ever satisfied. Each PR was green at its own head; only the combined `main` drifted. Confirmed live as [#1224](https://github.com/kubestellar/homebrew-tap/issues/1224) (runs [51741570990](https://github.com/kubestellar/homebrew-tap/actions/runs/51741570990) and [51749950985](https://github.com/kubestellar/homebrew-tap/actions/runs/51749950985)); the same class fired for the count-drift gate on its first wired day (#970/#991, one minute apart). | No user-facing impact (`brew install` reads `Formula/`, not the manifest); the red is the gate reporting a fact, not a broken install. Verify the race shape with `git show <seed-commit>:<path> \| wc -l` against the row's ceiling, then reseed the row to the landed `main` size with a provenance note in the manifest header — the shape [#1227](https://github.com/kubestellar/homebrew-tap/pull/1227) landed (rows to 926/1370). Do not raise a row without shrinking the file first and do not delete a row to quiet the gate (strict mode fails any unlisted file over the 800-line default ceiling). Follow [Immediate Triage step 22](./immediate_triage.md) for the full ladder; close the auto-filed tracker on the first green `Validate Formulae` run on `main`. |
 
 | `Validate Formulae` → `unit tests + drift check` fails only `test_startup_failure_patrol.list-runs.sh` (or another shell family part) on a dated-fixture assertion - `lookback-drop keeps fresh`, `now-anchored-window`, any `expected output to contain: <id>\t...\t2026-XX-XXT...` needle - with zero relevant commits on `main` in the window and the previous day's scheduled run green | A wall-clock-dependent fixture aging out of its lookback window overnight: the pre-#1232 `list-runs` mode computed its window bound from the raw wall clock (`date -u -d "<hours> hours ago"`) instead of the shared `now` clock, so the suite's 2026-12-05 fixtures needed the wall clock to stay within the 500h window the case asserted - its own test comment bounded freshness "for runs up to 2026-12-26", and the 07:47 UTC 2026-12-26 scheduled run ([#1232](https://github.com/kubestellar/homebrew-tap/issues/1232), run [51917501465](https://github.com/kubestellar/homebrew-tap/actions/runs/51917501465)) was the first past the boundary. Every sibling window mode (`event-caller-failure-count`, `stranded-check-count`) already anchored on `NOW`; `list-runs` was the outlier. | No user-facing impact (`brew install` reads `Formula/`, not the patrol suite); the red is the battery's own fixture expiring, not a product change. Fix per [Immediate Triage step 23](./immediate_triage.md): pin the clock (`NOW="<fixture day> <time> UTC"`) with the mode anchored on the shared `now` clock, plus the anchoring regression case (a pinned PAST clock with a narrow window) so a quiet revert to the wall clock fails immediately. Never bump `LOOKBACK_HOURS` to push the fuse out and never delete the failing case. Close the tracker on the first green `Validate Formulae` run on `main`. |
