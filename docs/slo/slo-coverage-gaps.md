@@ -114,6 +114,16 @@
   API calls in the same run) resolves each of the four files' verdict
   and files or comments on a deduplicated per-file tracker when the
   verdict is stale, so a canary run's log carries all four
+  `verdict=` lines. Since
+  [#1273](https://github.com/kubestellar/homebrew-tap/issues/1273) the
+  same step also watches the three daily-cron workflows
+  (`brew-ci.yml`, `validate-formulae.yml`, `stale.yml`) through the
+  mode's `PERIOD_HOURS`/`GRACE_HOURS` env at 24h + 36h — the
+  two-periods-at-most rule this table's weekly rows use, scaled to the
+  daily cadence — because a daily workflow that stops triggering is
+  invisible to the same `workflow_run` arm (zero events, zero signal)
+  and `brew-ci.yml`/`validate-formulae.yml` carry this repository's
+  artifact-drift detection; a canary run's log therefore carries seven
   `verdict=` lines.
 - **Formula currency** (the missed-update direction of channel
   integrity, issue

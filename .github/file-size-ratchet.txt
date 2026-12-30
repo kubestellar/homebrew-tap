@@ -69,7 +69,14 @@ docs/slo/slo-alert-layer-and-lint.md 430
 # wants the page back under 310 moves a concern group out in one PR
 # and lowers the row in the same change, the split move the header
 # describes.
-docs/slo/slo-coverage-gaps.md 366
+# Reseed note (issue #1273): the weekly-liveness entry's daily-three
+# widening (three daily-cron workflows joining the weekly four at a
+# 24h + 36h cadence) grows the coverage-gaps page past the 366 seed.
+# The growth is this landing's own reviewed work (a widened coverage
+# claim inside an existing entry, not regrowth of split bulk), so the
+# row reseeds to the landed size the same way #1257's did; the
+# only-tightens contract is unaffected.
+docs/slo/slo-coverage-gaps.md 376
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 954

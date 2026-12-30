@@ -79,6 +79,18 @@ RUNBOOK_PENDING_RE = reflow_safe(
 # workflows an operator happens to remember.
 WEEKLY_FILES = ("codeql.yml", "scorecard.yml", "fuzz.yml", "actionlint.yml")
 
+# The three daily-cron workflow files the same step watches since
+# #1273 at a 24h period + 36h grace: brew-ci.yml and validate-formulae.yml
+# carry the tap's artifact-drift detection, and stale.yml is the same
+# blind class (a stopped daily cron produces zero workflow_run events).
+DAILY_FILES = ("brew-ci.yml", "validate-formulae.yml", "stale.yml")
+
+# The loop-entry shape the wiring step's run block must carry for every
+# watched file once #1273's widening is in: one '<file> <period>
+# <grace>' triple per line, quoted, so the per-file cadence table cannot
+# silently lose a row or fall back to a period-less loop.
+_LOOP_ENTRY_RE = re.compile(r"^\s*'([a-z0-9-]+\.yml) (\d+) (\d+)'", re.M)
+
 
 class WeeklyStaleWiringDocDriftTests(unittest.TestCase):
     @classmethod
@@ -179,6 +191,66 @@ class WeeklyStaleWiringDocDriftTests(unittest.TestCase):
             "scripts/test_workflow_failure_notify_weekly_stale.sh; the "
             "weekly-liveness paragraph must keep the suite reference",
         )
+
+    def test_wiring_step_watches_the_daily_three(self):
+        # #1273's widening: the loop must carry a '<file> <period>
+        # <grace>' entry for every daily-cron workflow too, so a
+        # stopped daily cron (brew-ci.yml's artifact-drift catch-all
+        # above all) cannot go dark with every alert green. The
+        # coverage claim in both docs names the daily three, and the
+        # wiring must not shrink below what the docs teach.
+        if not self.wired:
+            self.skipTest("weekly-stale not wired; the daily widening rides the wiring")
+        entries = {
+            m.group(1): (m.group(2), m.group(3))
+            for m in _LOOP_ENTRY_RE.finditer(self.canary_text)
+        }
+        for wf in DAILY_FILES:
+            self.assertIn(
+                wf,
+                entries,
+                f"alert-canary.yml's weekly-stale loop carries no '{wf}' "
+                "entry: the daily-cron workflows are part of the "
+                "liveness coverage #1273 widened the step to (24h period "
+                "+ 36h grace)",
+            )
+        for wf in DAILY_FILES:
+            self.assertEqual(
+                entries.get(wf),
+                ("24", "36"),
+                f"alert-canary.yml's '{wf}' loop entry carries period/grace "
+                f"{entries.get(wf)!r} instead of ('24', '36'): the daily "
+                "cadence's two-periods-at-most rule (one missed or "
+                "jitter-delayed slot quiet, two pages) is what the docs "
+                "teach for the daily three",
+            )
+        for wf in WEEKLY_FILES:
+            self.assertEqual(
+                entries.get(wf),
+                ("168", "60"),
+                f"alert-canary.yml's '{wf}' loop entry carries period/grace "
+                f"{entries.get(wf)!r} instead of ('168', '60'): the weekly "
+                "four keep the landed cadence (168h period + 60h grace) "
+                "#877 wired",
+            )
+
+    def test_docs_name_the_daily_three(self):
+        # The other direction of the #1273 widening: both docs must
+        # keep naming the daily three beside the weekly four, so the
+        # coverage claim cannot silently shrink back to the weekly set.
+        for name, text in (
+            ("docs/slo.md", self.slo_text),
+            ("runbook", self.runbook_text),
+        ):
+            with self.subTest(doc=name):
+                for wf in DAILY_FILES:
+                    self.assertIn(
+                        wf,
+                        text,
+                        f"{name} no longer names {wf}; the daily-cron "
+                        "liveness coverage (#1273) must keep the "
+                        "three-workflow list in both documents",
+                    )
 
 
 if __name__ == "__main__":

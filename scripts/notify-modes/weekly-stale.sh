@@ -57,7 +57,10 @@
 # alarm classes in one thread.
 
   # Weekly-workflow liveness (the four weekly-cron workflows the
-  # workflow_run alert cannot see a non-arrival of): same
+  # workflow_run alert cannot see a non-arrival of; since issue #1273
+  # the same mode also serves the three daily-cron workflows at a
+  # 24h + 36h period/grace, so the mode's cadence is caller-supplied
+  # and this body stays cadence-free): same
   # single-verdict-line and failed-query-is-fatal contracts as
   # canary-run-count/patrol-canary-run-count. Every comment in those
   # arms about the false-alarm branch and the single-line contract

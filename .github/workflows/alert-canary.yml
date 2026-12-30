@@ -299,22 +299,27 @@ jobs:
         # step's own exit contract is unchanged.
         if: always()
         id: weekly
-        # Weekly-liveness half (#877's wiring, issue #971): four
-        # workflows run on a weekly cron (codeql.yml Mon 04:00,
-        # scorecard.yml Mon 06:00, fuzz.yml Mon 08:00, actionlint.yml
-        # Mon 12:00), and the scheduled-workflow-failure alert fires
-        # only on workflow_run completed events, so a weekly workflow
+        # Weekly-liveness half (#877's wiring, issue #971; widened to
+        # the daily three by issue #1273): four workflows run on a
+        # weekly cron (codeql.yml Mon 04:00, scorecard.yml Mon 06:00,
+        # fuzz.yml Mon 08:00, actionlint.yml Mon 12:00) and three on a
+        # daily cron (brew-ci.yml 06:17, validate-formulae.yml 07:43,
+        # stale.yml 00:00), and the scheduled-workflow-failure alert
+        # fires only on workflow_run completed events, so any of them
         # that stops triggering entirely produces zero events and no
         # signal anywhere. Each file gets its own fresh/stale verdict
-        # through the tested weekly-stale mode (period 168h + 60h
-        # grace: a missed cron slot plus GitHub's schedule jitter
-        # must not file an issue, two missed slots must), and a stale
-        # verdict files the same deduplicated workflow-failure issue
-        # shape the liveness steps above use - one tracker per
-        # weekly file, so four stale workflows stay four distinct
-        # alarms. A failed query reds the job (exit 1, never a
-        # verdict), the failed-query-is-fatal contract every mode
-        # here carries.
+        # through the tested weekly-stale mode with a per-file period
+        # table (the weekly four keep 168h + 60h grace: a missed cron
+        # slot plus GitHub's schedule jitter must not file an issue,
+        # two missed slots must; the daily three use 24h + 36h - the
+        # same two-periods-at-most rule the console-kb
+        # scheduled-staleness table uses, so one missed or
+        # jitter-delayed daily slot stays quiet and two page), and a
+        # stale verdict files the same deduplicated workflow-failure
+        # issue shape the liveness steps above use - one tracker per
+        # file, so seven stale workflows stay seven distinct alarms.
+        # A failed query reds the job (exit 1, never a verdict), the
+        # failed-query-is-fatal contract every mode here carries.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
@@ -323,21 +328,39 @@ jobs:
         run: |
           set -uo pipefail
           failed=0
-          # WEEKLY_FILE is exported once per iteration, before the
-          # verdict query: weekly-stale's `require WEEKLY_FILE` reads
-          # the environment, and the shell `for` loop variable alone
-          # does not reach a subprocess. #972's wiring learned this on
-          # the first scheduled run (run 48943069796): the query
-          # refused four times with `missing required env var
-          # WEEKLY_FILE`, the `|| { failed=1; continue; }` arm red the
-          # job for all four weekly files, and the alert workflow
-          # filed the canary tracker (#983) before a single verdict
-          # had been resolved.
+          # WEEKLY_FILE, PERIOD_HOURS and GRACE_HOURS are exported once
+          # per iteration, before the verdict query: weekly-stale's
+          # `require WEEKLY_FILE` reads the environment, and the shell
+          # `for` loop variable alone does not reach a subprocess.
+          # #972's wiring learned this on the first scheduled run (run
+          # 48943069796): the query refused four times with `missing
+          # required env var WEEKLY_FILE`, the `|| { failed=1;
+          # continue; }` arm red the job for all four weekly files, and
+          # the alert workflow filed the canary tracker (#983) before a
+          # single verdict had been resolved. PERIOD_HOURS and
+          # GRACE_HOURS ride the same export because the loop now walks
+          # two cadences (issue #1273): the entries carry
+          # '<file> <period> <grace>' triples, split with parameter
+          # expansion so no extra subprocess or array dependency joins
+          # the loop, and the env does not leak past it (the trailing
+          # unset) so a later step reading PERIOD_HOURS sees nothing
+          # this loop set.
           weekly_fresh=0
           weekly_stale=0
           weekly_error=0
-          for WEEKLY_FILE in codeql.yml scorecard.yml fuzz.yml actionlint.yml; do
-            export WEEKLY_FILE
+          for entry in \
+            'codeql.yml 168 60' \
+            'scorecard.yml 168 60' \
+            'fuzz.yml 168 60' \
+            'actionlint.yml 168 60' \
+            'brew-ci.yml 24 36' \
+            'validate-formulae.yml 24 36' \
+            'stale.yml 24 36'; do
+            WEEKLY_FILE="${entry%% *}"
+            REST="${entry#* }"
+            PERIOD_HOURS="${REST%% *}"
+            GRACE_HOURS="${REST##* }"
+            export WEEKLY_FILE PERIOD_HOURS GRACE_HOURS
             VERDICT=$(scripts/workflow_failure_notify.sh weekly-stale) || {
               failed=1
               weekly_error=$((weekly_error + 1))
@@ -400,6 +423,12 @@ jobs:
                 ;;
             esac
           done
+          # The per-iteration period/grace env does not leak into any
+          # step after this one (issue #1273): the loop set it for the
+          # mode's read, and a later step re-reading PERIOD_HOURS would
+          # otherwise inherit the last entry's 24/36 rather than
+          # nothing.
+          unset PERIOD_HOURS GRACE_HOURS
           # The record's weekly legs (#978's workflow half): the tallies
           # are written once after the loop, so a dead query still
           # writes its tally (error >= 1) and the canary-summary mode's
