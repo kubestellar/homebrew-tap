@@ -13,7 +13,7 @@
 # failure), so a canary that stops triggering entirely (Actions-UI
 # disable, a `schedule:` block dropped in a refactor, GitHub's 60-day
 # inactivity auto-disable) produces zero events and zero signal
-# anywhere, and all six detector windows go quiet together. The planned
+# anywhere, and all nine detector windows go quiet together. The planned
 # fix is a `Check alert canary ran in last 24h` step in
 # startup-failure-patrol.yml (the patrol, a different daily scheduled
 # workflow, so the observation is loop-free by construction: an
@@ -53,7 +53,7 @@
 #        variable (a step that sets either sibling name and forgets to
 #        switch must fail, not silently count the wrong workflow).
 #   canary-liveness-body:
-#     8. the body names the canary file (backtick-quoted), the six
+#     8. the body names the canary file (backtick-quoted), the nine
 #        detector windows that die with it, the workflows URL built
 #        from REPOSITORY + CANARY_FILE, the runbook link, and the
 #        patrol run URL — so a future edit can't silently drop one of
@@ -305,6 +305,8 @@ assert_contains "canary liveness-body base windows list" "$output" \
   'every window the canary checks is unwatched'
 assert_contains "canary liveness-body base detector windows" "$output" \
   'patrol-liveness'
+assert_contains "canary liveness-body base ninth window named" "$output" \
+  'cancelled-failure'
 assert_contains "canary liveness-body base workflows url" "$output" \
   'https://github.com/kubestellar/homebrew-tap/actions/workflows/alert-canary.yml'
 assert_contains "canary liveness-body base runbook link" "$output" \

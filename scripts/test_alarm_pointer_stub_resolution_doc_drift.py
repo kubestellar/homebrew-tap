@@ -126,6 +126,26 @@ POINTER_SPECS = (
         ),
         "mode_marker": "stuck-inprogress-count",
     },
+    {
+        # The cancelled-failure pointer (issue #1266's workflow
+        # half): the twin-push blind-spot class, the 25th numbered
+        # step - the fifth member of the pointer family, added with
+        # the step that carries it.
+        "key": "twin-push blind-spot",
+        "pointer": (
+            "See runbooks/scheduled-workflow-failure.md, the "
+            "twin-push blind-spot section."
+        ),
+        "step_word": "25th",
+        "class_sentence": (
+            "For a `Workflow failure: cancelled main run hiding a "
+            "failing job` tracker (the twin-push blind-spot class, "
+            "issue [#1266](https://github.com/kubestellar/"
+            "homebrew-tap/issues/1266)): a `main` push whose CI "
+            "job failed ended its run-level conclusion `cancelled`"
+        ),
+        "mode_marker": "cancelled-failure-count",
+    },
 )
 
 

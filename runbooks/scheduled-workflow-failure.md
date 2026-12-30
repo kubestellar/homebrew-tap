@@ -40,3 +40,10 @@ The historical anchor links into this file resolve on the split pages:
   Immediate Triage page:
   [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
   its 24th numbered step.
+- the twin-push blind-spot class section (the twin-push
+  blind-spot alarm body's pointer, "See
+  runbooks/scheduled-workflow-failure.md, the twin-push blind-spot
+  section.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 25th numbered step.

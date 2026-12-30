@@ -14,11 +14,11 @@ any remote branch. The repository's squash setting
 closed the issue that carried the step's exact-replacement spec at
 13:30:46Z, one minute after the merge. The modes are now invoked by
 nothing: the gap they were built to close (a canary that stops
-triggering entirely takes all eight of its detector windows quiet at
+triggering entirely takes all nine of its detector windows quiet at
 once - alert-liveness, alert-failure, patrol-liveness, weekly-stale,
-stuck-queued, event-caller, stranded-check and stuck-inprogress,
-the same enumeration the canary-liveness-body alarm carries) is
-detectable only by the by-hand form both docs document.
+stuck-queued, event-caller, stranded-check, stuck-inprogress and
+cancelled-failure, the same enumeration the canary-liveness-body alarm
+carries) is detectable only by the by-hand form both docs document.
 
 This is the same reading that costs the most during a recurrence:
 ``docs/slo.md`` says the wiring host is "a ``Check alert canary ran in
