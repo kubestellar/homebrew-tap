@@ -59,7 +59,15 @@ scripts/notify-modes/canary-summary.sh 1232
 scripts/check_canary_summary_legs.py 805
 docs/slo/README.md 160
 docs/slo/slo-core-targets.md 160
-docs/slo/slo-structured-records.md 210
+# Reseed note (issue #1277): the changelog-fold record's entry (the
+# CHANGELOG_FOLD_SUMMARY bullet the fold gate's landing adds) grows the
+# structured-records page past the 210 seed the #1256 split set. The
+# growth is this landing's own reviewed work (a new sibling-record
+# entry in the page's per-gate list, not regrowth of split bulk), so
+# the row reseeds to the landed size the same way the coverage-gaps
+# page's rows did for #1257/#1273/#1266; the only-tightens contract is
+# unaffected.
+docs/slo/slo-structured-records.md 243
 docs/slo/slo-patrol-canary-records.md 360
 docs/slo/slo-alert-layer-and-lint.md 430
 # Reseed note (issue #1257): the coverage-gaps page's 310 seed (the

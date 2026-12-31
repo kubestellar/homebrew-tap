@@ -208,3 +208,36 @@
   ratchet-caused battery failure read in `RUN_SHELL_TESTS_SUMMARY` as
   `status:"fail"` with `fail:0`, indistinguishable from a suite
   failure without downloading the raw log.
+- **Formula drift health** also has a structured-summary record for the
+  `validate-formulae.yml` "Check changelog fragments are folded" step:
+  `scripts/assemble_changelog.py` (the #1003 fold consumer) now emits a
+  bounded `CHANGELOG_FOLD_SUMMARY:` line
+  (status/fragments/folded/check — no exporter, no external data flow)
+  on every post-argument exit path via `scripts/lib_emit_summary.py`
+  (the Python owner of the shared `'<PREFIX>: {json}'` contract, the
+  same emitter `coverage_gate.py`, `check_formula_currency.py` and
+  `repin_quickstart_tag.py` use from inside the same job), closing the
+  #828/#1230 class one gate later
+  ([#1277](https://github.com/kubestellar/homebrew-tap/issues/1277)):
+  before this, the fold gate was the one gate in `unit tests + drift
+  check` with no structured record, so a drift red (a PR landing
+  fragments without folding them) read in the job log as ten green
+  sibling records and one free-text `changelog drift: N unconsumed
+  fragment(s)` stderr line - a responder opening the auto-filed
+  `Workflow failure: Validate Formulae` tracker had to download the
+  raw log to learn even how many fragments sat unconsumed. The
+  `status` vocabulary is six members (`pass` the `--check` drift-free
+  verdict and the `--dry-run` plan, `drift` the drift verdict, `clean`
+  the empty-directory short-circuit, `fragment_error` and
+  `no_changelog` the two refusals, `ok` the by-hand fold that wrote),
+  `fragments` is the unconsumed-fragment count the drift verdict
+  names, `folded` is the bullet count the fold path reports (`null`
+  on the `--check` arms, which write nothing), and `check` is
+  true/false for whether the CI `--check` mode ran. The usage-error
+  exit-2 path (argparse's own refusal) carries no record, the same
+  rule the file-size ratchet holds. The record's regression coverage
+  lives in `scripts/test_assemble_changelog.py` (every exit arm pins
+  the exact line) and
+  `scripts/test_assemble_changelog_record_doc_drift.py` (both responder
+  surfaces held to the emission in both directions, the wiring-family
+  shape).

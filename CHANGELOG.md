@@ -1463,6 +1463,42 @@ drift directions before landing.
 - The hot-file size ratchet's strict walk now scans `docs/` beside `scripts/` and `runbooks/`, and `.github/file-size-ratchet.txt` gains a `docs/slo.md 1550` row: the file was the repository's hottest doc (1550 lines, 100+ commits in its history, 26 landings in the 12 days before the row) while no size bound watched `docs/`, so the next split-regrow cycle there was invisible to CI exactly the way the pre-#1213 patrol suite was. The walk extension and the row seed landed together, the regression suite gains a docs-fixture strict arm (an unlisted over-800 doc fails, a listed one passes), and the doc-drift suite pins both halves in both directions.
 - `.github/workflows/alert-canary.yml` (issue #1251's workflow half): the canary gains a `Check for stuck in_progress runs` step, the alarm the tested `stuck-inprogress-count` mode landed without - the finished-jobs residue class (a run whose jobs completed while the run-level record never closed) held no detector, and the script half's lane could not push workflow files, so the mode landed script-first. The step follows the stuck-queued shape exactly: capture-then-branch read (the dead-query arm writes `status=query_error` before its exit 1, so the record never reads the dead state as `unknown`), a clean window exits 0 with `stuck_inprogress_action=none`, a detected window dedups onto the stable `Workflow failure: run stuck in_progress after its jobs completed` title through the tested `file-alarm` mode and exits 1 with the filing action recorded. The `CANARY_SUMMARY` record gains the three `stuck_inprogress_*` legs (the canary-summary mode's vocabulary, status/count and status/action coherence guards, case 22 of its suite), the summary step binds them, and both docs' window/leg integers move to eight/twenty-four; the census gate's family map keys the new `STUCK_INPROGRESS` prefix ahead of `STUCK`. The wiring drift suite, the docstring site, the runbook's 24th triage step and the redirect-stub resolver all flip to the wired state in the same change, and `scripts/test_alarm_pointer_stub_resolution_doc_drift.py` gains the fourth pointer spec row. The canary-liveness body's window enumeration, stale at six since the stranded-check landing, is corrected to the eight windows it renders today. The canary-summary pair's file-size-ratchet rows reseed to the landed sizes (the growth is this landing's own new leg family, the #1224 reseed shape; the only-tightens contract is unaffected). The `docs/slo.md` entry stays line-neutral at its 1550-line ceiling per the #1251 deferral: the record's enumerations and integers moved in place, the class's coverage narrative stays single-sourced in the runbook step.
 - Added the `cancelled-failure-count` mode of `scripts/startup_failure_patrol.sh` and its `Check for cancelled-but-failing main runs` step in `alert-canary.yml` (issue #1266): a `main` push whose CI job failed can end its run `cancelled`, and no detector could see that combination - every stable `kubestellar-mcp` release produced one silently. The canary now counts cancelled `main` runs hiding a failing job (the job-level read excludes legitimate merge-train cancels), files a tracker on a detected window, and the `CANARY_SUMMARY` record carries the `cancelled_failure_*` legs. The runbook gained the twin-push triage step (25th) and the Known Recurring Failure Signatures row for the goreleaserbot two-commit push shape. Both coverage docs' record enumerations name the new window (the integer moved to nine with the sweep; the review pass extended the enumeration and both triage-reading polarity lists that follow it, the #1251 sibling's shape), and the same review pass widened the three comment-count surfaces its own ninth window staled (the patrol workflow's canary-liveness step comment to nine, the alarm-pointer suite docstring to the five alarm bodies and four POINTER_SPECS rows, and the canary-summary suite's 21i marker naming the record's unbound ninth) rather than deferring them - the follow-up deferral initially recorded here pointed at issue #1268, which #1272 had already closed completed at this PR's merge-base, so nothing would have tracked the fix.
+- `scripts/assemble_changelog.py` (the `Check changelog fragments are
+  folded` step of `validate-formulae.yml`, the #1003 fold consumer)
+  now emits a bounded `CHANGELOG_FOLD_SUMMARY:` record
+  (status/fragments/folded/check) through `scripts/lib_emit_summary.py`
+  (the Python owner of the shared `'<PREFIX>: {json}'` wire contract,
+  #581) on every post-argument exit path, closing the #828/#1230 class
+  one gate later (issue
+  [#1277](https://github.com/kubestellar/homebrew-tap/issues/1277)):
+  the gate was the one gate in `unit tests + drift check` whose verdict
+  left no structured record, so a drift red (a PR landing fragments
+  without folding them) read in the job log as ten green sibling
+  records and one free-text `changelog drift: N unconsumed
+  fragment(s)` stderr line - a responder opening the auto-filed
+  `Workflow failure: Validate Formulae` tracker had to download the
+  raw log to learn even how many fragments sat unconsumed. The
+  `status` vocabulary is six members (`pass`, `drift`, `clean`,
+  `fragment_error`, `no_changelog`, `ok`), `fragments` is the
+  unconsumed-fragment count the drift verdict names, `folded` is the
+  bullet count the fold path reports (`null` on the `--check` arms,
+  which write nothing), and `check` is true/false for whether the CI
+  `--check` mode ran (the string shape the bash twin's `strict` leg
+  carries). The usage-error exit-2 path carries no record, the same
+  rule the file-size ratchet holds. Regression coverage:
+  `scripts/test_assemble_changelog.py` pins the exact record on every
+  exit arm (clean, drift, duplicates-only drift, check-pass, dry-run,
+  fold-ok, both refusals, and the usage exit emitting nothing;
+  red-first verified: nine record tests fail on the pre-fix tree),
+  and the new
+  `scripts/test_assemble_changelog_record_doc_drift.py` (14 tests)
+  holds both responder surfaces - `docs/slo/slo-structured-records.md`'s
+  Formula-drift-health bullet (reseeded past its 210 ceiling with a
+  manifest provenance note) and the failure runbook's new "Immediate
+  Triage" step 26 - to the emission in both directions, the
+  wiring-family shape. CONTRIBUTING's suite count moves 1403 -> 1426
+  and the local-gates section documents the record both CLI forms
+  print.
 
 ### Changed
 - `runbooks/scheduled-workflow-failure.md`'s Closing the Loop section

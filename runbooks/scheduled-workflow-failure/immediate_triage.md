@@ -682,3 +682,34 @@
    `goreleaserbot`'s two-commit push shape without an owner's call -
    both are out of scope for this triage step, and the issue body
    records why.
+26. For a `Workflow failure: Validate Formulae` tracker whose failed
+   run's log carries `changelog drift: N unconsumed fragment(s) in
+   changelog.d/` (the `Check changelog fragments are folded` step of
+   `validate-formulae.yml`, the #1003 fold consumer's `--check` mode):
+   a PR landed one or more `changelog.d/` fragments without folding
+   them into `CHANGELOG.md`'s `[Unreleased]` section in the same PR -
+   the fragment-per-PR convention CONTRIBUTING.md's "Changelog
+   fragments" section states, with this gate as its consumer half.
+   The step's structured record is the `CHANGELOG_FOLD_SUMMARY:` line
+   (status/fragments/folded/check via
+   `scripts/lib_emit_summary.py`, emitted on every post-argument exit
+   path): grep it in the job log to read the verdict and the
+   unconsumed-fragment count before opening the raw `::error::`-adjacent
+   stderr - `status:"drift"` with `fragments:N` is this gate
+   reddening the job (a battery failure whose every sibling record
+   reads green), `status:"clean"` is the empty-directory
+   short-circuit a green run reports, and `status:"fragment_error"`
+   or `status:"no_changelog"` name a malformed fragment (the stderr
+   line names the file) or a missing `CHANGELOG.md` - structural
+   breaks the by-hand fold must not paper over. The remedy is the
+   mechanical fold the drift message itself states: `python3
+   scripts/assemble_changelog.py` writes the bullets into
+   `[Unreleased]`, consumes the fragments, and emits its own
+   `status:"ok"` record; commit the fold (and nothing else) as the
+   PR that un-reddens `main`, then close the tracker on the first
+   green `Validate Formulae` run. Do NOT delete the fragments to
+   quiet the gate (the changelog record is the tap's own curated
+   history; deleting an unwritten bullet loses it) and do NOT
+   hand-edit `CHANGELOG.md` instead of running the fold (the fold's
+   duplicate-skip keeps a re-run idempotent; a hand edit bypasses
+   the parse that names a malformed fragment).

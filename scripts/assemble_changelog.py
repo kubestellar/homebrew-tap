@@ -53,6 +53,38 @@ Usage::
 
 Exit codes: 0 ok / drift-free, 1 malformed fragment or drift, 2 usage
 error.
+
+Output: one bounded ``CHANGELOG_FOLD_SUMMARY:`` record line via
+``scripts/lib_emit_summary.py``'s ``emit_ci_summary`` (the Python owner
+of the shared ``'<PREFIX>: {json}'`` wire contract, #581 - the same
+emitter ``coverage_gate.py``, ``check_formula_currency.py`` and
+``repin_quickstart_tag.py`` already use from inside the same
+``unit tests + drift check`` job) on every post-argument exit path of
+``main()``. Fields: ``status`` (a six-member vocabulary - ``pass`` the
+``--check`` drift-free verdict and the ``--dry-run`` plan, ``drift``
+the drift verdict, ``clean`` the empty-directory short-circuit,
+``fragment_error`` the malformed-fragment refusal, ``no_changelog`` the
+missing-CHANGELOG.md refusal, ``ok`` the by-hand fold that wrote),
+``fragments`` (the unconsumed-fragment count the drift verdict names,
+always the count the walk was handed - never null, because every arm
+that reaches an emission has counted the directory), ``folded`` (the
+bullet count the fold path reports, ``null`` on the ``--check`` arms
+where nothing writes), and ``check`` (the string ``"true"``/``"false"``,
+whether the CI ``--check`` mode ran - the same mode leg
+``FILE_SIZE_RATCHET_SUMMARY``'s ``strict`` carries, and the string
+shape the bash twin renders it in: the shared Python owner rejects
+bools because the bash owner has no boolean type). The usage-error
+exit-2 path (argparse's own refusal) carries no record, the same rule
+the file-size ratchet holds: it names no manifest to report on. Before
+this, the gate was the one gate in that job whose verdict left no
+structured record (the #828/#1230 class, one gate later): a drift red
+read in the job log as ten green sibling records and one free-text
+stderr line, so a responder opening the auto-filed tracker had to
+download the raw log to learn even how many fragments sat unconsumed.
+Stdout/``$GITHUB_STEP_SUMMARY``-only: no exporter, metrics backend, or
+off-box data flow, and no unbounded label values (status is a
+six-member vocabulary; fragments/folded are integers or null; check
+is the string true/false).
 """
 from __future__ import annotations
 
@@ -60,10 +92,20 @@ import argparse
 import sys
 from pathlib import Path
 
+# Bare sibling import, the coverage_gate.py convention for a
+# workflow-invoked script: unittest discovery and the by-hand
+# ``python3 scripts/assemble_changelog.py`` form both resolve it
+# (discovery inserts scripts/ on sys.path; a directly-run script puts
+# its own directory at sys.path[0]).
+from lib_emit_summary import emit_ci_summary
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
 FRAGMENT_DIR = REPO_ROOT / "changelog.d"
 CHANGELOG_PATH = REPO_ROOT / "CHANGELOG.md"
+
+# The record's marker (the '<PREFIX>:' every *_SUMMARY line carries).
+SUMMARY_MARKER = "CHANGELOG_FOLD_SUMMARY"
 
 # Filename prefix -> CHANGELOG subsection, console's mapping.
 PREFIX_TO_SECTION: dict[str, str] = {
@@ -292,6 +334,17 @@ def main(argv: list[str] | None = None) -> int:
 
     fragments = list_fragments()
     if not fragments:
+        # The empty-directory short-circuit is its own verdict, not the
+        # drift-free one: --check over an empty directory and --check
+        # over a fully-consumed one print different lines today, and a
+        # responder reading the record can tell them apart the same way
+        # (the clean short-circuit is what a green CI run reports on a
+        # folded tree, the pass verdict what a re-run after the fold
+        # would report when fragments exist and none drift).
+        emit_ci_summary(
+            SUMMARY_MARKER,
+            {"status": "clean", "fragments": 0, "folded": None, "check": "true" if args.check else "false"},
+        )
         print("changelog.d/ has no fragments: nothing to fold")
         return 0
 
@@ -307,10 +360,23 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
         except FragmentError as err:
+            # The refusal verdict reports the fragment count it was
+            # handed, not zero: the parse died mid-walk, so how many
+            # files sat unconsumed is the measured quantity a responder
+            # needs (the same count the drift verdict carries). folded
+            # is unmeasured here - the fold never ran.
+            emit_ci_summary(
+                SUMMARY_MARKER,
+                {"status": "fragment_error", "fragments": len(fragments), "folded": None, "check": "true" if args.check else "false"},
+            )
             print(f"assemble-changelog: {err}", file=sys.stderr)
             return 1
 
     if not CHANGELOG_PATH.is_file():
+        emit_ci_summary(
+            SUMMARY_MARKER,
+            {"status": "no_changelog", "fragments": len(fragments), "folded": None, "check": "true" if args.check else "false"},
+        )
         print(
             f"assemble-changelog: {CHANGELOG_PATH} not found - the fold needs "
             "the CHANGELOG.md skeleton (#1003's option A)",
@@ -326,6 +392,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         if total_folded > 0 or duplicates > 0:
+            # The record is emitted before the stderr remedy line so
+            # the count a responder greps for exists even on the red
+            # path (the emit-then-exit rule every record in this
+            # family carries). fragments is the unconsumed count the
+            # free-text line names; folded is null because --check
+            # writes nothing - the bullet count it computed is not a
+            # fold that happened.
+            emit_ci_summary(
+                SUMMARY_MARKER,
+                {"status": "drift", "fragments": len(fragments), "folded": None, "check": "true"},
+            )
             print(
                 f"changelog drift: {len(fragments)} unconsumed fragment(s) in "
                 f"changelog.d/ ({per_section}{', duplicates: ' + str(duplicates) if duplicates else ''}). "
@@ -333,10 +410,27 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
+        # The check-pass arm is structurally unreachable through the
+        # public text contract (a --check run over fragments cannot
+        # read zero-drift, because duplicates count as drift), so the
+        # emission rides the same exclude the print/return pair below
+        # has carried since the module joined the 100% ratchet.
+        emit_ci_summary(  # pragma: fully-consumed check pass
+            SUMMARY_MARKER,
+            {"status": "pass", "fragments": len(fragments), "folded": None, "check": "true"},
+        )
         print("changelog.d/ is fully consumed into CHANGELOG.md")  # pragma: fully-consumed check pass
         return 0  # pragma: fully-consumed check pass
 
     if args.dry_run:
+        # The dry-run arm reports the fold it WOULD make: fragments is
+        # the count it would consume, folded the bullet count it would
+        # write. check is false by construction (the --check arm
+        # returned above), recorded so the leg keeps its shape.
+        emit_ci_summary(
+            SUMMARY_MARKER,
+            {"status": "pass", "fragments": len(fragments), "folded": total_folded, "check": "false"},
+        )
         print(
             f"would fold {len(fragments)} fragment(s) into [Unreleased] "
             f"({per_section}{', ' + str(duplicates) + ' duplicate(s) skipped' if duplicates else ''})"
@@ -351,6 +445,15 @@ def main(argv: list[str] | None = None) -> int:
     CHANGELOG_PATH.write_text(result["new_text"], encoding="utf-8")
     for name in fragments:
         (FRAGMENT_DIR / name).unlink()
+    # The fold happened: both counts are measured. The verdict is
+    # ``ok`` rather than ``pass`` so the by-hand repair a responder
+    # runs reads differently in the log from the --check verdict that
+    # reddened CI - the same verdict-pair distinction
+    # repin_quickstart_tag's drift/ok split carries.
+    emit_ci_summary(
+        SUMMARY_MARKER,
+        {"status": "ok", "fragments": len(fragments), "folded": total_folded, "check": "false"},
+    )
     print(
         f"folded {total_folded} bullet(s) from {len(fragments)} fragment(s) into "
         f"[Unreleased] ({per_section}), consumed {duplicates} duplicate(s); "

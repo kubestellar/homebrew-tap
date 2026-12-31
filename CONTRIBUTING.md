@@ -51,8 +51,8 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1403 tests at the
-# 2026-12-30 count; scripts/unittest_summary.sh prints the live tests_run
+# "unit tests + drift check": all scripts/test_*.py (1426 tests at the
+# 2026-12-31 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
 # from the suite) + coverage ratchet
@@ -150,6 +150,15 @@ in the same PR that lands it:
 python3 scripts/assemble_changelog.py          # fold + consume
 python3 scripts/assemble_changelog.py --check  # CI's drift gate (fails on unconsumed fragments)
 ```
+
+Both forms print the same bounded `CHANGELOG_FOLD_SUMMARY:` record
+(status/fragments/folded/check) the CI step emits
+([#1277](https://github.com/kubestellar/homebrew-tap/issues/1277)):
+`status` is one of `pass` (drift-free `--check` or the `--dry-run`
+plan), `drift`, `clean` (empty `changelog.d/`), `fragment_error`,
+`no_changelog` or `ok` (the fold that wrote), `fragments` is the
+unconsumed-fragment count, `folded` the bullet count (`null` on the
+`--check` arms), and `check` true/false for the `--check` mode.
 
 `Validate Formulae`'s `unit tests + drift check` job runs the `--check`
 mode on every PR and daily, so a PR that lands a fragment without
