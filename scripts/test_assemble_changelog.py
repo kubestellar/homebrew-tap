@@ -26,7 +26,16 @@ written or deleted), mirroring console's
 8. an exact-duplicate bullet is skipped (idempotent re-run);
 9. the end-to-end pipeline on a sandbox copy: --check fails while
    fragments are unconsumed, --dry-run writes nothing, the real run
-   folds and consumes, --check passes after.
+   folds and consumes, --check passes after;
+10. the bounded ``CHANGELOG_FOLD_SUMMARY:`` record (issue #1277, the
+    #828/#1230 class one gate later): every post-argument exit path of
+    ``main()`` emits exactly one line with the verdict, the
+    unconsumed-fragment count, the folded-bullet count (null on the
+    arms that write nothing) and the check-mode leg, through the
+    shared ``lib_emit_summary`` Python owner - so a drift red carries
+    its count in a grep-able record instead of dying in the free-text
+    stderr line the auto-filed tracker's reader had to open the raw
+    log for.
 
 Standard-library unittest only, the same discipline as every
 scripts/test_*.py suite this repository's ``unit tests + drift check``
@@ -238,6 +247,11 @@ class EndToEndTests(unittest.TestCase):
         scripts = root / "scripts"
         scripts.mkdir()
         shutil.copy(REPO_ROOT / "scripts" / "assemble_changelog.py", scripts / "assemble_changelog.py")
+        # The record's shared emitter rides along (issue #1277): the
+        # gate imports lib_emit_summary as a sibling, so the sandbox
+        # copy the subprocess form runs needs both files the same way
+        # the tree has them.
+        shutil.copy(REPO_ROOT / "scripts" / "lib_emit_summary.py", scripts / "lib_emit_summary.py")
         return root
 
     def _run(self, root: Path, *args: str):
@@ -299,6 +313,30 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(stripped.returncode, 0)
         self.assertIn("- Headered thing.", (root / "CHANGELOG.md").read_text())
 
+    def test_subprocess_drift_run_emits_the_record(self):
+        # The subprocess form the CI step runs (python3
+        # scripts/assemble_changelog.py --check): the record rides the
+        # same stdout the free-text remedy line rides stderr on, so the
+        # grep a responder runs finds the count in the raw log the
+        # auto-filed tracker links to.
+        root = self._sandbox({"added-one.md": "- One.", "fixed-two.md": "- Two."}, BASE_CHANGELOG)
+        run = self._run(root, "--check")
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(
+            'CHANGELOG_FOLD_SUMMARY: {"status":"drift","fragments":2,"folded":null,"check":"true"}',
+            run.stdout,
+        )
+
+    def test_subprocess_usage_error_emits_no_record(self):
+        # The usage-error exit-2 path carries no record: argparse
+        # refuses before any directory is walked, so there is no
+        # verdict to report - the same rule the file-size ratchet's
+        # usage exits hold.
+        root = self._sandbox({}, BASE_CHANGELOG)
+        run = self._run(root, "--bogus")
+        self.assertEqual(run.returncode, 2)
+        self.assertNotIn(f"{gate.SUMMARY_MARKER}:", run.stdout)
+
 
 class _SandboxMainTestCase(unittest.TestCase):
     """Shared fixture for the in-process main() suites: a sandbox
@@ -335,10 +373,29 @@ class MainInProcessTests(_SandboxMainTestCase):
     write/delete/check/dry-run branches are measured by the same run
     that measures parse_fragment and fold_fragments."""
 
+    def _summary_lines(self, text: str) -> list[str]:
+        # The record-contract helper (the REPIN_SUMMARY suite's shape):
+        # every line the emitter printed, in order, so a test can pin
+        # both "exactly one" and the exact key/value shape.
+        return [ln for ln in text.splitlines() if ln.startswith(f"{gate.SUMMARY_MARKER}:")]
+
     def test_empty_directory_short_circuits_ok(self):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gate.main([]), 0)
         self.assertIn("nothing to fold", out.getvalue())
+
+    def test_empty_directory_emits_the_clean_record(self):
+        # The empty-directory short-circuit is its own verdict, not the
+        # drift-free one: check reads "true"/"false" by which mode ran
+        # and fragments is the measured zero.
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main(["--check"]), 0)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"clean","fragments":0,"folded":null,"check":"true"}'],
+            "the empty-directory --check arm must emit exactly the clean record",
+        )
 
     def test_check_drift_fails_and_names_the_remedy(self):
         self._frag("added-one.md", "- One.")
@@ -346,6 +403,38 @@ class MainInProcessTests(_SandboxMainTestCase):
             self.assertEqual(gate.main(["--check"]), 1)
         self.assertIn("changelog drift: 1 unconsumed fragment(s)", err.getvalue())
         self.assertIn("Run python3 scripts/assemble_changelog.py", err.stderr if hasattr(err, "stderr") else err.getvalue())
+
+    def test_check_drift_emits_the_drift_record_with_the_count(self):
+        # The drift verdict's whole reason to exist (issue #1277): the
+        # unconsumed-fragment count was nowhere grep-able on the red
+        # path - the job log read as ten green sibling records and one
+        # free-text stderr line. The record carries the count the
+        # remedy needs, and folded stays null because --check writes
+        # nothing.
+        self._frag("added-one.md", "- One.")
+        self._frag("fixed-two.md", "- Two.")
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main(["--check"]), 1)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"drift","fragments":2,"folded":null,"check":"true"}'],
+            "the drift arm must emit exactly the drift record with the "
+            "unconsumed-fragment count",
+        )
+
+    def test_check_drift_from_duplicates_only_emits_the_drift_record(self):
+        # The duplicates-only drift arm (a fragment whose bullets all
+        # exist still counts as drift) carries the same record: a
+        # responder must not read it as a clean window.
+        self._frag("fixed-dup.md", "- Pre-existing bullet that must stay first.")
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main(["--check"]), 1)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"drift","fragments":1,"folded":null,"check":"true"}'],
+        )
 
     def test_dry_run_prints_the_plan_writes_nothing(self):
         self._frag("added-one.md", "- One.")
@@ -356,6 +445,20 @@ class MainInProcessTests(_SandboxMainTestCase):
         self.assertIn("added-one.md -> Added (1 bullet(s))", out.getvalue())
         self.assertEqual(self.changelog.read_text(), before)
         self.assertEqual(len(list(self.frag_dir.iterdir())), 1)
+
+    def test_dry_run_emits_the_pass_record_with_the_plan_counts(self):
+        # The dry-run arm reports the fold it WOULD make: folded is the
+        # planned bullet count (a measured quantity, not a fold that
+        # happened), check reads "false" by construction.
+        self._frag("added-one.md", "- One.")
+        self._frag("fixed-two.md", "- Two.")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main(["--dry-run"]), 0)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"pass","fragments":2,"folded":2,"check":"false"}'],
+        )
 
     def test_fold_run_writes_and_consumes_then_check_passes(self):
         self._frag("added-one.md", "- One.")
@@ -371,11 +474,38 @@ class MainInProcessTests(_SandboxMainTestCase):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gate.main(["--check"]), 0)
 
+    def test_fold_run_emits_the_ok_record_with_both_counts(self):
+        # The by-hand repair a responder runs reads as ok, not pass, so
+        # the fold that fixed a red CI run is distinguishable in the
+        # log from the --check verdict that reddened it.
+        self._frag("added-one.md", "- One.")
+        self._frag("fixed-two.md", "- Two.")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gate.main([]), 0)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"ok","fragments":2,"folded":2,"check":"false"}'],
+        )
+
     def test_malformed_fragment_fails_main(self):
         self._frag("bogus.md", "- Whatever.")
         with redirect_stderr(io.StringIO()) as err:
             self.assertEqual(gate.main([]), 1)
         self.assertIn("bogus.md: unrecognized category prefix", err.getvalue())
+
+    def test_malformed_fragment_emits_the_refusal_record_with_the_count(self):
+        # The parse died mid-walk, so the fragment count it was handed
+        # is the measured quantity (never zero: the directory was not
+        # empty) and folded is null (the fold never ran).
+        self._frag("bogus.md", "- Whatever.")
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main([]), 1)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"fragment_error","fragments":1,"folded":null,"check":"false"}'],
+        )
 
     def test_missing_changelog_fails_main(self):
         self.changelog.unlink()
@@ -383,6 +513,17 @@ class MainInProcessTests(_SandboxMainTestCase):
         with redirect_stderr(io.StringIO()) as err:
             self.assertEqual(gate.main([]), 1)
         self.assertIn("CHANGELOG.md not found", err.getvalue())
+
+    def test_missing_changelog_emits_the_refusal_record(self):
+        self.changelog.unlink()
+        self._frag("added-one.md", "- One.")
+        with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()):
+            self.assertEqual(gate.main([]), 1)
+        lines = self._summary_lines(out.getvalue())
+        self.assertEqual(
+            lines,
+            ['CHANGELOG_FOLD_SUMMARY: {"status":"no_changelog","fragments":1,"folded":null,"check":"false"}'],
+        )
 
     def test_strip_headers_flag_flows_through_main(self):
         self._frag("added-h.md", "## What changed\n\n- Headered.")

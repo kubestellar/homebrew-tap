@@ -288,6 +288,10 @@ exclude_also =
     # fragments cannot read zero-drift while fragments exist, because
     # duplicates count as drift). Excluded with reasons rather than
     # deleted: both guards protect the fold against a future refactor
-    # that changes those invariants.
+    # that changes those invariants. The second guard's exclusion now
+    # also covers the check-pass arm's CHANGELOG_FOLD_SUMMARY emission
+    # (issue #1277) - the same structurally unreachable arm, whose
+    # record line the emission pins beside the print/return pair it
+    # rode in on.
     pragma: zero-bullets guard
     pragma: fully-consumed check pass
