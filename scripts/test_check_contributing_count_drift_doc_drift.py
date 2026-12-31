@@ -157,6 +157,41 @@ class CheckContributingCountDriftSignatureRowTests(unittest.TestCase):
             "with it)",
         )
 
+    def test_span_walk_reports_a_missing_header_as_none(self):
+        # The helper's absent-header contract (its ``None`` arm): a
+        # renamed or reformatted table must return ``None`` so both
+        # callers fail their ``assertIsNotNone`` with the rename
+        # instruction, never silently pass on a table they cannot
+        # find. The real-tree tests above only ever pass the index
+        # page, whose header exists, so this synthetic case is the
+        # arm's only coverage (the 100% coverage gate the unit-test
+        # job enforces caught its absence).
+        self.assertIsNone(
+            signatures_table_body_span(
+                ["# Not the signatures table", "", "| some | row |"]
+            ),
+            "a page with no signatures-table header must read as "
+            "None, not as a span over unrelated table rows",
+        )
+        # And the contiguous-body walk stops at the first blank line:
+        # a row after the gap is outside the span (the #1236/#1282
+        # orphaned-row shape).
+        span = signatures_table_body_span(
+            [
+                "| Signature | Root cause | Expected outcome |",
+                "| --- | --- | --- |",
+                "| kept | row | here |",
+                "",
+                "| orphaned | row | outside |",
+            ]
+        )
+        self.assertEqual(
+            span,
+            (0, 2),
+            "the span must end at the blank line that terminates the "
+            "table body, never include a row after the gap",
+        )
+
 
 CheckContributingCountDriftDocDriftTests.__module__ = __name__
 
