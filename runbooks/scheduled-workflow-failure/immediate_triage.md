@@ -246,7 +246,7 @@
    not a tap defect; corroborate across sibling repositories before
    assuming a repo-local cause (the same rule the correlated-burst
    section carries).
-18. For the event-triggered reusable-caller class — the seven
+18. For the event-triggered reusable-caller class — the eight
    workflows that delegate their entire job body to a
    `kubestellar/infra` reusable at a pinned SHA (`add-help-wanted.yml`
    "Add Help Wanted Label", `issues: labeled`; `assignment-helper.yml`
@@ -255,7 +255,11 @@
    `pull_request: closed`; `label-helper.yml` "Label Helper",
    `issue_comment: created`; `greetings.yml` "Greetings",
    `issues` + `pull_request_target`; `ai-fix.yml` "AI Fix with Copilot",
-   `issues` + `pull_request_target` + `workflow_dispatch` — the
+   `issues` + `pull_request_target` + `workflow_dispatch`;
+   `copilot-automation.yml` "Copilot PR Automation",
+   `pull_request_target` + `workflow_dispatch`, added by the #1294
+   widening because its dispatched runs are dropped by the burst
+   projection's event-scoped select and by nothing else — the
    `EVENT_CALLER_WATCH_TABLE` of
    `scripts/startup_failure_patrol.sh`): when one of them cannot even
    start (a stale infra pin, a callee contract change, a permissions
@@ -294,9 +298,12 @@
    regression-tests the mode, including the e10a warn-passthrough
    case for the walk's gh query;
    `scripts/test_event_caller_watch_table_doc_drift.py` pins
-   the watch table to the seven workflow files in both directions,
-   holding the two dual-trigger members in the table against a
-   re-application of the old file-scoped exclusion)
+   the watch table to the eight workflow files in both directions,
+   holding the two dual-trigger members and the prt-plus-dispatch
+   member in the table against a re-application of the old
+   file-scoped exclusion and the pre-#1294 dispatch blindness - a
+   `workflow_dispatch` trigger breaks prt-only the same way a class
+   event does, because a dispatched run is never burst-projected)
    counts the watch table's runs concluded `startup_failure` in a
    26-hour window (`EVENT_CALLER_WINDOW_HOURS`, overridable). The
    workflow half has landed: `alert-canary.yml`'s `Check for
@@ -713,3 +720,73 @@
    hand-edit `CHANGELOG.md` instead of running the fold (the fold's
    duplicate-skip keeps a re-run idempotent; a hand edit bypasses
    the parse that names a malformed fragment).
+27. For a `Workflow failure: push or dispatched run that never
+   started` tracker (the push/dispatch startup_failure class, issue
+   [#1294](https://github.com/kubestellar/homebrew-tap/issues/1294)'s
+   workflow half): a run whose event is `push` or `workflow_dispatch`
+   concluded `startup_failure` with zero jobs - a run that never
+   started produces no check run at all, so neither the commit's
+   status rollup nor any `workflow_run` arm shows it, and on a push
+   there is not even a PR page to read. No detector this repository
+   ran could see the class: the alert workflow's gate reads
+   `workflow_run.conclusion == 'failure'` (a different conclusion,
+   and the workflow_run arm cannot observe a startup_failure source
+   at all - GitHub does not start the downstream run,
+   console-kb#3980), the patrol's `list-runs` selects
+   `.event == "pull_request_target"` inside its `--jq` projection (a
+   push run is dropped by construction), `event-caller-failure-count`
+   keys on the watch table's names (`OpenSSF Scorecard` is not a
+   member), `weekly-stale` reads the newest run of ANY event (a
+   failing push run refreshes the freshness signal, so the arm reads
+   verdict=fresh on a workflow failing every push),
+   `stuck-queued-count`/`stuck-inprogress-count` scope to
+   `status=queued`/`status=in_progress` (a startup_failure run is
+   `completed`), `stranded-check-count` requires an open PR on the
+   head branch (a `main` push has none), and `cancelled-failure-count`
+   selects `cancelled` conclusions. The class is proven live on this
+   tap: **14 OpenSSF Scorecard `push`-event `startup_failure` runs on
+   `main` between 2026-06-24T19:28:40Z and 2026-06-27T06:39:39Z**
+   (run ids 28124166120, 28138928457, 28151470839, 28151471554,
+   28152224785, 28194799734, 28197427230, 28198357911, 28221469503,
+   28221470180, 28222865870, 28281001028, 28281001544, 28281451972;
+   every one verified `total_count: 0` on its jobs endpoint), filed
+   by nothing and ended only by sync PR #137's scorecard.yml
+   permissions reshape (the `reusable-scorecard.yml@1a04a3fd` pin
+   from #125 whose caller-side job-level permissions block no longer
+   matched the callee). The narrower sibling member is preventive: a
+   dispatched `copilot-automation.yml` run (a
+   `pull_request_target`-only caller whose dispatch runs the burst
+   projection drops) sits in the same blind spot - no dispatched run
+   exists on record, and the #1294 widening added the workflow to
+   `EVENT_CALLER_WATCH_TABLE` so the event-caller arm covers its
+   name on every event while this arm covers every other name on
+   push/dispatch. The detector is the tested
+   `push-dispatch-failure-count` mode of
+   `scripts/startup_failure_patrol.sh`
+   (`scripts/test_startup_failure_patrol.push-dispatch.sh`
+   regression-tests it): it counts runs with
+   `status=startup_failure` and event `push`/`workflow_dispatch`
+   over the standard 26-hour window (`PUSH_DISPATCH_WINDOW_HOURS`,
+   overridable), excluding `pull_request_target` (already covered by
+   `list-runs`) so the two arms partition the startup_failure space
+   instead of double-counting it. The mode is invoked by the canary's
+   `Check for push/dispatch startup failures` step (the same
+   capture-then-branch, dedup and record-legs shape the stuck steps
+   use): a non-zero count files the `Workflow failure: push or
+   dispatched run that never started` tracker this step triages, and
+   the record legs to read are `push_dispatch_status`/
+   `push_dispatch_run_count`/`push_dispatch_action` in the canary's
+   `CANARY_SUMMARY` line (the `query_error` polarity that never reads
+   as a fake zero). The by-hand count remains valid between canary
+   runs: `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh push-dispatch-failure-count`
+   (a non-zero count is the alarm). Triage, in order: confirm the
+   zero-jobs signature on one run (`gh api
+   repos/kubestellar/homebrew-tap/actions/runs/RUN-ID/jobs
+   --jq '.total_count'` returns 0); diff the workflow file's `uses:`
+   pin against the kubestellar/infra repository's current ref; and
+   check the workflow's `permissions:` block against the callee's
+   needs before editing - the recorded instance was a permissions
+   reshape, not pin drift, so read the callee's required permissions
+   before changing the caller's. Corroborate across sibling
+   repositories before assuming a repo-local cause (the same rule the
+   correlated-burst section carries): the June window was org-wide.

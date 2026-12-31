@@ -47,3 +47,9 @@ The historical anchor links into this file resolve on the split pages:
   Immediate Triage page:
   [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
   its 25th numbered step.
+- the push/dispatch class section (the push/dispatch alarm body's
+  pointer, "See runbooks/scheduled-workflow-failure.md, the
+  push/dispatch class section.") lives in the split runbook's
+  Immediate Triage page:
+  [`immediate_triage.md`](scheduled-workflow-failure/immediate_triage.md),
+  its 27th numbered step.

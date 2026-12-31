@@ -944,6 +944,122 @@ jobs:
           echo "event_caller_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Check for push/dispatch startup failures
+        # The push-dispatch leg (issue #1294's workflow half, the
+        # event-keyed complement of the event-caller step above):
+        # runs concluded `startup_failure` whose event is `push` or
+        # `workflow_dispatch` - the two event arms no other detector
+        # this canary runs scopes to. list-runs selects
+        # `.event == "pull_request_target"` inside its --jq
+        # projection (a push run is dropped by construction), the
+        # event-caller step above keys on the eight watch-table
+        # names (a push-event workflow like OpenSSF Scorecard is not
+        # a member), the alert workflow's own gate reads
+        # `workflow_run.conclusion == 'failure'` (startup_failure is
+        # a different conclusion, and the workflow_run arm cannot
+        # observe a startup_failure source at all - GitHub does not
+        # start the downstream run, console-kb#3980), weekly-stale
+        # reads the newest run of ANY event (a failing push run
+        # refreshes the freshness signal, so the arm reads
+        # verdict=fresh on a workflow failing every push), the stuck
+        # steps scope to status=queued/in_progress (a startup_failure
+        # run is completed), stranded-check requires an open PR on
+        # the head branch (a `main` push has none), and the
+        # cancelled-failure step selects cancelled conclusions. The
+        # class is proven live on this tap: 14 OpenSSF Scorecard
+        # push-event startup_failure runs on main between
+        # 2026-06-24 and 2026-06-27 (run ids 28124166120 through
+        # 28281451972, each verified zero-job), filed by nothing,
+        # ended only by sync PR #137's scorecard.yml permissions
+        # reshape; the dispatched copilot-automation run is the same
+        # blind spot's preventive sibling member (no dispatched run
+        # exists on record yet). The count comes from the tested
+        # push-dispatch-failure-count mode of
+        # scripts/startup_failure_patrol.sh (its 26-hour window is
+        # the mode's own default; PUSH_DISPATCH_WINDOW_HOURS
+        # overrides it), with the same capture-then-branch read and
+        # exit contract the event-caller step carries: 0 on a
+        # successful query whether the count is zero or non-zero, 1
+        # on a failed or unparsable query, which under this step's
+        # bash -e reds the canary instead of reading as a clean
+        # window.
+        # Guard (issue #987): same independence property as the steps
+        # above - this step's alarm exit 1 by design must not
+        # suppress the summary step's measurement below.
+        # The status/count outputs are the record's push_dispatch
+        # legs (issue #1294's record half): written before the alarm
+        # branch so a detected or dead state still reaches the
+        # summary step below (the same write-ahead rule the
+        # event-caller step's legs carry). The dead-query arm writes
+        # status=query_error before its exit 1 and writes no action
+        # (only 'unknown' describes a query that died before any
+        # branch ran; the mode's coherence guard requires exactly
+        # that literal there).
+        # The push_dispatch_action output is the arm's action leg
+        # (the #1019 record contract): 'none' on the measured-clean
+        # exit, 'comment'/'issue' before the alarm branch's two
+        # filings, each write ahead of the exit or gh call it
+        # precedes so it survives into steps.push-dispatch.outputs.
+        id: push-dispatch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # Capture-then-branch, not a plain capture: under this
+          # step's default `bash -e` a dead query's exit 1 would kill
+          # the step before any $GITHUB_OUTPUT write (the reviewer's
+          # finding on PR #979), leaving both record legs at their
+          # 'unknown' defaults when the docs teach query_error.
+          if ! COUNT=$(scripts/startup_failure_patrol.sh push-dispatch-failure-count); then
+            echo "status=query_error" >> "$GITHUB_OUTPUT"
+            echo "count=unknown" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          COUNT=${COUNT#run_count=}
+          echo "Push/dispatch startup failures in the window: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            {
+              echo "status=clean"
+              echo "count=$COUNT"
+              echo "push_dispatch_action=none"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "status=detected" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          # Dedup onto one stable title so a multi-day streak comments
+          # one issue instead of filing one per day: the same shape
+          # the steps above use. The alarm-filing decision itself is
+          # delegated to the tested file-alarm mode of
+          # scripts/workflow_failure_notify.sh (issue #1084's workflow
+          # half): the mode owns the dedup, the label ensure, the
+          # frozen label set and the comment/create polarity, and
+          # prints action=comment|issue ahead of the gh call it
+          # describes (the #1028 write-ahead rule, now the mode's own
+          # tested contract, pinned by
+          # scripts/test_workflow_failure_notify_file_alarm.sh). The
+          # plain capture keeps the mode's exit 1 fatal under this
+          # step's bash -e, so a dead dedup query still reds the job.
+          # This step keeps its own action-leg key and exit polarity:
+          # the mode's generic action= line is re-prefixed into this
+          # step's push_dispatch_action output after the filing, so
+          # the record's vocabulary and the summary step's binding are
+          # unchanged.
+          WORKFLOW_NAME="push or dispatched run that never started"
+          TITLE="Workflow failure: $WORKFLOW_NAME"
+          export WORKFLOW_NAME TITLE
+          # shellcheck disable=SC2089  # the alarm body carries literal markdown backticks and escaped quotes (the same string the steps above inline); the file-alarm mode reads it as a plain env value, never re-evaluates it as shell
+          BODY="A run whose event is \`push\` or \`workflow_dispatch\` concluded \`startup_failure\` with zero jobs (${COUNT} run(s) in the 26-hour window): a startup_failure run produces no check run at all, so neither the commit's status rollup nor any \`workflow_run\` arm shows it, and on a push there is not even a PR page to read. The trigger is the same cause set the burst class carries (a stale or moved infra pin, a callee contract change, a permissions reshape blocking the reusable call) arriving on push or dispatch instead of \`pull_request_target\`; the recorded instance is the OpenSSF Scorecard push streak of 2026-06-24..27 (14 runs, ended by sync PR #137's scorecard.yml permissions reshape). Find the runs: \`gh api "repos/$REPOSITORY/actions/runs?status=startup_failure&per_page=100" --jq '.workflow_runs[] | select(.event == \"push\" or .event == \"workflow_dispatch\") | [.id, .name, .event, .created_at] | @tsv'\`, then confirm the zero-jobs signature on one (\`gh api repos/$REPOSITORY/actions/runs/RUN-ID/jobs --jq '.total_count'\` returns 0) and diff the workflow's \`uses:\` pin and \`permissions:\` block against the callee's needs - the recorded instances were permissions reshapes, not pin drift. See runbooks/scheduled-workflow-failure.md, the push/dispatch class section."
+          # shellcheck disable=SC2090  # ditto: the exported body's literal quotes/backslashes are the alarm text itself, read as data by the mode
+          export BODY
+          LABEL_DESCRIPTION="Automated: a workflow-failure class the alert gates cannot see"
+          export LABEL_DESCRIPTION
+          ALARM=$(scripts/workflow_failure_notify.sh file-alarm)
+          ALARM_ACTION="$(printf '%s\n' "$ALARM" | sed -n 's/^action=//p')"
+          echo "push_dispatch_action=$ALARM_ACTION" >> "$GITHUB_OUTPUT"
+          exit 1
+
       - name: Emit canary CI-observability summary
         # The canary's own outcome record (#839's wiring half, issue
         # #971): a bounded, stdout-only CANARY_SUMMARY line (the
@@ -1083,6 +1199,20 @@ jobs:
           CANCELLED_FAILURE_STATUS: ${{ steps.cancelled-failure.outputs.status || 'unknown' }}
           CANCELLED_FAILURE_RUN_COUNT: ${{ steps.cancelled-failure.outputs.count || 'unknown' }}
           CANCELLED_FAILURE_ACTION: ${{ steps.cancelled-failure.outputs.cancelled_failure_action || 'unknown' }}
+          # The push-dispatch window's record legs (issue #1294's
+          # workflow half, the #1019 family's push-dispatch member):
+          # what the push-dispatch step measured about the
+          # push/dispatch-runs-that-never-started window and DID
+          # about a detected one - the absent binding is the literal
+          # 'unknown', never a clean-looking value (the
+          # absent-measurement polarity every leg carries).
+          # Key-name mapping: the step writes status, count and
+          # push_dispatch_action, while the mode's env contract
+          # names are PUSH_DISPATCH_STATUS /
+          # PUSH_DISPATCH_RUN_COUNT / PUSH_DISPATCH_ACTION.
+          PUSH_DISPATCH_STATUS: ${{ steps.push-dispatch.outputs.status || 'unknown' }}
+          PUSH_DISPATCH_RUN_COUNT: ${{ steps.push-dispatch.outputs.count || 'unknown' }}
+          PUSH_DISPATCH_ACTION: ${{ steps.push-dispatch.outputs.push_dispatch_action || 'unknown' }}
           # The run-wide action leg (#1028's workflow half, the leg
           # #1029's script half guarded): what the alert-liveness step
           # DID about the window it measured - 'none' on the

@@ -51,7 +51,7 @@ before pushing:
 # (use a venv; the file is generated from requirements-dev.in — do not hand-edit it)
 pip install --require-hashes -r requirements-dev.txt
 
-# "unit tests + drift check": all scripts/test_*.py (1431 tests at the
+# "unit tests + drift check": all scripts/test_*.py (1438 tests at the
 # 2026-12-31 count; scripts/unittest_summary.sh prints the live tests_run
 # in its UNITTEST_SUMMARY: line, and
 # scripts/check_contributing_count_drift.py fails when this number drifts
@@ -60,9 +60,10 @@ scripts/unittest_summary.sh
 coverage run --source=scripts -m unittest discover --buffer -s scripts -p 'test_*.py'
 python3 scripts/coverage_gate.py --min 100 --report-only
 
-# "unit tests + drift check": all scripts/test_*.sh (50 tests;
-# the patrol suite split into 8 family parts and the file-size ratchet
-# gate gained its suite, issue #1213)
+# "unit tests + drift check": all scripts/test_*.sh (51 tests;
+# the patrol suite split into 9 family parts (issue #1213's split plus
+# issue #1294's push-dispatch part) and the file-size ratchet gate
+# gained its suite)
 bash scripts/run_shell_tests.sh
 
 # "unit tests + drift check": all scripts/test_jscpd_ratchet.mjs Node

@@ -166,6 +166,18 @@ SITES = {
             "The workflow half is landed"
         ),
     },
+    "push-dispatch-failure-count.sh": {
+        "script": REPO_ROOT / "scripts" / "patrol-modes" / "push-dispatch-failure-count.sh",
+        "workflow": "alert-canary.yml",
+        "act": re.compile(r"push-dispatch-failure-count"),
+        "more_workflows": (),
+        "pending": _reflow_safe(
+            "The workflow half is parked for a workflows-capable lane"
+        ),
+        "wired": _reflow_safe(
+            "The workflow half is landed"
+        ),
+    },
 }
 
 

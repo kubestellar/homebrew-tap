@@ -70,7 +70,7 @@ of the #837 pair with the watched file bound to
 `alert-canary.yml`: the count mode reads the canary's 24h run count
 through the Actions API's server-computed `total_count`
 (failed-query-is-fatal), and the body mode renders the alarm naming
-all nine windows that die with the canary. The wiring host is the
+all ten windows that die with the canary. The wiring host is the
 `Check alert canary ran in last 24h` step in
 `startup-failure-patrol.yml` (the patrol, a different daily scheduled
 workflow, so the mutual-watch pair is loop-free by construction: an

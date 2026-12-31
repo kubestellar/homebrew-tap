@@ -88,7 +88,7 @@ POINTER_SPECS = (
         "step_word": "18th",
         "class_sentence": (
             "For the event-triggered reusable-caller class — the "
-            "seven workflows that delegate their entire job body to "
+            "eight workflows that delegate their entire job body to "
             "a `kubestellar/infra` reusable at a pinned SHA"
         ),
         "mode_marker": "event-caller-failure-count",
@@ -147,6 +147,27 @@ POINTER_SPECS = (
             "job failed ended its run-level conclusion `cancelled`"
         ),
         "mode_marker": "cancelled-failure-count",
+    },
+    {
+        # The push-dispatch pointer (issue #1294's workflow half):
+        # the push/dispatch startup_failure class, the 27th numbered
+        # step - the sixth member of the pointer family, added with
+        # the step that carries it.
+        "key": "push/dispatch",
+        "pointer": (
+            "See runbooks/scheduled-workflow-failure.md, the "
+            "push/dispatch class section."
+        ),
+        "step_word": "27th",
+        "class_sentence": (
+            "For a `Workflow failure: push or dispatched run that "
+            "never started` tracker (the push/dispatch "
+            "startup_failure class, issue [#1294](https://"
+            "github.com/kubestellar/homebrew-tap/issues/1294)'s "
+            "workflow half): a run whose event is `push` or "
+            "`workflow_dispatch`"
+        ),
+        "mode_marker": "push-dispatch-failure-count",
     },
 )
 

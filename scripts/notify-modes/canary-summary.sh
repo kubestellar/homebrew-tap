@@ -529,6 +529,25 @@
   # the literal "unknown" - never "none" - the same polarity every
   # action leg carries.
   cancelled_failure_action="${CANCELLED_FAILURE_ACTION:-unknown}"
+  # The push-dispatch window's legs (issue #1294's workflow half, the
+  # #1019 family's push-dispatch member): the
+  # push-dispatch-failure-count mode of
+  # scripts/startup_failure_patrol.sh (landed script-first) counts
+  # runs concluded `startup_failure` whose event is `push` or
+  # `workflow_dispatch` - the arms no other detector scopes to - and
+  # is invoked by alert-canary.yml's push-dispatch step, which writes
+  # these outputs. The legs land with the wiring, held to the
+  # vocabulary and coherence guards below. Each leg defaults to the
+  # literal "unknown" - never a clean-looking value - so an absent
+  # binding (a dropped step output, a renamed leg) can never read as
+  # a measured clean window.
+  push_dispatch_status="${PUSH_DISPATCH_STATUS:-unknown}"
+  push_dispatch_run_count="${PUSH_DISPATCH_RUN_COUNT:-unknown}"
+  # The push-dispatch arm's action leg: the record must say what the
+  # arm DID, not only what it measured. The absent binding is the
+  # literal "unknown" - never "none" - the same polarity every action
+  # leg carries.
+  push_dispatch_action="${PUSH_DISPATCH_ACTION:-unknown}"
   # Vocabulary guards, each mirroring the CANARY_STATUS guard below:
   # an out-of-vocabulary value is a caller bug, and the record must
   # not silently carry it as though it were measured. The guard fires
@@ -1101,6 +1120,96 @@
     echo "workflow_failure_notify.sh: canary-summary: a query_error CANCELLED_FAILURE_STATUS requires the CANCELLED_FAILURE_ACTION literal unknown (got '${cancelled_failure_action}')" >&2
     exit 1
   fi
+  # The push-dispatch window's guards, the same fail-fast contract
+  # the cancelled-failure legs carry: the legs read the step the
+  # workflow half (alert-canary.yml's push-dispatch step, issue
+  # #1294's wiring half) writes, so a binding that half supplies must
+  # already be held to the vocabulary and the status/count and
+  # status/action coherence the stuck pair established - a typo'd or
+  # incoherent binding exits 1 without printing a record that reads
+  # as a run that happened. The status vocabulary mirrors the mode's
+  # own detected-state reading: "clean" (count zero), "detected"
+  # (the alarm state, a non-zero count of push/dispatch runs that
+  # never started), and "query_error" (the dead query the summary
+  # step re-surfaces).
+  case "$push_dispatch_status" in
+    clean|detected|query_error|unknown) ;;
+    *)
+      echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_STATUS '$push_dispatch_status' is not in the push-dispatch vocabulary (clean|detected|query_error) or 'unknown'" >&2
+      exit 1
+      ;;
+  esac
+  # The push-dispatch action leg's own vocabulary guard. The
+  # membership test derives from PUSH_DISPATCH_ACTION_VOCABULARY
+  # itself (issue #1192), so the constant is the guard's source,
+  # not just its message text.
+  if ! in_action_vocabulary "$push_dispatch_action" "$PUSH_DISPATCH_ACTION_VOCABULARY"; then
+      echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_ACTION must be one of ${PUSH_DISPATCH_ACTION_VOCABULARY} (got '${push_dispatch_action}')" >&2
+      exit 1
+  fi
+  # The count keeps the tallies' contract: a measured count is a
+  # non-negative integer, an absent one is the literal "unknown", and
+  # nothing else may parse as a count.
+  if [ "$push_dispatch_run_count" != "unknown" ]; then
+    case "$push_dispatch_run_count" in
+      ''|*[!0-9]*)
+        echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_RUN_COUNT must be a non-negative integer or 'unknown', got '$push_dispatch_run_count'" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  # The status/count coherence, the same broken-hand-off class the
+  # stuck pair checks reject: a measured clean window has the count
+  # at zero, and a measured detected window has a non-zero count,
+  # because the step derives its status from the same count. A
+  # query_error status carries the literal "unknown" count (the
+  # query died before any count existed).
+  if [ "$push_dispatch_status" = "clean" ] && [ "$push_dispatch_run_count" != "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_STATUS 'clean' with PUSH_DISPATCH_RUN_COUNT '$push_dispatch_run_count' (expected 0) would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$push_dispatch_status" = "detected" ] && [ "$push_dispatch_run_count" = "0" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_STATUS 'detected' with PUSH_DISPATCH_RUN_COUNT '0' would emit an incoherent record" >&2
+    exit 1
+  fi
+  if [ "$push_dispatch_status" = "query_error" ] && [ "$push_dispatch_run_count" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: PUSH_DISPATCH_STATUS 'query_error' with PUSH_DISPATCH_RUN_COUNT '$push_dispatch_run_count' (expected unknown) would emit an incoherent record" >&2
+    exit 1
+  fi
+  # The status/action pair coherence (the same broken-hand-off class
+  # every pair check above rejects): a measured push_dispatch_status
+  # pins what the arm's action leg may say, because the workflow
+  # writes push_dispatch_action on the exit path its measurement
+  # selected - a clean window only reaches the arm that filed nothing
+  # (none), a detected window always reaches a filing arm (never
+  # none: the arm that measured a detected window and did nothing
+  # about it is the invisible-action shape this leg exists to
+  # prevent), and a query_error status never reached a filing branch
+  # (the arm died before acting, so only unknown can describe it).
+  # An unknown status keeps any action (the unbound-measurement
+  # case), the same one-sided rule every pair check carries.
+  if [ "$push_dispatch_status" = "clean" ]; then
+    case "$push_dispatch_action" in
+      unknown|none) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a clean PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION none (got '${push_dispatch_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$push_dispatch_status" = "detected" ]; then
+    case "$push_dispatch_action" in
+      unknown|issue|comment) ;;
+      *)
+        echo "workflow_failure_notify.sh: canary-summary: a detected PUSH_DISPATCH_STATUS requires a filing PUSH_DISPATCH_ACTION, not none (got '${push_dispatch_action}')" >&2
+        exit 1
+        ;;
+    esac
+  fi
+  if [ "$push_dispatch_status" = "query_error" ] && [ "$push_dispatch_action" != "unknown" ]; then
+    echo "workflow_failure_notify.sh: canary-summary: a query_error PUSH_DISPATCH_STATUS requires the PUSH_DISPATCH_ACTION literal unknown (got '${push_dispatch_action}')" >&2
+    exit 1
+  fi
   # The run-wide action leg's own vocabulary guard (issue #1028, the
   # #1019 remainder): the same fail-fast contract the stuck_action
   # guard carries - a typo'd binding exits 1 without printing a
@@ -1190,6 +1299,9 @@
     cancelled_failure_status:str="${cancelled_failure_status}" \
     cancelled_failure_run_count:str="${cancelled_failure_run_count}" \
     cancelled_failure_action:str="${cancelled_failure_action}" \
+    push_dispatch_status:str="${push_dispatch_status}" \
+    push_dispatch_run_count:str="${push_dispatch_run_count}" \
+    push_dispatch_action:str="${push_dispatch_action}" \
     window_hours="${WINDOW_HOURS:-24}" \
     action:str="${CANARY_ACTION:-unknown}"
   # A query_error (or an unexpected status value) must not read as a
@@ -1227,6 +1339,9 @@
     exit_code=1
   fi
   if [ "$cancelled_failure_status" = "query_error" ]; then
+    exit_code=1
+  fi
+  if [ "$push_dispatch_status" = "query_error" ]; then
     exit_code=1
   fi
   exit "$exit_code"

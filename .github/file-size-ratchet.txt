@@ -44,7 +44,16 @@
 # unaffected. A follow-up that wants the pair back under 926/1370
 # splits both files in one PR and lowers the rows in the same change,
 # the split move the header describes.
-scripts/notify-modes/canary-summary.sh 1232
+# Reseed note (issue #1294's workflow half): the push-dispatch leg
+# family (three legs, guards and the exit-contract arm) grows the
+# canary-summary mode past the 1232 seed. The growth is this landing's
+# own reviewed work (the tenth detector window's record legs, the same
+# per-family block every prior window added), so the row reseeds to
+# the landed size; the only-tightens contract is unaffected. A
+# follow-up that wants the file back under 1232 splits it in one PR
+# and lowers the row in the same change, the split move the header
+# describes.
+scripts/notify-modes/canary-summary.sh 1347
 # docs/slo.md's row was retired by the #1256 split (the "successor
 # files" move the header describes): the 1550-line file became a
 # docs/slo/ directory of six pages (index + five concern groups)
@@ -56,7 +65,13 @@ scripts/notify-modes/canary-summary.sh 1232
 # denied the deferred entries. The 48 drift suites that read the
 # document keep their whole-file regex anchors working untouched
 # through the concatenated view.
-scripts/check_canary_summary_legs.py 805
+# Reseed note (issue #1294): the push-dispatch leg family's landing
+# grows the legs gate past the 805 seed (the LEG_FAMILY_SUITES and
+# RECORD_SIDE_WINDOW_NAMES entries and the thirty integer word the
+# bound-leg claim now needs). New rows in existing hand-maintained
+# maps, not regrowth of split bulk, so the row reseeds to the landed
+# size the same way the canary-summary rows do.
+scripts/check_canary_summary_legs.py 811
 docs/slo/README.md 160
 docs/slo/slo-core-targets.md 160
 # Reseed note (issue #1277): the changelog-fold record's entry (the
@@ -68,7 +83,11 @@ docs/slo/slo-core-targets.md 160
 # page's rows did for #1257/#1273/#1266; the only-tightens contract is
 # unaffected.
 docs/slo/slo-structured-records.md 243
-docs/slo/slo-patrol-canary-records.md 360
+# Reseed note (issue #1294): the tenth detector window's record
+# legs join this page's window enumeration and reading lists (nine
+# lines of new-entry prose, not regrowth of split bulk), so the row
+# reseeds to the landed size.
+docs/slo/slo-patrol-canary-records.md 369
 docs/slo/slo-alert-layer-and-lint.md 430
 # Reseed note (issue #1257): the coverage-gaps page's 310 seed (the
 # #1256 split's landed size plus 12 lines of headroom) is below what
@@ -105,7 +124,13 @@ docs/slo/slo-alert-layer-and-lint.md 430
 # The growth is this landing's own reviewed correction inside an
 # existing entry, not regrowth of split bulk, so the row reseeds to
 # the landed 447 the same way #1266's did.
-docs/slo/slo-coverage-gaps.md 447
+# Reseed note (issue #1294): the push/dispatch startup-failure
+# class's gap entry (the tenth detector window's gap record, 67
+# lines) grows the page past the 447 seed the cancelled-failure
+# query fix set. The growth is this landing's own reviewed work (a
+# new entry inside the page's existing per-window list, not regrowth
+# of split bulk), so the row reseeds to the landed 514.
+docs/slo/slo-coverage-gaps.md 518
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 954
@@ -160,4 +185,10 @@ scripts/test_workflow_failure_notify_canary_summary.sh 1656
 # row in the same PR as any future window landing that grows the file,
 # or split the workflow's step bodies into composite actions and lower
 # the row in the same change.
-.github/workflows/alert-canary.yml 1098
+# Reseed note (issue #1294): the tenth detector window's step (the
+# `Check for push/dispatch startup failures` step and its three
+# summary bindings, +130 lines) grows the canary workflow past the
+# 1098 seed. The growth is this landing's own reviewed work (a new
+# detector step in the same per-window shape every prior landing
+# added), so the row reseeds to the landed 1228, the seed convention.
+.github/workflows/alert-canary.yml 1228

@@ -151,7 +151,20 @@ STUCK_INPROGRESS_ACTION_VOCABULARY='none|issue|comment|unknown'
 # apart (the same rule STUCK_ACTION_VOCABULARY follows).
 CANCELLED_FAILURE_ACTION_VOCABULARY='none|issue|comment|unknown'
 
-# The membership test the eight vocabulary guards below derive from
+# The push-dispatch arm's action vocabulary (issue #1294's wiring
+# half, the push/dispatch startup_failure class - the event-keyed
+# complement of the event-caller arm): "none" is a MEASURED clean
+# window the arm filed nothing about (the step's exit 0 path);
+# "unknown" is the absent binding; never the other way round. No
+# "skipped" member: like the stuck-queued and stranded arms, the
+# push-dispatch step's capture-then-branch read writes the status
+# before any fatal exit, so there is no skipped-alarm state to
+# record. One shared constant so the mode's case spelling and the
+# tests cannot drift apart (the same rule STUCK_ACTION_VOCABULARY
+# follows).
+PUSH_DISPATCH_ACTION_VOCABULARY='none|issue|comment|unknown'
+
+# The membership test the nine vocabulary guards below derive from
 # (issue #1192): a guard must accept exactly the members its
 # *_ACTION_VOCABULARY constant names, nothing wider, nothing
 # narrower - and until this helper every guard hand-copied the

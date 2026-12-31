@@ -59,6 +59,13 @@ scan_summary.sh=100
 shell_coverage_gate.sh=97
 startup_failure_patrol.sh=100
 cancelled-failure-count.sh=80
+# The push-dispatch mode's initial floor (issue #1294): seeded at the
+# family's cancelled-failure sibling's level rather than a measured
+# kcov value because the suite lands with the mode; the next
+# validate-formulae run's kcov-merged artifact carries the measured
+# percentage, and the floor bumps (never lowers) to it in the same PR
+# as any suite change. Bump, never lower.
+push-dispatch-failure-count.sh=80
 stranded-check-count.sh=90
 stuck-inprogress-count.sh=94
 stuck-queued-count.sh=94
