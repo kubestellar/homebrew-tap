@@ -89,7 +89,15 @@ docs/slo/slo-alert-layer-and-lint.md 430
 # new entry inside the page's existing per-window list, not regrowth
 # of split bulk), so the row reseeds to the landed 441; the
 # only-tightens contract is unaffected.
-docs/slo/slo-coverage-gaps.md 441
+# Reseed note (the cancelled-failure query fix): describing the
+# run-page query's client-side `cancelled` select in the ninth
+# window's existing entry (the endpoint ignores `conclusion`
+# alongside `created`, so the prose now names the projection
+# discipline and why) grows the page past the 441 seed by six lines.
+# The growth is this landing's own reviewed correction inside an
+# existing entry, not regrowth of split bulk, so the row reseeds to
+# the landed 447 the same way #1266's did.
+docs/slo/slo-coverage-gaps.md 447
 scripts/test_burst_api_walk.py 2042
 scripts/test_burst_close_rules.py 870
 scripts/test_check_canary_summary_legs.py 954
