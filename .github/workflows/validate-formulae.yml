@@ -105,7 +105,16 @@ jobs:
     # hard-failing the 60% ratchet on every push to main. Re-evaluate the pin
     # once kcov instruments the 26.04 image's bash correctly.
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 20m (was 10m): the first run after this PR landed (run 52820434503,
+    # job 163504648702) was cancelled at the 10m limit while the kcov
+    # cache-miss path crawled on a slow runner apt mirror (the 11MB cmake
+    # package alone took ~2 minutes; the normal path is ~34s). The job's
+    # steady state with a warm cache is well under 5 minutes, so the headroom
+    # costs nothing on healthy mirrors and keeps a cold cache-miss run from
+    # being killed mid-build. The build itself is deterministic and the
+    # cache save happens after the build completes, so a timeout kill also
+    # loses the cache entry it was building.
+    timeout-minutes: 20
     permissions:
       contents: read  # needed: checkout repository
     steps:
