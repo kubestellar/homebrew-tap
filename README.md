@@ -207,10 +207,15 @@ its own version command:
 ```bash
 # kc-agent: version, commit SHA and build time
 kc-agent --version
-# kc-agent version 0.4.0 (commit: 1a2b3c4, built: 2026-12-05T01:30:51Z)
+# example output (v0.4.3):
+# kc-agent version 0.4.3 (commit: 05b540fb7ef6b8bcb2559de35753a8140e9f8b9f, built: 2026-12-20T08:07:53Z)
 
 # kubestellar-ops / kubestellar-deploy: version, build date and git commit
 kubestellar-ops version
+# example output (v0.9.29):
+# kubestellar-ops version 0.9.29
+#   Build date: 2026-12-27T05:09:25Z
+#   Git commit: 277ac294433ebe402bd5ccac3972cd68a1737032
 kubestellar-deploy version
 ```
 
