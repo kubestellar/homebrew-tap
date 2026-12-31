@@ -3979,6 +3979,7 @@ branch coverage and the ungated binding in both directions.
   boundary-run row inside the contiguous table body, so a future row
   appended after a blank line fails the suite instead of rendering
   as prose.
+- README "Checking which build you have" now shows the real captured output of each version command at the current formula-pinned releases instead of a placeholder SHA on a three-releases-stale version: `kc-agent --version` at v0.4.3 (commit `05b540f`, built 2026-12-20) and the three-line `kubestellar-ops version` shape at v0.9.29 (issue #1291). The example block is labelled "example output" so a reader comparing their own binary's report can trust the shape and the slot values both.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
