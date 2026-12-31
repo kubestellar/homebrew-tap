@@ -1654,3 +1654,141 @@ if [ "$fail_count" -gt 0 ]; then
   exit 1
 fi
 echo "All workflow_failure_notify.sh canary-summary assertions passed"
+
+# --- Case 24 (the push-dispatch legs, the #1019 family's
+# push-dispatch member, issue #1294's workflow half): the
+# push-dispatch-failure-count mode of scripts/startup_failure_patrol.sh
+# (the push/dispatch startup_failure class) is invoked by the canary's
+# push-dispatch step, whose outputs the summary step binds - the legs
+# carry the same vocabulary, status/count and status/action coherence
+# the cancelled-failure legs established. These arms exercise the new
+# guards' pass and refusal paths (the coverage the landing's own CI
+# run measured missing: canary-summary.sh fell to 82.61 without them).
+#
+# 24a: a clean measured window (count zero, action none) exits 0 and
+# the record carries the three legs.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="clean" PUSH_DISPATCH_RUN_COUNT="0" \
+  PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch clean exit" 0 "$code"
+assert_contains "canary-summary push-dispatch clean line" "$output" \
+  '"push_dispatch_status":"clean","push_dispatch_run_count":"0","push_dispatch_action":"none"'
+
+# 24b: a detected window (non-zero count, filing action) exits 0 (the
+# alarm belongs to the step that filed it).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="14" \
+  PUSH_DISPATCH_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch detected exit" 0 "$code"
+assert_contains "canary-summary push-dispatch detected line" "$output" \
+  '"push_dispatch_status":"detected","push_dispatch_run_count":"14","push_dispatch_action":"issue"'
+
+# 24c: a dead query (query_error status, unknown count, no action)
+# emits the record then exits 1 so an if: always() summary step
+# re-surfaces the sibling step's red.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="query_error" PUSH_DISPATCH_RUN_COUNT="unknown" \
+  PUSH_DISPATCH_ACTION="unknown" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch query-error exit" 1 "$code"
+assert_contains "canary-summary push-dispatch query-error line" "$output" \
+  '"push_dispatch_status":"query_error","push_dispatch_run_count":"unknown","push_dispatch_action":"unknown"'
+
+# 24d: an out-of-vocabulary status is refused before any record.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="green" PUSH_DISPATCH_RUN_COUNT="0" \
+  PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch bad-status exit" 1 "$code"
+assert_contains "canary-summary push-dispatch bad-status message" "$output" \
+  "PUSH_DISPATCH_STATUS 'green' is not in the push-dispatch vocabulary"
+assert_not_contains "canary-summary push-dispatch bad-status prints no record" "$output" "CANARY_SUMMARY:"
+
+# 24e: an out-of-vocabulary action is refused before any record.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="1" \
+  PUSH_DISPATCH_ACTION="filed" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch bad-action exit" 1 "$code"
+assert_contains "canary-summary push-dispatch bad-action message" "$output" \
+  "PUSH_DISPATCH_ACTION must be one of none|issue|comment|unknown"
+assert_not_contains "canary-summary push-dispatch bad-action prints no record" "$output" "CANARY_SUMMARY:"
+
+# 24f: a non-integer count is refused before any record.
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="fourteen" \
+  PUSH_DISPATCH_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch bad-count exit" 1 "$code"
+assert_contains "canary-summary push-dispatch bad-count message" "$output" \
+  "PUSH_DISPATCH_RUN_COUNT must be a non-negative integer or 'unknown'"
+
+# 24g: the status/count coherence (clean requires zero).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="clean" PUSH_DISPATCH_RUN_COUNT="3" \
+  PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch clean-count coherence exit" 1 "$code"
+assert_contains "canary-summary push-dispatch clean-count coherence message" "$output" \
+  "PUSH_DISPATCH_STATUS 'clean' with PUSH_DISPATCH_RUN_COUNT '3' (expected 0)"
+
+# 24h: the status/count coherence (detected requires non-zero).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="0" \
+  PUSH_DISPATCH_ACTION="issue" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch detected-zero coherence exit" 1 "$code"
+assert_contains "canary-summary push-dispatch detected-zero coherence message" "$output" \
+  "PUSH_DISPATCH_STATUS 'detected' with PUSH_DISPATCH_RUN_COUNT '0'"
+
+# 24i: the status/action coherence (clean requires none).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="clean" PUSH_DISPATCH_RUN_COUNT="0" \
+  PUSH_DISPATCH_ACTION="comment" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch clean-action coherence exit" 1 "$code"
+assert_contains "canary-summary push-dispatch clean-action coherence message" "$output" \
+  "a clean PUSH_DISPATCH_STATUS requires PUSH_DISPATCH_ACTION none (got 'comment')"
+
+# 24j: the status/action coherence (detected requires a filing action).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="detected" PUSH_DISPATCH_RUN_COUNT="1" \
+  PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch detected-action coherence exit" 1 "$code"
+assert_contains "canary-summary push-dispatch detected-action coherence message" "$output" \
+  "a detected PUSH_DISPATCH_STATUS requires a filing PUSH_DISPATCH_ACTION, not none (got 'none')"
+
+# 24k: the status/action coherence (query_error requires the literal
+# unknown).
+output=$(env "${BASE_ENV[@]}" \
+  CANARY_STATUS="pass" RUN_COUNT="100" CANARY_ACTION="none" \
+  PUSH_DISPATCH_STATUS="query_error" PUSH_DISPATCH_RUN_COUNT="unknown" \
+  PUSH_DISPATCH_ACTION="none" \
+  "$SCRIPT" canary-summary 2>&1)
+code=$?
+assert_exit_code "canary-summary push-dispatch query-error-action coherence exit" 1 "$code"
+assert_contains "canary-summary push-dispatch query-error-action coherence message" "$output" \
+  "a query_error PUSH_DISPATCH_STATUS requires the PUSH_DISPATCH_ACTION literal unknown (got 'none')"

@@ -173,7 +173,12 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # 800-line default ceiling, where the strict walk keeps watching it
 # without forcing the raise-without-shrink a sub-default row would
 # demand (the stranded sc22 precedent).
-scripts/test_workflow_failure_notify_canary_summary.sh 1656
+# Reseed note (issue #1294's workflow half): the push-dispatch leg
+# family's case 24 (eleven arms covering the new guards' pass and
+# refusal paths, the coverage the landing's own CI run measured
+# missing) grows the suite past the 1656 seed. The growth is this
+# landing's own reviewed work, so the row reseeds to the landed size.
+scripts/test_workflow_failure_notify_canary_summary.sh 1794
 # The workflows walk's seed row (issue #1280): .github/workflows/*.yml
 # joined the strict walk in the same PR as this row, and the canary
 # workflow - the repository's largest CI file at 1098 lines, 37% past
