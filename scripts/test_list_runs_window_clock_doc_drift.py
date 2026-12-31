@@ -124,6 +124,7 @@ SIGNATURE_ROW_TRACKER = "issues/1232"
 README_PAGE = (
     _HERE.parent / "runbooks" / "scheduled-workflow-failure" / "README.md"
 )
+SIGNATURE_TABLE_HEADER = "| Signature | Root cause | Expected outcome |"
 
 # The SLO record: the anchoring contract and the live firing.
 SLO_ANCHOR_RE = lib.reflow_safe("The list walk's window is anchored on the shared `now` clock")
@@ -321,6 +322,64 @@ class ListRunsWindowClockDocDriftTests(unittest.TestCase):
                 f"the Known Recurring Failure Signatures table no "
                 f"longer records the 2026-12-26 instance's {why}",
             )
+
+    def test_signatures_table_rows_are_contiguous(self):
+        # The table's body is the run of ``|``-prefixed lines that
+        # starts at the header row and ends at the first non-table
+        # line (GFM terminates a table body at a blank line). A row
+        # separated from the body by a blank line renders as a raw
+        # paragraph of pipe-delimited text instead of a table row,
+        # which is exactly the shape the #1236 row landing shipped:
+        # the row was appended after a blank line, so the
+        # discriminator, root cause and remedy a responder is sent to
+        # read rendered as prose. The needle pins the row's presence
+        # inside the contiguous body, not just anywhere on the page
+        # (the assertIn pins above would keep passing on an orphaned
+        # row, which is why they did not catch this).
+        lines = (
+            README_PAGE.read_text(encoding="utf-8").splitlines()
+        )
+        header_index = next(
+            (
+                i
+                for i, line in enumerate(lines)
+                if line.startswith(SIGNATURE_TABLE_HEADER)
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            header_index,
+            "the Known Recurring Failure Signatures table's header "
+            "row is gone from the index page; a renamed or reformat "
+            "of the table must update this suite in the same change",
+        )
+        body_end = header_index
+        while (
+            body_end + 1 < len(lines)
+            and lines[body_end + 1].startswith("|")
+        ):
+            body_end += 1
+        row_index = next(
+            (
+                i
+                for i, line in enumerate(lines)
+                if SIGNATURE_ROW_RUN in line
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            row_index,
+            f"the boundary run id {SIGNATURE_ROW_RUN} no longer "
+            "appears on the index page",
+        )
+        self.assertTrue(
+            header_index < row_index <= body_end,
+            "the 2026-12-26 instance's table row is separated from "
+            "the Known Recurring Failure Signatures table body by a "
+            "blank line, so it renders as a raw paragraph instead of "
+            "a table row (join the row to the table body, or the "
+            "header must move with it)",
+        )
 
     def test_slo_doc_records_the_anchor_and_the_firing(self):
         for pattern, why in (
