@@ -206,6 +206,14 @@ strict_hot_files() {
     find "$REPO_ROOT/scripts" -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
     find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
     find "$REPO_ROOT/docs" -type f -name '*.md' 2>/dev/null || true
+    # The workflows watch (the alert-canary.yml row): every file under
+    # .github/workflows/ is a CI surface whose growth has the same
+    # collision cost a hot script's does (each detector-window landing
+    # appends a step and grows the canary file by ~130 lines), and no
+    # other gate bounds a workflow file's size. Anchored to .yml only:
+    # composite actions under .github/actions/ are pushable from any
+    # lane and stay outside this walk until a row asks for them.
+    find "$REPO_ROOT/.github/workflows" -type f -name '*.yml' 2>/dev/null || true
   } | while IFS= read -r f; do
     lines=$(wc -l < "$f")
     [ "$lines" -gt "$DEFAULT_CEILING" ] && echo "${f#"$REPO_ROOT"/}"

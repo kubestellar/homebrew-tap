@@ -177,6 +177,47 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
                     "in the same PR",
                 )
 
+    def test_strict_walk_covers_workflows_and_the_canary_is_listed(self):
+        # The walk's .github/workflows/ extension and the
+        # alert-canary.yml row landed together: the canary workflow
+        # is the repository's largest CI file (1098 lines at the
+        # landing, growing ~130 lines per detector-window landing)
+        # while no gate bounded any workflow file's size. Both halves
+        # must stay: dropping the find line un-watches every workflow
+        # again, and deleting the row re-arms the strict failure the
+        # row exists to seed. The find line is pinned by its own
+        # token on a non-comment line (the same discipline the docs
+        # pin above uses), and the row's presence is checked against
+        # the parsed manifest so a comment mentioning the path does
+        # not satisfy it.
+        gate_text = GATE_SCRIPT.read_text(encoding="utf-8")
+        self.assertRegex(
+            gate_text,
+            re.compile(
+                r"^[^#\n]*find \"\$REPO_ROOT/\.github/workflows\" -type f -name '\*\.yml'",
+                re.MULTILINE,
+            ),
+            "check_file_size_ratchet.sh's strict walk no longer scans "
+            ".github/workflows/ for over-ceiling YAML files; every hot "
+            "workflow is un-watched again (the alert-canary.yml row's "
+            "reason for existing); restore the find line or remove the "
+            "row and this pin in the same PR",
+        )
+        manifest_rows = [
+            line.split()[0]
+            for line in RATCHET_MANIFEST.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        self.assertIn(
+            ".github/workflows/alert-canary.yml",
+            manifest_rows,
+            ".github/file-size-ratchet.txt no longer carries a "
+            ".github/workflows/alert-canary.yml row while the strict "
+            "walk scans workflows/: the row is what holds the canary "
+            "file's detector-window regrowth inside the gate; restore "
+            "the row or retire it with a split in the same PR",
+        )
+
     def test_strict_walk_covers_docs_and_slo_pages_are_listed(self):
         # The walk's docs/ extension and the docs/slo.md row landed
         # together: slo.md was the repository's hottest doc (1550

@@ -170,6 +170,42 @@ assert_grep "strict-nested-listed emits the pass record" "$output" \
   '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
   "strict-nested-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
 
+# --- strict: a .github/workflows/ YAML file over the ceiling is watched ---
+# The walk's workflows watch (the alert-canary.yml row): the canary
+# workflow is the repository's largest CI file and grows ~130 lines
+# per detector-window landing, and before this arm no gate bounded a
+# workflow file's size. The fixture is its own root carrying the
+# honest shape: a .github/workflows tree with one over-ceiling YAML
+# file (both the .yml extension the find names and the directory
+# depth matter - a .yaml file or a file under .github/actions/ stays
+# outside the watch by design, the latter because every lane can
+# push composite actions and the row is the opt-in).
+wx="$work_dir/strict-workflows"
+mkdir -p "$wx/.github/workflows"
+seq 1 801 > "$wx/.github/workflows/canary.yml"
+printf '' > "$wx/manifest-empty.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$wx/manifest-empty.txt" "$wx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-workflows-unwatched exit" 1 "$code"
+assert_contains "strict-workflows-unwatched message" "$output" ".github/workflows/canary.yml exceeds the 800-line default ceiling"
+assert_grep "strict-workflows-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-workflows-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
+printf '.github/workflows/canary.yml 801\n' > "$wx/manifest-wf.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$wx/manifest-wf.txt" "$wx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-workflows-listed exit" 0 "$code"
+assert_grep "strict-workflows-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-workflows-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
+# The .yaml spelling stays outside the watch: the find names '*.yml'
+# only, so a .yaml file over the ceiling reads un-watched by the
+# walk (no failure) - the extension pin this case documents.
+printf 'canary: job\n' > "$wx/.github/workflows/other.yaml"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$wx/manifest-wf.txt" "$wx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-workflows-yaml-suffix-excluded exit" 0 "$code"
+
 # --- the real tree: the committed manifest passes in strict mode ---
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?

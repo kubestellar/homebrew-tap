@@ -45,6 +45,20 @@
 # splits both files in one PR and lowers the rows in the same change,
 # the split move the header describes.
 scripts/notify-modes/canary-summary.sh 1232
+# The workflows watch (the alert-canary.yml row): the canary workflow
+# is the repository's largest CI surface (1098 lines at main ddd947c,
+# 37% past the 800-line default ceiling) and its growth pattern is the
+# same regrowth loop the patrol and canary-summary rows bound - every
+# detector-window landing appends a step with its capture-then-branch
+# read, action writes and alarm branch, growing the file by ~130 lines
+# (five window landings in December 2026: +652 lines, 9 steps). The
+# strict walk gained a .github/workflows/ find line in the same change
+# (the walk's fifth watched class), so the row cannot be evaded by
+# deletion and no future workflow file can cross the ceiling unlisted.
+# A tenth window landing that grows the file past 1232 - the same
+# reviewed-work shape the #1251/#1266 reseeds describe - reseeds this
+# row to its landed size in the same PR.
+.github/workflows/alert-canary.yml 1098
 # docs/slo.md's row was retired by the #1256 split (the "successor
 # files" move the header describes): the 1550-line file became a
 # docs/slo/ directory of six pages (index + five concern groups)
