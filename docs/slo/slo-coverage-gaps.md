@@ -409,15 +409,21 @@
   `cancelled-failure-count` mode counts completed runs on `main`
   whose run-level conclusion is `cancelled` while any of their jobs
   concluded `failure`, over the server-side
-  `branch=main&conclusion=cancelled&created=<since>..<until>`
-  window with both bounds stated server-side, pagination on each
+  `branch=main&created=<since>..<until>`
+  window with both bounds stated server-side and the `cancelled`
+  conclusion selected client-side in the `--jq` projection
+  (`select(.conclusion == "cancelled")`, the stranded-check mode's
+  projection discipline for its own conclusion field: the runs
+  endpoint does not apply a `conclusion` filter alongside `created`,
+  verified live 2026-12-31, so a server-side-only filter there reads
+  the page as every main run in the window), pagination on each
   page's raw count, a page-cap-exhausted walk fatal (never a
   truncated clean window, the #846 class's contract), and the
   job-level read as the discriminator: a cancelled run with ZERO
   failing jobs is the legitimate merge-train cancel (the exact noise
   treating every `cancelled` as failure would page on), while a
   cancelled run hiding a failing job is the detected state - the
-  cf1-cf10 section of
+  cf1-cf12 section of
   `scripts/test_startup_failure_patrol.stuck.sh` regression-tests
   it. The workflow half is landed: the
   `Check for cancelled-but-failing main runs` step of

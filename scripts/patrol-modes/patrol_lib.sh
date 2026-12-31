@@ -341,14 +341,20 @@ STRANDED_CHECK_MAX_PAGES=10
 CANCELLED_FAILURE_DEFAULT_WINDOW_HOURS=26
 
 # The page-walk bound for cancelled-failure-count's run walk: how many
-# pages of 100 raw cancelled main-branch runs the walk may fetch before
-# the cap exhaustion is fatal. The legitimate merge-train cancels plus
-# the twin-push intermediates keep the cancelled set on `main` in the
-# single digits per day, so 10 pages x 100 runs covers any real window
-# with the same headroom the other paged walks carry; beyond it the
-# mode fails loudly (never reports a truncated window as a clean one -
-# the #846 class's contract). A separate constant so the walks' bounds
-# can move independently.
+# pages of 100 raw main-branch runs (every conclusion, the header's
+# client-side select note) the walk may fetch before the cap
+# exhaustion is fatal. The raw page the window query returns holds
+# every main run in the window, not only cancelled ones: measured
+# live 2026-12-31, the 26h window held 268 runs (the busiest recent
+# days hold 300+), so the raw page count is what the cap arithmetic
+# must bound. The cancelled subset the projection emits stays in the
+# single digits per day (the legitimate merge-train cancels plus the
+# twin-push intermediates), so the JOB walk below stays cheap while
+# this RUN walk pages the mixed window; 10 pages x 100 runs covers a
+# thousand-run window with the same headroom the other paged walks
+# carry, and beyond it the mode fails loudly (never reports a
+# truncated window as a clean one - the #846 class's contract). A
+# separate constant so the walks' bounds can move independently.
 CANCELLED_FAILURE_MAX_PAGES=10
 
 # The page-walk bound for cancelled-failure-count's per-run job walk:

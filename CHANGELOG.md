@@ -2453,6 +2453,33 @@ headroom the ceiling denied the deferred entries (issue #1256, the
 #1257).
 
 ### Fixed
+- `scripts/patrol-modes/cancelled-failure-count.sh`: the twin-push blind-spot
+  detector's run-page query no longer asks the runs endpoint for a
+  server-side `conclusion=cancelled` filter alongside its `created` window -
+  the endpoint does not apply a `conclusion` filter there (verified live
+  2026-12-31: the same 26h window answered `total_count` 268 for
+  `conclusion=cancelled`, `conclusion=success` and `conclusion=failure`
+  alike, and the returned page carried `success`/`skipped`/`cancelled`
+  mixed), so the mode walked EVERY main run in the window as a cancelled
+  candidate: it miscounted ordinary failing runs (whose run-level conclusion
+  is `failure`, not `cancelled`) as the detected class, and it made one
+  jobs query per candidate - 268 queries, 3m34s measured, inside a canary
+  job whose five-minute `timeout-minutes` is shared by ten detector steps -
+  which a busy week pushes into both the job timeout and the
+  `CANCELLED_FAILURE_MAX_PAGES` cap the mode treats as fatal. The `cancelled`
+  select now lives in the `--jq` projection
+  (`select(.conclusion == "cancelled")`, the same client-side discipline the
+  stranded-check mode's own conclusion field uses), the raw page count stays
+  the pagination key (a full mixed page is the normal shape), and the
+  measured window drops to the true cancelled set: one run in the 26h
+  window. cf11 (a faithful mixed-conclusion page must count only its one
+  cancelled run) and cf12 (the argv carries the client-side select and no
+  server-side conclusion parameter) pin the shape in the cf1-cf12 section of
+  `scripts/test_startup_failure_patrol.stuck.sh`; the mode header,
+  `scripts/patrol-modes/patrol_lib.sh`'s cap comment (its "single digits per
+  day" basis is the cancelled subset, not the raw mixed page the cap
+  actually bounds), `docs/slo/slo-coverage-gaps.md` and the runbook's 25th
+  triage step describe the client-side select in the same change.
 - Repointed all 34 relative links the #1256 `docs/slo.md` -> `docs/slo/` split stranded one directory level short: the moved text kept the one-level-deep `../` prefix the old `docs/slo.md` used (plus three bare `postmortem-template.md`/`severity-levels.md`/`postmortems/<file>` links that had pointed at `docs/` siblings), so every workflow, runbook, script and postmortem link on four of the six pages - including the repo README's own SLO entry point and the runbook's step-3 incident pointer - 404'd on GitHub from the moment the split landed (issue #1269; the runbook split #1047 did not hit the class because its pages were always two levels deep). New `scripts/test_doc_relative_links.py` resolves every relative link in the repository's markdown against the linking file's own directory and fails on any non-existent target, with a fixture arm pinning the depth-short shape, so the next doc move that forgets its link depth reddens `unit tests + drift check` on the PR that lands it instead of shipping silently.
 - `CONTRIBUTING.md`'s local-gates list caught up with PR #1140's wiring of
   the formula-currency detector: the comment above the by-hand command

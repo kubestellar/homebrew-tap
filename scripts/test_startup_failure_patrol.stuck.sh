@@ -356,7 +356,8 @@ argv="$(cat "$stub_cf/gh.runs-argv")"
 assert_contains "cancelled-failure argv targets the repository-wide runs endpoint" "$argv" \
   "repos/kubestellar/homebrew-tap/actions/runs?"
 assert_contains "cancelled-failure argv scopes to main" "$argv" "branch=main"
-assert_contains "cancelled-failure argv filters on cancelled conclusion" "$argv" "conclusion=cancelled"
+assert_contains "cancelled-failure argv selects cancelled client-side" "$argv" \
+  'select(.conclusion == "cancelled")'
 assert_contains "cancelled-failure argv server-side closed window" "$argv" "created="
 assert_contains "cancelled-failure argv page size" "$argv" "per_page=100"
 
@@ -417,8 +418,8 @@ code=$?
 assert_exit_code "cancelled-failure failed-query exit" 1 "$code"
 assert_contains "cancelled-failure failed-query diagnostic names the repo" "$output" \
   "repo=kubestellar/homebrew-tap"
-assert_contains "cancelled-failure failed-query diagnostic names the conclusion filter" "$output" \
-  "conclusion=cancelled"
+assert_contains "cancelled-failure failed-query diagnostic names the client-side select" "$output" \
+  "cancelled-selected-client-side"
 assert_not_contains "cancelled-failure failed-query prints no count line" "$output" "run_count="
 
 # --- cf6: an unparsable page_runs marker must not print as a count ---
@@ -514,5 +515,78 @@ assert_contains "cancelled-failure jobs query targets the run's jobs endpoint" \
   "$(cat "$stub_cf_jobs_argv/gh.argv")" "actions/runs/52061314961/jobs?"
 assert_contains "cancelled-failure jobs query page size" \
   "$(cat "$stub_cf_jobs_argv/gh.argv")" "per_page=100"
+
+# --- cf11: the run-page query does NOT rely on a server-side ---
+# --- conclusion filter: the `cancelled` select is client-side.  ---
+# The runs endpoint does not apply a `conclusion` filter alongside
+# `created` (verified live 2026-12-31: the same 26h window answered
+# total_count 268 for conclusion=cancelled, conclusion=success and
+# conclusion=failure alike, and the page the mode's pre-cf11 query
+# returned carried success/skipped/cancelled mixed, so the mode
+# walked EVERY main run in the window as a cancelled candidate -
+# miscounting ordinary failing runs and running one jobs query per
+# run, 3m34s for the 268-run window inside a 5-minute canary job).
+# The stub serves the faithful mixed page (a raw count of 3 with
+# conclusions the mode must itself filter) and the jobs arm answers
+# `fail` for whichever candidate reaches it: the mode must count
+# ONLY the one cancelled run the page holds.
+stub_cf_mixed="$work_dir/stub_cf_mixed"
+mkdir -p "$stub_cf_mixed"
+cat > "$stub_cf_mixed/mixed_page.json" <<'STUB_CFM_JSON'
+{"workflow_runs": [
+  {"id": 52811111111, "conclusion": "success"},
+  {"id": 52822222222, "conclusion": "cancelled"},
+  {"id": 52833333333, "conclusion": "skipped"}
+]}
+STUB_CFM_JSON
+cat > "$stub_cf_mixed/gh" <<STUB_CFM
+#!/usr/bin/env bash
+# Structurally unlike the cf1/cf10 stubs on purpose (the jscpd rule
+# the cf4 stub set): the api guard is a single negated test here, and
+# the jobs arm is a case arm, so the three stubs cannot drift into
+# clones.
+printf '%s\n' "\$*" > "\$CF_DIR/gh.argv"
+[ "\$1" = "api" ] || { echo "unexpected gh invocation: \$*" >&2; exit 99; }
+for arg in "\$@"; do
+  case "\$arg" in
+    repos/*/actions/policies*)
+      echo "gh: Resource not accessible by integration (HTTP 403)" >&2
+      exit 1 ;;
+  esac
+done
+case "\$*" in
+  *'/jobs?'*)
+    printf '%s\n' '# jobs_runs 2' 'fail'
+    exit 0
+    ;;
+esac
+printf '%s\n' "\$*" > "\$CF_DIR/gh.runs-argv"
+jq_program=""
+prev_arg=""
+for arg in "\$@"; do
+  if [ "\$prev_arg" = "--jq" ]; then jq_program="\$arg"; fi
+  prev_arg="\$arg"
+done
+jq -r "\$jq_program" "\$CF_DIR/mixed_page.json"
+exit 0
+STUB_CFM
+chmod +x "$stub_cf_mixed/gh"
+CF_DIR="$stub_cf_mixed" export CF_DIR
+output=$(GH="$stub_cf_mixed/gh" REPOSITORY="kubestellar/homebrew-tap" \
+  "$SCRIPT" cancelled-failure-count 2>&1)
+code=$?
+assert_exit_code "cancelled-failure mixed-page exit" 0 "$code"
+assert_contains "cancelled-failure counts only the cancelled run of a mixed page" \
+  "$output" "run_count=1"
+
+# --- cf12: the run-page query's projection carries the client-side ---
+# --- cancelled select, and the URL carries no conclusion parameter ---
+# (the argv is re-read from its own file for the cf11 reason: the
+# mode's LAST gh call is the per-candidate jobs query).
+cf_mixed_argv="$(cat "$stub_cf_mixed/gh.runs-argv")"
+assert_contains "cancelled-failure projection selects cancelled client-side" \
+  "$cf_mixed_argv" 'select(.conclusion == "cancelled")'
+assert_not_contains "cancelled-failure URL drops the server-side conclusion filter" \
+  "$cf_mixed_argv" "conclusion=cancelled"
 
 finish "stuck"

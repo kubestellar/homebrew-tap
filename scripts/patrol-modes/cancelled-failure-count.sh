@@ -49,13 +49,25 @@
 #     noise. The JOB-level read is the discriminator, which is why the
 #     mode reads each candidate run's jobs.
 #     The walk: one paged query over
-#     `repos/<repo>/actions/runs?branch=main&conclusion=cancelled&created=<since>..<until>`
+#     `repos/<repo>/actions/runs?branch=main&created=<since>..<until>`
 #     (BOTH bounds server-side, the event-caller mode's clock
-#     discipline), projecting each run to its id and workflow name with
-#     a `# page_runs <n>` raw-count marker for pagination (the RAW
+#     discipline), projecting each run to its id with the `cancelled`
+#     conclusion selected CLIENT-SIDE in the --jq projection
+#     (`select(.conclusion == "cancelled")`, the stranded-check mode's
+#     projection discipline for its own conclusion field) and a
+#     `# page_runs <n>` raw-count marker for pagination (the RAW
 #     count is the pagination key, the #846 class's page-ceiling
 #     contract: a page-cap-exhausted walk is FATAL, never a truncated
-#     clean window). Each candidate (a cancelled run on `main`) is
+#     clean window; the raw count also stays the key because the page
+#     the API returns for a `branch=main` window query carries EVERY
+#     conclusion, not only cancelled runs - the runs endpoint does not
+#     apply a `conclusion` filter alongside `created`, verified live
+#     2026-12-31: the same window answers total_count 268 for
+#     conclusion=cancelled, conclusion=success and conclusion=failure
+#     alike, so a server-side filter there would silently widen the
+#     candidate set to every main run in the window and miscount
+#     ordinary failing runs as cancelled ones). Each candidate (a
+#     cancelled run on `main`) is
 #     resolved by one bounded jobs query
 #     `repos/<repo>/actions/runs/<id>/jobs?per_page=100`; a run whose
 #     jobs carry at least one `failure` conclusion is the detected
@@ -125,11 +137,19 @@ cancelled_failure_since_epoch="$(( cancelled_failure_now_epoch - 10#$cancelled_f
 cancelled_failure_since="$(date -u -d "@${cancelled_failure_since_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 cancelled_failure_until="$(date -u -d "@${cancelled_failure_now_epoch}" '+%Y-%m-%dT%H:%M:%SZ')"
 # The candidate walk: every cancelled run on `main` in the window.
-# Cancelled runs on this branch are few (the legitimate merge-train
-# cancels and the twin-push intermediates), so a 100-run page with a
-# 10-page cap covers any real window with the same headroom the other
-# paged walks carry; beyond it the mode fails loudly (never reports a
-# truncated window as a clean one - the #846 class's contract).
+# The query carries branch and the closed window server-side but the
+# `cancelled` conclusion is selected client-side in the projection
+# (the header's note: the runs endpoint does not apply a conclusion
+# filter alongside `created`, so a server-side-only filter reads the
+# page as every main run in the window). The RAW page count (all main
+# runs the window holds, cancelled or not) is what the page-cap
+# arithmetic measures; the candidate set the projection emits is the
+# cancelled subset, which on this branch is few (the legitimate
+# merge-train cancels and the twin-push intermediates), so a 100-run
+# page with a 10-page cap covers any real window with the same
+# headroom the other paged walks carry; beyond it the mode fails
+# loudly (never reports a truncated window as a clean one - the #846
+# class's contract).
 cancelled_failure_ids=""
 cancelled_failure_page=1
 cancelled_failure_fetched_total=0
@@ -141,9 +161,9 @@ while [ "$cancelled_failure_page" -le "$CANCELLED_FAILURE_MAX_PAGES" ]; do
   # diagnostic stays exact.
   cancelled_failure_gh_stderr="$(mktemp)"
   if ! cancelled_failure_page_json="$("$gh_bin" api \
-    "repos/${REPOSITORY}/actions/runs?branch=main&conclusion=cancelled&created=${cancelled_failure_since}..${cancelled_failure_until}&per_page=100&page=${cancelled_failure_page}" \
-    --jq '["# page_runs \(.workflow_runs | length)"] + [.workflow_runs[] | "\(.id)"] | .[]' 2>"$cancelled_failure_gh_stderr")"; then
-    echo "startup_failure_patrol.sh: cancelled-failure-count: gh api failed for repo=${REPOSITORY} branch=main conclusion=cancelled page=${cancelled_failure_page} window=${cancelled_failure_since}..${cancelled_failure_until}: $(cat "$cancelled_failure_gh_stderr")" >&2
+    "repos/${REPOSITORY}/actions/runs?branch=main&created=${cancelled_failure_since}..${cancelled_failure_until}&per_page=100&page=${cancelled_failure_page}" \
+    --jq '["# page_runs \(.workflow_runs | length)"] + [.workflow_runs[] | select(.conclusion == "cancelled") | "\(.id)"] | .[]' 2>"$cancelled_failure_gh_stderr")"; then
+    echo "startup_failure_patrol.sh: cancelled-failure-count: gh api failed for repo=${REPOSITORY} branch=main cancelled-selected-client-side page=${cancelled_failure_page} window=${cancelled_failure_since}..${cancelled_failure_until}: $(cat "$cancelled_failure_gh_stderr")" >&2
     rm -f "$cancelled_failure_gh_stderr"
     exit 1
   fi

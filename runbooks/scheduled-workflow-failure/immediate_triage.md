@@ -648,7 +648,7 @@
    while its jobs' verdicts stand. The detector is the tested
    `cancelled-failure-count` mode of
    `scripts/startup_failure_patrol.sh`
-   (`scripts/test_startup_failure_patrol.stuck.sh`'s cf1-cf10 section
+   (`scripts/test_startup_failure_patrol.stuck.sh`'s cf1-cf12 section
    regression-tests it): it counts completed runs on `main` whose
    run-level conclusion is `cancelled` while any of their jobs
    concluded `failure`, with the job-level read as the discriminator
