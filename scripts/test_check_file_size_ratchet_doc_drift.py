@@ -228,6 +228,62 @@ class FileSizeRatchetGateDocDriftTests(unittest.TestCase):
                     "a split in the same PR",
                 )
 
+    def test_strict_walk_covers_workflows_and_canary_row_is_listed(self):
+        # The walk's .github/workflows extension and the alert-canary
+        # row landed together (issue #1280, the fifth watched class):
+        # the canary workflow was the repository's largest CI file
+        # (1098 lines, 37% past the default ceiling after five
+        # same-month detector-window landings) while no size bound
+        # watched .github/. Both halves must stay: dropping the find
+        # line un-watches every workflow file again, and deleting the
+        # row re-arms the strict failure the row exists to seed. The
+        # find line is pinned by its own token (not a comment-only
+        # mention): the same non-comment discipline the wiring act
+        # above uses. The .yml-only class is pinned too: the .yaml
+        # suffix stays outside the walk the seed row names.
+        gate_text = GATE_SCRIPT.read_text(encoding="utf-8")
+        self.assertRegex(
+            gate_text,
+            re.compile(
+                r"^[^#\n]*find \"\$REPO_ROOT/\.github/workflows\" "
+                r"-type f -name '\*\.yml'",
+                re.MULTILINE,
+            ),
+            "check_file_size_ratchet.sh's strict walk no longer scans "
+            ".github/workflows for over-ceiling yml files; every hot "
+            "workflow is un-watched again (the alert-canary row's "
+            "reason for existing); restore the find line or remove "
+            "the row and this pin in the same PR",
+        )
+        self.assertNotRegex(
+            gate_text,
+            re.compile(
+                r"^[^#\n]*find \"\$REPO_ROOT/\.github/workflows\" "
+                r"-type f -name '\*\.yaml'",
+                re.MULTILINE,
+            ),
+            "the workflows find line widened past *.yml: the .yaml "
+            "suffix joined the watched class, so re-check the seed "
+            "row's class claim (and the .yaml fixture arm in "
+            "test_check_file_size_ratchet.sh) in the same PR",
+        )
+        manifest_text = RATCHET_MANIFEST.read_text(encoding="utf-8")
+        manifest_rows = [
+            line.split()[0]
+            for line in manifest_text.splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+        self.assertIn(
+            ".github/workflows/alert-canary.yml",
+            manifest_rows,
+            ".github/file-size-ratchet.txt no longer carries a "
+            ".github/workflows/alert-canary.yml row while the strict "
+            "walk scans .github/workflows/: the canary workflow - the "
+            "repository's largest CI file - is un-watched again; "
+            "restore the row or retire it with a workflow split in "
+            "the same PR",
+        )
+
     def test_manifest_exists_and_docs_name_it(self):
         # The manifest is the gate's data file; both documents name
         # its path so a responder reading either can find the rows the
