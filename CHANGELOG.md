@@ -3959,6 +3959,16 @@ branch coverage and the ungated binding in both directions.
   and the hit is observed as the restored tarball in the workspace
   rather than a `cache-hit` output read (the step-output gate cannot
   see an action's own outputs).
+- Joined the Known Recurring Failure Signatures table's list-runs
+  fixture-time-bomb row to the table body: the row landed (PR #1236)
+  after a blank line, so GitHub rendered it as a raw paragraph of
+  pipe-delimited text instead of a table row, hiding the
+  discriminator, root cause and remedy a triaging responder is sent
+  to read. A new contiguity arm in
+  `scripts/test_list_runs_window_clock_doc_drift.py` holds the
+  boundary-run row inside the contiguous table body, so a future row
+  appended after a blank line fails the suite instead of rendering
+  as prose.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
