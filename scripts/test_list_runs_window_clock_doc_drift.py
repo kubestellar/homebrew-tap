@@ -51,6 +51,7 @@ import unittest
 from pathlib import Path
 
 import lib_wiring_doc_drift as lib
+from lib_runbook_pages import signatures_table_body_span
 
 _HERE = Path(__file__).resolve().parent
 REPO_ROOT = _HERE.parent
@@ -124,7 +125,6 @@ SIGNATURE_ROW_TRACKER = "issues/1232"
 README_PAGE = (
     _HERE.parent / "runbooks" / "scheduled-workflow-failure" / "README.md"
 )
-SIGNATURE_TABLE_HEADER = "| Signature | Root cause | Expected outcome |"
 
 # The SLO record: the anchoring contract and the live firing.
 SLO_ANCHOR_RE = lib.reflow_safe("The list walk's window is anchored on the shared `now` clock")
@@ -339,26 +339,13 @@ class ListRunsWindowClockDocDriftTests(unittest.TestCase):
         lines = (
             README_PAGE.read_text(encoding="utf-8").splitlines()
         )
-        header_index = next(
-            (
-                i
-                for i, line in enumerate(lines)
-                if line.startswith(SIGNATURE_TABLE_HEADER)
-            ),
-            None,
-        )
+        span = signatures_table_body_span(lines)
         self.assertIsNotNone(
-            header_index,
+            span,
             "the Known Recurring Failure Signatures table's header "
             "row is gone from the index page; a renamed or reformat "
             "of the table must update this suite in the same change",
         )
-        body_end = header_index
-        while (
-            body_end + 1 < len(lines)
-            and lines[body_end + 1].startswith("|")
-        ):
-            body_end += 1
         row_index = next(
             (
                 i
@@ -373,7 +360,7 @@ class ListRunsWindowClockDocDriftTests(unittest.TestCase):
             "appears on the index page",
         )
         self.assertTrue(
-            header_index < row_index <= body_end,
+            span[0] < row_index <= span[1],
             "the 2026-12-26 instance's table row is separated from "
             "the Known Recurring Failure Signatures table body by a "
             "blank line, so it renders as a raw paragraph instead of "

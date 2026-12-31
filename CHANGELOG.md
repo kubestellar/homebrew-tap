@@ -2487,6 +2487,16 @@ retired for the split pages' own rows seeded at their landed sizes with
 headroom the ceiling denied the deferred entries (issue #1256, the
 #1251 remainder's first child; the deferred bullet itself lands in
 #1257).
+- The Scheduled Workflow Failure runbook's Known Recurring Failure
+  Signatures table now carries a row for the
+  `contributing-count-drift:` twin-landing race (two suite-adding PRs
+  merged close together, each green at its own head, only the combined
+  `main` drifting the CONTRIBUTING.md suite count), which reddened
+  `main` on 2026-12-13 and 2026-12-31; the count-drift gate's
+  doc-drift suite pins the row's run ids, trackers and table-body
+  membership so the responder's first lookup cannot silently lose it,
+  and the table-span walk the row-membership checks share moved to
+  `scripts/lib_runbook_pages.py`.
 
 ### Fixed
 - `scripts/patrol-modes/cancelled-failure-count.sh`: the twin-push blind-spot

@@ -60,3 +60,42 @@ class RunbookPages(_SplitDocPages):
 def runbook_pages() -> RunbookPages:
     """Return the shared ``RunbookPages`` instance."""
     return RunbookPages()
+
+
+# The Known Recurring Failure Signatures table lives on the index
+# page. Two doc-drift suites need its body's line span (a GFM table
+# body is the contiguous run of ``|``-prefixed lines starting at the
+# header; the first non-``|`` line ends it, so a row appended after a
+# blank line renders as a raw paragraph - the #1236/#1282 shape), and
+# their independently written copies of the span walk tripped the
+# jscpd ratchet (baseline 0), so the walk lives here beside the page
+# reader that serves it.
+SIGNATURES_TABLE_HEADER = "| Signature | Root cause | Expected outcome |"
+
+
+def signatures_table_body_span(lines: list[str]) -> tuple[int, int] | None:
+    """Return ``(header_index, body_end)`` for the signatures table.
+
+    ``lines`` is the index page split into lines. ``body_end`` is the
+    index of the last contiguous ``|``-prefixed line after the header;
+    a row at an index in ``(header_index, body_end]`` renders as part
+    of the table. ``None`` when the header row is absent (a renamed or
+    reformatted table must update the callers in the same change).
+    """
+    header_index = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if line.startswith(SIGNATURES_TABLE_HEADER)
+        ),
+        None,
+    )
+    if header_index is None:
+        return None
+    body_end = header_index
+    while (
+        body_end + 1 < len(lines)
+        and lines[body_end + 1].startswith("|")
+    ):
+        body_end += 1
+    return (header_index, body_end)
