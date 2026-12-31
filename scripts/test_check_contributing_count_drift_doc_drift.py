@@ -42,7 +42,13 @@ CONTRIBUTING.md's local-gates comment (never a gate edit to make a
 count pass).
 """
 
+import unittest
+from pathlib import Path
+
 from lib_gate_doc_drift import make_gate_doc_drift_tests
+from lib_runbook_pages import signatures_table_body_span
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CheckContributingCountDriftDocDriftTests = make_gate_doc_drift_tests(
     gate_label="CheckContributingCountDrift",
@@ -58,6 +64,100 @@ CheckContributingCountDriftDocDriftTests = make_gate_doc_drift_tests(
         "count pass",
     ),
 )
+# The Known Recurring Failure Signatures table row (the responder's
+# first lookup per Immediate Triage step 2) for the twin-landing count
+# race, which reddened ``main`` twice (2026-12-13 and 2026-12-31).
+# The row is the gate-family pin the file-size ratchet's seed race
+# established (``test_check_file_size_ratchet_doc_drift.py``'s
+# SIGNATURE_ROW_* constants): the run ids and trackers make the
+# instances verifiable from the table a responder is sent to first.
+SIGNATURE_ROW_RUNS = (
+    "49065275590",
+    "52901357695",
+    "52901357660",
+)
+SIGNATURE_ROW_TRACKERS = (
+    "issues/995",
+    "issues/1285",
+    "issues/1286",
+)
+
+_RUNBOOK_INDEX = (
+    REPO_ROOT
+    / "runbooks"
+    / "scheduled-workflow-failure"
+    / "README.md"
+)
+
+
+class CheckContributingCountDriftSignatureRowTests(unittest.TestCase):
+    """Pin the signatures-table row for the twin-landing count race.
+
+    The factory above pins the SLO bullet and the triage step; this
+    class pins the table row Immediate Triage step 2 sends a responder
+    to first. Without it, a rewrite that drops or orphans the row
+    leaves both factory tests green while the responder's first lookup
+    silently loses the class (the omission the row's absence on
+    2026-12-31 demonstrated: the race fired twice with no row to look
+    up, and both responses re-derived it from scratch).
+    """
+
+    def test_signatures_table_records_both_instances(self):
+        readme_text = _RUNBOOK_INDEX.read_text(encoding="utf-8")
+        for needle in SIGNATURE_ROW_RUNS + SIGNATURE_ROW_TRACKERS:
+            with self.subTest(needle=needle):
+                self.assertIn(
+                    needle,
+                    readme_text,
+                    f"the Known Recurring Failure Signatures table no "
+                    f"longer cites {needle!r} for the twin-landing "
+                    "count race; without the run ids and the trackers "
+                    "the instances are unverifiable from the table a "
+                    "responder is sent to first",
+                )
+
+    def test_signatures_table_row_joins_the_table_body(self):
+        # The row must sit inside the contiguous ``|``-prefixed body
+        # that starts at the header row: GFM terminates a table body
+        # at the first blank line, so a row separated from the body
+        # renders as a raw paragraph (the #1236/#1282 shape the
+        # list-runs row landing shipped). The span walk is the shared
+        # helper in ``lib_runbook_pages`` (its third user).
+        lines = _RUNBOOK_INDEX.read_text(encoding="utf-8").splitlines()
+        span = signatures_table_body_span(lines)
+        self.assertIsNotNone(
+            span,
+            "the Known Recurring Failure Signatures table's header "
+            "row is gone from the index page; a renamed or reformat "
+            "of the table must update this suite in the same change",
+        )
+        row_index = next(
+            (
+                i
+                for i, line in enumerate(lines)
+                if "contributing-count-drift:" in line
+                and line.startswith("|")
+            ),
+            None,
+        )
+        self.assertIsNotNone(
+            row_index,
+            "the Known Recurring Failure Signatures table carries no "
+            "row for the contributing-count-drift banner; the "
+            "twin-landing race reddened main twice (2026-12-13 and "
+            "2026-12-31) and Immediate Triage step 2 sends a "
+            "responder to this table first",
+        )
+        self.assertTrue(
+            span[0] < row_index <= span[1],
+            "the count-drift table row is separated from the Known "
+            "Recurring Failure Signatures table body by a blank line, "
+            "so it renders as a raw paragraph instead of a table row "
+            "(join the row to the table body, or the header must move "
+            "with it)",
+        )
+
+
 CheckContributingCountDriftDocDriftTests.__module__ = __name__
 
 if __name__ == "__main__":
