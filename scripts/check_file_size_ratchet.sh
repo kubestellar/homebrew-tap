@@ -206,6 +206,13 @@ strict_hot_files() {
     find "$REPO_ROOT/scripts" -type f \( -name '*.sh' -o -name '*.py' -o -name '*.mjs' \) 2>/dev/null || true
     find "$REPO_ROOT/runbooks" -type f -name '*.md' 2>/dev/null || true
     find "$REPO_ROOT/docs" -type f -name '*.md' 2>/dev/null || true
+    # The workflows walk (issue #1280, the fifth watched class): the
+    # canary workflow grew 652 lines across five same-month detector
+    # window landings with no size bound, because .github/ appeared in
+    # no find line. *.yml only: composite actions under .github/actions/
+    # stay outside until a row asks for them, and .yaml suffixed files
+    # are outside the class the seed row pins.
+    find "$REPO_ROOT/.github/workflows" -type f -name '*.yml' 2>/dev/null || true
   } | while IFS= read -r f; do
     lines=$(wc -l < "$f")
     [ "$lines" -gt "$DEFAULT_CEILING" ] && echo "${f#"$REPO_ROOT"/}"

@@ -170,6 +170,35 @@ assert_grep "strict-nested-listed emits the pass record" "$output" \
   '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
   "strict-nested-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
 
+# --- strict: a .github/workflows yml file over the ceiling is watched ---
+# The walk's workflows extension (issue #1280, the fifth watched class):
+# an over-ceiling *.yml under .github/workflows/ with no manifest row
+# fails strict mode, so a workflow file cannot outgrow every size bound
+# un-watched (alert-canary.yml was 1098 lines - 37% past the default
+# ceiling - with no watcher when the extension landed). The fixture is
+# its own root carrying the honest shape: a .github/workflows tree with
+# one over-ceiling yml file, and a same-tree .yaml file that must stay
+# outside the class the walk pins (the seed row names the .yml form).
+wx="$work_dir/strict-workflows"
+mkdir -p "$wx/.github/workflows"
+seq 1 801 > "$wx/.github/workflows/big.yml"
+seq 1 801 > "$wx/.github/workflows/other-shape.yaml"
+printf '' > "$wx/manifest-empty.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$wx/manifest-empty.txt" "$wx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-workflows-unwatched exit" 1 "$code"
+assert_contains "strict-workflows-unwatched message" "$output" ".github/workflows/big.yml exceeds the 800-line default ceiling"
+assert_grep "strict-workflows-unwatched emits the fail record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"fail","rows":0,"failures":1,"strict":"true"}$' \
+  "strict-workflows-unwatched arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line. Got: $output"
+printf '.github/workflows/big.yml 801\n' > "$wx/manifest-big.txt"
+output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$wx/manifest-big.txt" "$wx" --strict 2>&1)
+code=$?
+assert_exit_code "strict-workflows-listed exit" 0 "$code"
+assert_grep "strict-workflows-listed emits the pass record" "$output" \
+  '^FILE_SIZE_RATCHET_SUMMARY: {"status":"pass","rows":1,"failures":0,"strict":"true"}$' \
+  "strict-workflows-listed arm: missing/wrong FILE_SIZE_RATCHET_SUMMARY: line (strict must read true). Got: $output"
+
 # --- the real tree: the committed manifest passes in strict mode ---
 output=$("${SHELL_COVERAGE_BASH:-bash}" "$GATE" "$REPO_ROOT/.github/file-size-ratchet.txt" --strict 2>&1)
 code=$?

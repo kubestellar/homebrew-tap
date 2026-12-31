@@ -149,3 +149,15 @@ scripts/test_startup_failure_patrol.patrol-summary.sh 217
 # without forcing the raise-without-shrink a sub-default row would
 # demand (the stranded sc22 precedent).
 scripts/test_workflow_failure_notify_canary_summary.sh 1656
+# The workflows walk's seed row (issue #1280): .github/workflows/*.yml
+# joined the strict walk in the same PR as this row, and the canary
+# workflow - the repository's largest CI file at 1098 lines, 37% past
+# the default ceiling after five same-month detector-window landings
+# (#1110 event-caller, #1147 stranded-check, #1251 stuck-inprogress,
+# #1266 cancelled-failure, #1273 weekly-stale widening; +652 lines in
+# 22 days) - is seeded at the landed main size (ed96555), the seed
+# convention, so no PR gets redder than main already is. Reseed this
+# row in the same PR as any future window landing that grows the file,
+# or split the workflow's step bodies into composite actions and lower
+# the row in the same change.
+.github/workflows/alert-canary.yml 1098
