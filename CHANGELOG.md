@@ -3981,6 +3981,12 @@ branch coverage and the ungated binding in both directions.
   as prose.
 - README "Checking which build you have" now shows the real captured output of each version command at the current formula-pinned releases instead of a placeholder SHA on a three-releases-stale version: `kc-agent --version` at v0.4.3 (commit `05b540f`, built 2026-12-20) and the three-line `kubestellar-ops version` shape at v0.9.29 (issue #1291). The example block is labelled "example output" so a reader comparing their own binary's report can trust the shape and the slot values both.
 - `scripts/test_run_shell_tests.sh` now pins `SHELL_TEST_QUIET=0` on every runner invocation that asserts on `PASS` output lines (the all-pass, self-skip and lib-skip cases) and carries a ninth case that re-runs the whole self-test under an inherited `SHELL_TEST_QUIET=1`, after the runner's own documented quiet mode was shown to fail its regression suite on a pristine tree: a caller that exports the variable (a quieter local run) leaks it into the self-test, the three PASS-line assertions read missing, and `bash scripts/run_shell_tests.sh` reports `49 passed, 1 failed` on a tree that is green the moment the variable is unset (issue #1299). The sentinel-capped self-run holds the contract from the outside: the suite's exit code under the leaked environment is the proof.
+- Corrected the Scheduled Workflow Failure runbook's Immediate Triage step 8
+  example budget for `validate-formulae.yml`'s main job (10 -> 20, the value
+  commit 2a60f87 set), and pinned all three of step 8's example budgets to the
+  workflow tree in both directions in the job-timeout doc-drift suite, so a
+  future budget change without a runbook edit fails the suite instead of
+  shipping a stale number (issue #1301).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
