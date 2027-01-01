@@ -3983,6 +3983,18 @@ branch coverage and the ungated binding in both directions.
   appended after a blank line fails the suite instead of rendering
   as prose.
 - README "Checking which build you have" now shows the real captured output of each version command at the current formula-pinned releases instead of a placeholder SHA on a three-releases-stale version: `kc-agent --version` at v0.4.3 (commit `05b540f`, built 2026-12-20) and the three-line `kubestellar-ops version` shape at v0.9.29 (issue #1291). The example block is labelled "example output" so a reader comparing their own binary's report can trust the shape and the slot values both.
+- `scripts/test_run_shell_tests.sh` now pins `SHELL_TEST_QUIET=0` on every runner invocation that asserts on `PASS` output lines (the all-pass, self-skip and lib-skip cases) and carries a ninth case that re-runs the whole self-test under an inherited `SHELL_TEST_QUIET=1`, after the runner's own documented quiet mode was shown to fail its regression suite on a pristine tree: a caller that exports the variable (a quieter local run) leaks it into the self-test, the three PASS-line assertions read missing, and `bash scripts/run_shell_tests.sh` reports `49 passed, 1 failed` on a tree that is green the moment the variable is unset (issue #1299). The sentinel-capped self-run holds the contract from the outside: the suite's exit code under the leaked environment is the proof.
+- `validate-formulae.yml`'s kcov build-cache step now pins
+  `actions/cache` at `55cc8345863c7cc4c66a329aec7e433d2d1c52a9`
+  (v6.1.0), retiring `0057852bfaa89a56745cba8c7296529d2fc39830`
+  (v4.3.0) - the repository's last `node20`-targeting action pin. The
+  re-pin removes the "Node.js 20 is deprecated" warning GitHub's
+  runners logged on every run of this required job (~100 runs/month)
+  since the 2025-09-19 Node 20 runner deprecation (#1297). The step's
+  contract (`path` + `key`) is unchanged across v5/v6 and no step
+  reads the action's outputs, so the restore/upload hit path is
+  identical; the cache key still names the pinned kcov SHA the
+  install step builds, so a cache miss just rebuilds kcov once.
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.
