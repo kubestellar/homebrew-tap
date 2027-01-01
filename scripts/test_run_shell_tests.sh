@@ -17,6 +17,22 @@
 #      unittest_summary.sh) instead of only a free-text summary line.
 #
 # Style matches the sibling scripts/test_*.sh files.
+#
+# Environment hygiene (issue #1298): every case below that asserts on
+# the runner's PASS lines invokes the runner with SHELL_TEST_QUIET
+# pinned to 0. The runner reads SHELL_TEST_QUIET from the environment
+# (its documented quiet mode), and a caller that sets it - a developer
+# wanting a quieter local run, or a future CI step - exports it to
+# every child, including this self-test. Without the pin, the
+# inherited value suppresses exactly the PASS lines the all-pass,
+# self-skip and lib-skip cases grep for, so the runner reports its own
+# regression suite as failed on a pristine tree (49 passed, 1 failed)
+# while the same tree runs green the moment the variable is unset -
+# the same environment-leak class the #972 weekly-stale wiring guard
+# and the NOW-anchored window modes were pinned against. Case 9 below
+# holds the contract from the outside: the whole self-test must report
+# zero failures even with SHELL_TEST_QUIET=1 in its inherited
+# environment.
 
 set -uo pipefail
 
@@ -41,7 +57,10 @@ exit 0
 EOF
 chmod +x "$work_dir/all_pass"/*.sh
 
-output=$("$RUNNER" "$work_dir/all_pass" 2>&1)
+# SHELL_TEST_QUIET is pinned off (see the header's environment-hygiene
+# note): this case greps for PASS lines the inherited quiet value would
+# suppress.
+output=$(SHELL_TEST_QUIET=0 "$RUNNER" "$work_dir/all_pass" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "FAIL (all-pass): expected exit 0, got $rc"
@@ -137,7 +156,9 @@ EOF
 chmod +x "$work_dir/self/test_sentinel.sh"
 
 # Invoke the copy so BASH_SOURCE[0]'s basename matches the runner name.
-output=$(timeout 10s "$work_dir/self/run_shell_tests.sh" "$work_dir/self" 2>&1)
+# SHELL_TEST_QUIET is pinned off (the header's environment-hygiene note):
+# this case greps for the sentinel's PASS line.
+output=$(SHELL_TEST_QUIET=0 timeout 10s "$work_dir/self/run_shell_tests.sh" "$work_dir/self" 2>&1)
 rc=$?
 if [ "$rc" -eq 124 ]; then
   echo "FAIL (self-skip): runner appears to have recursed (timed out)"
@@ -251,7 +272,9 @@ echo "test_lib.sh must not run as a test"
 exit 1
 EOF
 chmod +x "$work_dir/lib_skip"/*.sh
-output=$(SHELL_TEST_PATTERN='test_*.sh' "$RUNNER" "$work_dir/lib_skip" 2>&1)
+# SHELL_TEST_QUIET is pinned off (the header's environment-hygiene
+# note): this case greps for test_delta.sh's PASS line.
+output=$(SHELL_TEST_QUIET=0 SHELL_TEST_PATTERN='test_*.sh' "$RUNNER" "$work_dir/lib_skip" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "FAIL (lib-skip): expected exit 0, got $rc"
@@ -265,6 +288,40 @@ elif ! printf '%s' "$output" | grep -q 'PASS test_delta.sh'; then
   fail_count=$((fail_count + 1))
 else
   echo "OK (lib-skip)"
+fi
+
+# ---------- case 9: an inherited SHELL_TEST_QUIET does not fail the suite ----------
+# The environment-hygiene contract from the outside: a caller that
+# exports SHELL_TEST_QUIET=1 (the runner's documented quiet mode) and
+# then runs this self-test must still see it pass. Before the pins
+# above, the inherited value suppressed the PASS lines cases 1, 4 and
+# 8 grep for, so exactly that invocation printed three FAIL arms and
+# exited 1 on a pristine tree (49 passed, 1 failed from the wrapper's
+# own discovery). The proof is the suite's exit code under the leaked
+# environment, which is what a developer's shell actually produces.
+# The sentinel env var caps the recursion at one level: the inner run
+# reaches this case again, sees the sentinel, and skips its own
+# self-invocation, so the case costs one bounded re-run of the eight
+# scratch cases and stops.
+if [ -n "${RUN_SHELL_TESTS_SELFTEST_RECURSION:-}" ]; then
+  echo "OK (inherited-quiet self-run: sentinel set, recursion capped)"
+else
+  quiet_self_output="$(mktemp)"
+  quiet_self_result=0
+  RUN_SHELL_TESTS_SELFTEST_RECURSION=1 SHELL_TEST_QUIET=1 \
+    timeout 60s bash "$0" >"$quiet_self_output" 2>&1 || quiet_self_result=$?
+  if [ "$quiet_self_result" -eq 124 ]; then
+    echo "FAIL (inherited-quiet): the self-run under SHELL_TEST_QUIET=1 timed out (recursion cap did not hold). Partial output:"
+    sed 's/^/  /' "$quiet_self_output" | head -20
+    fail_count=$((fail_count + 1))
+  elif [ "$quiet_self_result" -ne 0 ]; then
+    echo "FAIL (inherited-quiet): the self-test fails under an inherited SHELL_TEST_QUIET=1. Got:"
+    sed 's/^/  /' "$quiet_self_output"
+    fail_count=$((fail_count + 1))
+  else
+    echo "OK (inherited-quiet self-run)"
+  fi
+  rm -f "$quiet_self_output"
 fi
 
 # ---------- summary ----------
