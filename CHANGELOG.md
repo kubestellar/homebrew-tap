@@ -3995,6 +3995,12 @@ branch coverage and the ungated binding in both directions.
   reads the action's outputs, so the restore/upload hit path is
   identical; the cache key still names the pinned kcov SHA the
   install step builds, so a cache miss just rebuilds kcov once.
+- Corrected the Scheduled Workflow Failure runbook's Immediate Triage step 8
+  example budget for `validate-formulae.yml`'s main job (10 -> 20, the value
+  commit 2a60f87 set), and pinned all three of step 8's example budgets to the
+  workflow tree in both directions in the job-timeout doc-drift suite, so a
+  future budget change without a runbook edit fails the suite instead of
+  shipping a stale number (issue #1301).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

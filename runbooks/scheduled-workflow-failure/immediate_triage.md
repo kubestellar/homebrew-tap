@@ -43,7 +43,7 @@
    job in this tap (`actionlint.yml`, `alert-canary.yml`,
    `pr-verifier.yml`, `scheduled-workflow-failure-issue.yml`); match the
    job's real budget for longer ones (`brew-ci.yml`'s matrix job uses 30,
-   `validate-formulae.yml`'s main job 10). A job whose body is a
+   `validate-formulae.yml`'s main job 20). A job whose body is a
    `uses:` call to a reusable workflow cannot take the key: cap it in
    the reusable workflow itself (`kubestellar/infra` for this tap), as
    the banner's guidance line says.
