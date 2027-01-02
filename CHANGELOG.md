@@ -3987,6 +3987,7 @@ branch coverage and the ungated binding in both directions.
   workflow tree in both directions in the job-timeout doc-drift suite, so a
   future budget change without a runbook edit fails the suite instead of
   shipping a stale number (issue #1301).
+- `scripts/brew_audit_all.sh`: the audit loop's `brew audit --strict` call is stdin-redirected (`</dev/null`), the identical one-line guard #1052/#1058 applied to the three sibling brew loops. The audit loop was skipped on the claim that its call runs inside `$(...)`, "a detached pipe" - but command substitution inherits the while-read's stdin, so a `brew audit` child that reads stdin truncates the loop green after the first formula (`BREW_AUDIT_SUMMARY` `formula_count:1` of 3, reproduced with the suites' own draining stub; issue #1303). The stale "detached pipe" claim in `brew_install_smoke.sh`'s header comment is corrected, and the `make_stdin_draining_stub_brew` helper the three sibling suites each defined locally is moved into `test_lib.sh` so the new `test_brew_audit_all.sh` Case 6 shares one copy instead of a fourth (jscpd ratchet holds at 0 clones).
 
 ### Security
 - Pinned github/codeql-action to v4.39.7 (commit 536ab0c) in codeql.yml, one release ahead of the v4.39.6 dependabot left, carrying the GHSA-r4rr-x8p7-qv2x fix for registry and external repository tokens exposed through later job steps, debug artifacts, or the Actions cache.

@@ -52,11 +52,27 @@ REDUNDANT_VERSION_PATTERN='is redundant with version scanned from URL'
 formula_count=0
 warned_count=0
 
+# The brew audit call is stdin-redirected away from the loop's input for
+# the same reason brew_install_smoke.sh, brew_test_installed.sh and
+# brew_untap_self.sh redirect theirs (#1048, #1057, issue #1303): the
+# while-read's stdin is the process-substitution pipe carrying the
+# formula names, and a brew child that reads stdin drains that pipe so
+# the loop stops after the FIRST formula, green - BREW_AUDIT_SUMMARY
+# reports formula_count:1 of 3 and two formulae are never audited.
+# Command substitution does NOT detach the child's stdin from the
+# loop's pipe (the `$(...)` child inherits it; verified on #1303 with
+# the same stdin-draining stub the sibling suites use), so the guard
+# belongs here too. Live runners have not shown a draining
+# `brew audit` (every brew-ci run reports formula_count:3), but that
+# is an untested property of the runner's brew, not a contract - the
+# same reasoning #1057 rejected when it hardened brew_untap_self.sh.
+# `</dev/null` gives the child an empty stdin instead of the loop's,
+# so the loop's iteration count no longer depends on it.
 while IFS= read -r name; do
   formula_count=$((formula_count + 1))
   echo "::group::brew audit --strict $TAP_NAME/$name"
 
-  output="$(brew audit --strict "$TAP_NAME/$name" 2>&1)"
+  output="$(brew audit --strict "$TAP_NAME/$name" </dev/null 2>&1)"
   exit_code=$?
   printf '%s\n' "$output"
 

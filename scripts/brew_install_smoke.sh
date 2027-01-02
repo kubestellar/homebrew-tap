@@ -57,8 +57,12 @@ skipped_count=0
 # installed. That exact shape ran in CI from 2026-10-08 (PR #681
 # introduced the while-read) until the stdin-draining regression test
 # landed: BREW_INSTALL_SMOKE_SUMMARY reported formula_count:1 on both
-# matrix legs while the audit loop (whose brew runs inside $(...), a
-# detached pipe) still saw all three. `</dev/null` for the fetch and
+# matrix legs while the audit loop still saw all three - the audit
+# call runs inside `$(...)`, which happens not to drain the pipe when
+# the runner's `brew audit` does not read stdin, but command
+# substitution inherits the loop's stdin (it is not a detached pipe;
+# see #1303's stub repro), so the audit loop carries its own
+# `</dev/null` guard now. `</dev/null` for the fetch and
 # install calls gives each child an empty stdin instead of the loop's.
 while IFS= read -r name; do
   formula_count=$((formula_count + 1))

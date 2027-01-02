@@ -132,17 +132,7 @@ assert_contains "unset-installed-list summary counts" "$output" "BREW_TEST_INSTA
 # stubs above never read stdin, which is why the suite stayed green
 # through the regression. This stub drains stdin the way the real child
 # does, so the regression shape is reachable from the suite.
-make_stdin_draining_stub_brew() {
-  local dir="$1"
-  mkdir -p "$dir"
-  cat > "$dir/brew" <<STUB
-#!/usr/bin/env bash
-# Reads stdin like the real Ruby brew child does on affected platforms.
-cat > /dev/null 2>/dev/null || true
-exit 0
-STUB
-  chmod +x "$dir/brew"
-}
+# make_stdin_draining_stub_brew is provided by test_lib.sh.
 stub_drain="$work_dir/stub_drain"
 make_stdin_draining_stub_brew "$stub_drain"
 output=$(env -i PATH="$stub_drain:/usr/bin:/bin" FORMULA_DIR="$formula_dir" \
