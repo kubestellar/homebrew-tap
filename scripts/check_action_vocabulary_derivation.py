@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gate: the canary-summary action guards derive from their vocabulary constants.
 
-``scripts/notify-modes/notify_lib.sh`` defines six ``*_ACTION_VOCABULARY``
+``scripts/notify-modes/notify_lib.sh`` defines nine ``*_ACTION_VOCABULARY``
 constants whose comments promise "one shared constant so the mode's case
 spelling and the tests cannot drift apart" - but until issue #1192's fix
 the constants were used only in the refusal messages' text. The guard that
@@ -25,10 +25,10 @@ mechanical form the derivation takes). This gate holds that state:
   the mode body uses ``in_action_vocabulary`` with the matching
   constant, not a hand-copied ``case`` spelling (a reverted or newly
   hand-copied guard is the exact regression #1192 closed).
-- **Guard count -> constant census**: the six constants and the six
-  guard call sites stay in one-to-one correspondence, both directions -
+- **Guard count -> constant census**: the nine constants and the
+  nine guard call sites stay in one-to-one correspondence, both directions -
   a constant with no guard is dead vocabulary, a guard naming an
-  undefined constant fails at run time, and a seventh action leg
+  undefined constant fails at run time, and a tenth action leg
   landing with a ``case`` spelling (the #1192 shape recurring one
   window over) fails here even though every behavior suite passes.
 - **Helper -> membership semantics**: the helper exists in
@@ -148,7 +148,7 @@ def check_all(root: Path) -> list[str]:
     if "in_action_vocabulary()" not in lib_text:
         violations.append(
             f"{LIB_FILE}: the in_action_vocabulary helper is absent; the "
-            "six action guards derive from it (issue #1192), so restoring "
+            "nine action guards derive from it (issue #1192), so restoring "
             "a hand-copied case spelling without restoring the helper "
             "breaks every guard at run time"
         )

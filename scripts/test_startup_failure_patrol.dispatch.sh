@@ -35,6 +35,12 @@ assert_contains "unknown mode lists stranded-check-count" "$output" "stranded-ch
 # the diagnostic).
 assert_contains "unknown mode lists stuck-inprogress-count" "$output" "stuck-inprogress-count"
 
+# The unknown-mode message must teach the push-dispatch mode's name
+# too (the same operator-near-miss rule: an operator who types
+# pushdispatch-failure-count or push-failure-count finds the right
+# one in the diagnostic).
+assert_contains "unknown mode lists push-dispatch-failure-count" "$output" "push-dispatch-failure-count"
+
 # --- no-mode (empty-argument) error contract: the dispatcher with no
 # argument at all exits 1 naming the empty mode (restored here after
 # the sc-block insertion dropped it - nothing else pins this shape:

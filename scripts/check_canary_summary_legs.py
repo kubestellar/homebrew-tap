@@ -140,6 +140,7 @@ NON_LEG_VARS = set()
 WIRING_SUITE_RE = re.compile(r"^test_canary_summary_(\w+?)_wiring_doc_drift\.py$")
 
 LEG_FAMILY_SUITES = {
+    "PUSH_DISPATCH": "push_dispatch",
     "CANCELLED_FAILURE": "cancelled_failure",
     "STUCK_INPROGRESS": "stuck_inprogress",
     "STUCK": "stuck_action",
@@ -261,6 +262,7 @@ RECORD_SIDE_CLAUSE_RE = re.compile(
 # legs land record-side needs its mapping entry in the same PR.
 RECORD_SIDE_WINDOW_NAMES = {
     "CANARY": "alert-liveness",
+    "PUSH_DISPATCH": "push-dispatch",
     "ALERT_FAILURE": "alert-failure",
     "PATROL_LIVENESS": "patrol-liveness",
     "WEEKLY": "weekly-stale",
@@ -281,9 +283,10 @@ _LEG_MEASUREMENT_SUFFIXES = (
 # (spelled-out integers through twenty, the range the record's counts
 # live in, plus the hyphenated compounds twenty-one through
 # twenty-nine the stranded-check wiring pushed the bound-leg count
-# into - 21 legs as of that landing, so a claim past twenty is no
-# longer hypothetical). An integer word outside the map fails as an
-# unknown claim rather than silently passing.
+# into - 21 legs as of that landing - and the round word thirty the
+# #1294 push-dispatch wiring pushed the count to, so a claim past
+# twenty is no longer hypothetical). An integer word outside the map
+# fails as an unknown claim rather than silently passing.
 WORD_TO_INT = {
     word: value
     for value, word in enumerate(
@@ -303,6 +306,11 @@ WORD_TO_INT.update(
         if 1 <= value <= 9
     }
 )
+# The round word past the compounds (the #1294 push-dispatch wiring
+# pushed the bound-leg count to 30): stated separately because the
+# enumerate's positional build stops at twenty, and a "twenty-ten"
+# compound would be wrong English rather than a working claim.
+WORD_TO_INT["thirty"] = 30
 
 
 def leg_family(leg: str) -> str:

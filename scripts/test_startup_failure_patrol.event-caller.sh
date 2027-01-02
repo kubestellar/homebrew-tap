@@ -288,17 +288,18 @@ if [ "$ec_warn_stdout_only" != "run_count=1" ]; then
     "expected 'run_count=1' on stdout alone, got '$ec_warn_stdout_only'"
 fi
 
-# --- e11: the watch table carries exactly the seven event-triggered
-# infra callers (five pure event callers plus the two dual-trigger
-# callers the #1132 widening added), file and name both (the
-# projection keys on names, the drift suite keys on files; both must
-# stay present per entry) ---
+# --- e11: the watch table carries exactly the eight event-triggered
+# infra callers (five pure event callers, the two dual-trigger
+# callers the #1132 widening added, and the prt-plus-dispatch caller
+# the #1294 widening added), file and name both (the projection keys
+# on names, the drift suite keys on files; both must stay present
+# per entry) ---
 # The per-mode split moved the watch table into
 # scripts/patrol-modes/patrol_lib.sh; the pin follows the table.
 ec_table="$(grep '^EVENT_CALLER_WATCH_TABLE=' -A 20 "$REPO_ROOT/scripts/patrol-modes/patrol_lib.sh" | sed -n "/^EVENT_CALLER_WATCH_TABLE='/,/'$/p" | sed "1s/^EVENT_CALLER_WATCH_TABLE='//; \$s/'$//")"
-if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 7 ]; then
-  fail "event-caller watch table carries seven entries" \
-    "the class is the seven event-triggered reusable callers (five pure event callers plus greetings and ai-fix); found $(printf '%s\n' "$ec_table" | grep -c .)"
+if [ "$(printf '%s\n' "$ec_table" | grep -c .)" -ne 8 ]; then
+  fail "event-caller watch table carries eight entries" \
+    "the class is the eight event-triggered reusable callers (five pure event callers, greetings and ai-fix, and copilot-automation); found $(printf '%s\n' "$ec_table" | grep -c .)"
 fi
 while IFS='|' read -r ec_file ec_name; do
   [ -n "$ec_file" ] || continue

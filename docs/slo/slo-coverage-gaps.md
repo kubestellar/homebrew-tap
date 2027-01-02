@@ -172,15 +172,19 @@
   (verified live 2026-12-18: `status:"ok"`, `formula_count:3`,
   `max_behind:0` - all three formulae current against
   `v0.9.27`/`v0.4.2`).
-- **Alert-coverage gap for the seven event-triggered reusable-caller
+- **Alert-coverage gap for the eight event-triggered reusable-caller
   workflows (script half landed, now wired):** `add-help-wanted.yml`
   ("Add Help Wanted Label", `issues: labeled`), `assignment-helper.yml`
   ("Assignment Helper", `issue_comment: created`), `copilot-dco.yml`
   ("Copilot DCO", `pull_request`), `feedback.yml` ("Feedback Wanted",
   `pull_request: closed`), `label-helper.yml` ("Label Helper",
   `issue_comment: created`), `greetings.yml` ("Greetings", `issues` +
-  `pull_request_target`) and `ai-fix.yml` ("AI Fix with Copilot",
-  `issues` + `pull_request_target` + `workflow_dispatch`) delegate
+  `pull_request_target`), `ai-fix.yml` ("AI Fix with Copilot",
+  `issues` + `pull_request_target` + `workflow_dispatch`) and
+  `copilot-automation.yml` ("Copilot PR Automation",
+  `pull_request_target` + `workflow_dispatch`, the #1294 widening's
+  member - its dispatched runs are dropped by the burst projection's
+  event-scoped select and by nothing else) delegate
   their entire job body to
   `kubestellar/infra` reusables at pinned SHA `220beeeb`, and every
   startup-failure detector in this repository is structurally blind
@@ -222,7 +226,7 @@
   filter riding the `--jq` projection, pagination on each page's raw
   count, and a page-cap-exhausted walk fatal — and
   `scripts/test_event_caller_watch_table_doc_drift.py` pins the watch
-  table to the seven workflow files in both directions (a deleted
+  table to the eight workflow files in both directions (a deleted
   file leaves a stale entry; an un-enumerated event-triggered infra
   caller lands un-enumerated, and the two dual-trigger members are
   held in the table against a re-application of the old file-scoped
@@ -444,4 +448,71 @@
   tip-commit run as the verdict to read), and the by-hand command
   remains the between-runs backstop:
   `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh cancelled-failure-count`
+  (a non-zero count is the alarm).
+
+- **Push/dispatch startup failures** close the last event-shaped
+  blind spot in the startup-failure space: a run whose event is
+  `push` or `workflow_dispatch` that concluded `startup_failure`
+  with zero jobs. No detector this repository ran could see the
+  class: the alert workflow's gate reads
+  `workflow_run.conclusion == 'failure'` (a different conclusion,
+  and the workflow_run arm cannot observe a startup_failure source
+  at all — GitHub does not start the downstream run,
+  console-kb#3980), the patrol's `list-runs` selects
+  `.event == "pull_request_target"` inside its `--jq` projection
+  (a push run is dropped by construction),
+  `event-caller-failure-count` keys on the watch table's names
+  (`OpenSSF Scorecard` is not a member), `weekly-stale` reads the
+  newest run of ANY event (a failing push run refreshes the
+  freshness signal, so the arm reads verdict=fresh on a workflow
+  failing every push), the stuck windows scope to
+  `queued`/`in_progress` statuses a completed startup_failure run is
+  outside by definition, `stranded-check-count` requires an open PR
+  on the head branch (a `main` push has none), and
+  `cancelled-failure-count` selects `cancelled` conclusions. The
+  class is proven live on this tap: **14 OpenSSF Scorecard
+  `push`-event `startup_failure` runs on `main` between
+  2026-06-24 and 2026-06-27** (run ids 28124166120 through
+  28281451972, every one verified zero-job), filed by nothing and
+  ended only by sync PR #137's scorecard.yml permissions reshape —
+  the same window that produced the `#945` burst, arriving on
+  `push` instead of `pull_request_target`
+  ([#1294](https://github.com/kubestellar/homebrew-tap/issues/1294)
+  records the class with the full evidence). The script half has
+  landed: `scripts/startup_failure_patrol.sh`'s tested
+  `push-dispatch-failure-count` mode counts runs with
+  `status=startup_failure` and event `push`/`workflow_dispatch`
+  over the standard 26-hour window (`PUSH_DISPATCH_WINDOW_HOURS`,
+  overridable), excluding `pull_request_target` (already covered by
+  `list-runs`) so the two arms partition the startup_failure space
+  instead of double-counting it, with both window bounds stated
+  server-side, the event filter riding the `--jq` projection,
+  pagination on each page's raw count, and a page-cap-exhausted walk
+  fatal (never a truncated clean window, the #846 class's contract)
+  — the pd1-pd10 section of
+  `scripts/test_startup_failure_patrol.push-dispatch.sh`
+  regression-tests it. The workflow half is landed: the
+  `Check for push/dispatch startup failures` step of
+  `alert-canary.yml` reads the count (the tested
+  push-dispatch-failure-count mode) and files on a detected window
+  (deduping onto the stable `Workflow failure: push or dispatched
+  run that never started` tracker title through the tested
+  `file-alarm` mode), and the summary record binds the
+  `push_dispatch_status`/`push_dispatch_run_count`/
+  `push_dispatch_action` legs from the step's outputs (each
+  defaulting to the literal `unknown` - never `clean`/`0`/`none` -
+  guarded by the vocabulary and status/count and status/action
+  coherence checks the stuck legs established), pinned to the wired
+  state in both directions by
+  `scripts/test_canary_summary_push_dispatch_wiring_doc_drift.py`.
+  The same issue's second member is the dispatched
+  `copilot-automation.yml` run (a `pull_request_target`-only caller
+  whose dispatch runs the burst projection drops): the #1294
+  widening added that workflow to `EVENT_CALLER_WATCH_TABLE` (eight
+  members) and corrected the drift suite's `_prt_only` boundary to
+  treat a `workflow_dispatch` trigger as breaking prt-only, the same
+  correction the mcp sibling's `prt_only_events` rule needs. The
+  manual triage shape is the runbook's 27th numbered triage step,
+  and the by-hand command remains the between-runs backstop:
+  `GH=gh REPOSITORY=kubestellar/homebrew-tap scripts/startup_failure_patrol.sh push-dispatch-failure-count`
   (a non-zero count is the alarm).

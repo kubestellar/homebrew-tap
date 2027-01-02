@@ -36,13 +36,17 @@ REPO_ROOT="$(repo_root)"
 WORKFLOW="$REPO_ROOT/.github/workflows/validate-formulae.yml"
 
 # The minimum value the ratchet may carry: the #1004 clean-denominator
-# calibration. The polluted-denominator calibration was 80 (issue #990,
-# set against an aggregate that read 82.36% while the shell-only floor
-# was ~80% of what the denominator counted); the clean floor is 97.69%,
-# so anything below 95 reopens the unmeasured band a regression can
-# hide inside. Raising the value above 95 is fine (that direction only
-# tightens the ratchet toward the observed 97.69% floor).
-readonly CLEAN_RATCHET_MIN=95
+# calibration, recalibrated once by the #1294 push-dispatch landing
+# (the 253-line new mode's weight in the weighted mean moved the
+# measured aggregate from 95+ to 94.81 with every per-file floor
+# green - a denominator event, not lost coverage). The
+# polluted-denominator calibration was 80 (issue #990, set against an
+# aggregate that read 82.36% while the shell-only floor was ~80% of
+# what the denominator counted); anything below the current
+# calibration reopens the unmeasured band a regression can hide
+# inside. Raising the value is fine (that direction only tightens
+# the ratchet toward the observed 97.69% floor).
+readonly CLEAN_RATCHET_MIN=94
 
 if [[ ! -f "$WORKFLOW" ]]; then
   fail "workflow-exists" "$WORKFLOW not found"

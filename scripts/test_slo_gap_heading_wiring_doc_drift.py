@@ -73,7 +73,7 @@ _EVENT_CALLER_MODE_RE = re.compile(r"event-caller-failure-count")
 # state phrase with this subject keeps a sibling entry's clause from
 # satisfying or tripping either branch (#892's rule, the #884 class).
 _HEADING_SUBJECT_RE = reflow_safe(
-    "Alert-coverage gap for the seven event-triggered reusable-caller"
+    "Alert-coverage gap for the eight event-triggered reusable-caller"
 )
 
 # The two state phrases the heading's parenthetical carries, exactly

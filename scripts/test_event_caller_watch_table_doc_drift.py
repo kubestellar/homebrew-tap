@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 r"""Drift tests pinning the ``event-caller-failure-count`` watch table
 to ``.github/workflows/``'s actual state, in both directions (the tap
-port of console-kb#4311 / console#26039, the seven-file class after
-the #1132 widening - the mcp #1716 / marketplace #1440 sibling fix).
+port of console-kb#4311 / console#26039, the eight-file class after
+the #1132 widening and the #1294 dispatch widening - the mcp #1716 /
+marketplace #1440 sibling rules).
 
 ``scripts/startup_failure_patrol.sh`` gained the tested
-``event-caller-failure-count`` mode: it counts the watch table's seven
+``event-caller-failure-count`` mode: it counts the watch table's eight
 event-triggered workflows that delegate their entire job body to a
 ``kubestellar/infra`` reusable at a pinned SHA (add-help-wanted,
 assignment-helper, copilot-dco, feedback, label-helper, plus the two
@@ -82,7 +83,17 @@ _ENTRY_RE = re.compile(r"^([^|\n]+)\|([^|\n]+)$", re.MULTILINE)
 # selects ``.event == "pull_request_target"`` client-side - so a
 # dual-trigger caller (greetings, ai-fix) is in class for its issues
 # runs and must NOT be excluded, while a prt-only caller
-# (copilot-automation, pr-verifier) has no class event and stays out.
+# (pr-verifier) has no class event and stays out. The #1294 dispatch
+# widening: a ``workflow_dispatch`` trigger breaks prt-only the same
+# way a class event does, because a dispatched run is not
+# burst-projected either (the projection selects the event, and a
+# dispatch run's event is ``workflow_dispatch``) - the reasoning the
+# mcp sibling's own rule documents ("a dispatch trigger produces no
+# event-driven runs" is false for a file that carries
+# workflow_dispatch: it produces dispatch runs), so
+# copilot-automation, a pull_request_target + workflow_dispatch
+# caller, is IN class for its dispatched runs and needs its table
+# entry (issue #1294's second member).
 #
 # Trigger detection reads the ``on:`` block only (the lines from the
 # top-level ``on:`` key to the first top-level key after it): a job's
@@ -95,6 +106,7 @@ _EVENT_TRIGGER_RE = re.compile(
     r"^\s+(issues|issue_comment|pull_request):", re.MULTILINE
 )
 _PR_TARGET_TRIGGER_RE = re.compile(r"^\s+pull_request_target:", re.MULTILINE)
+_DISPATCH_TRIGGER_RE = re.compile(r"^\s+workflow_dispatch:", re.MULTILINE)
 _SCHEDULE_TRIGGER_RE = re.compile(r"^\s+schedule:", re.MULTILINE)
 _RUN_OR_ACTION_STEP_RE = re.compile(r"^\s+(run:|uses: actions/)", re.MULTILINE)
 _TOP_KEY_RE = re.compile(r"^[A-Za-z_][\w-]*:")
@@ -127,11 +139,15 @@ def _prt_only(text: str) -> bool:
     burst-projected, so it is the one shape the class excludes. A
     workflow that ALSO carries ``issues``/``issue_comment``/
     ``pull_request`` has class-event runs the burst projection drops,
-    so it is in class, never excluded."""
+    so it is in class, never excluded. A workflow that ALSO carries
+    ``workflow_dispatch`` (the #1294 widening) has dispatched runs
+    the burst projection drops the same way (a dispatch run's event
+    is ``workflow_dispatch``, never ``pull_request_target``), so it
+    is in class for those runs too, never excluded."""
     on_block = _on_block(text)
     return bool(_PR_TARGET_TRIGGER_RE.search(on_block)) and not bool(
         _EVENT_TRIGGER_RE.search(on_block)
-    )
+    ) and not bool(_DISPATCH_TRIGGER_RE.search(on_block))
 
 
 def _reflow_safe(phrase):
@@ -223,18 +239,23 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
                     "its entry describes",
                 )
                 self.assertTrue(
-                    _EVENT_TRIGGER_RE.search(text),
+                    _EVENT_TRIGGER_RE.search(text)
+                    or _DISPATCH_TRIGGER_RE.search(text),
                     f"watch-table entry {wf_file} no longer carries an "
-                    "issues/issue_comment/pull_request event trigger: "
-                    "the class is event-triggered",
+                    "issues/issue_comment/pull_request event trigger "
+                    "or a workflow_dispatch trigger: the class is "
+                    "event-triggered, and since the #1294 widening a "
+                    "dispatch trigger keeps the workflow in class for "
+                    "its dispatched runs",
                 )
                 self.assertFalse(
                     _prt_only(text),
                     f"watch-table entry {wf_file} carries only a "
-                    "pull_request_target trigger: every run such a "
-                    "workflow can produce is burst-projected, so the "
-                    "entry double-counts the burst class and should "
-                    "be removed in the same change",
+                    "pull_request_target trigger (no class event and "
+                    "no workflow_dispatch): every run such a workflow "
+                    "can produce is burst-projected, so the entry "
+                    "double-counts the burst class and should be "
+                    "removed in the same change",
                 )
                 self.assertFalse(
                     _SCHEDULE_TRIGGER_RE.search(text),
@@ -277,9 +298,13 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
         # ``.event == "pull_request_target"``), so a dual-trigger
         # caller (one that also fires on issues/issue_comment/
         # pull_request) has class-event runs nothing else counts and
-        # MUST land enumerated. Only a prt-ONLY caller (today
-        # copilot-automation.yml and pr-verifier.yml) is excluded:
-        # its every run is burst-projected.
+        # MUST land enumerated, and since the #1294 widening a
+        # workflow carrying workflow_dispatch beside its
+        # pull_request_target trigger (today copilot-automation.yml)
+        # has dispatched runs nothing else counts and MUST land
+        # enumerated too. Only a prt-ONLY caller (today
+        # pr-verifier.yml) is excluded: its every run is
+        # burst-projected.
         enumerated = {wf_file for wf_file, _ in self.table}
         unenumerated = []
         for name in self.workflow_files:
@@ -288,7 +313,10 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
             text = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
             if (
                 _INFRA_CALL_RE.search(text)
-                and _EVENT_TRIGGER_RE.search(text)
+                and (
+                    _EVENT_TRIGGER_RE.search(text)
+                    or _DISPATCH_TRIGGER_RE.search(text)
+                )
                 and not _SCHEDULE_TRIGGER_RE.search(text)
                 and not _prt_only(text)
                 and not _RUN_OR_ACTION_STEP_RE.search(text)
@@ -307,18 +335,20 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
             f"{', '.join(unenumerated)}",
         )
 
-    def test_watch_table_carries_exactly_seven_entries(self):
+    def test_watch_table_carries_exactly_eight_entries(self):
         # The count is pinned so an entry added or removed by a
         # drive-by edit surfaces in review (the both-directions pins
-        # above hold the membership itself). Seven since the #1132
-        # widening: the five pure event callers plus the two
-        # dual-trigger callers.
+        # above hold the membership itself). Eight since the #1294
+        # widening: the five pure event callers, the two dual-trigger
+        # callers (greetings, ai-fix) and the prt-plus-dispatch caller
+        # copilot-automation.
         self.assertEqual(
             len(self.table),
-            7,
-            "the watch table carries exactly seven entries (the "
-            "seven-file class: five pure event callers plus the two "
-            "dual-trigger callers greetings and ai-fix); an edit "
+            8,
+            "the watch table carries exactly eight entries (the "
+            "eight-file class: five pure event callers, the two "
+            "dual-trigger callers greetings and ai-fix, and the "
+            "prt-plus-dispatch caller copilot-automation); an edit "
             "that adds or removes an entry must update this count "
             "and name its reason",
         )
@@ -361,6 +391,42 @@ class EventCallerWatchTableDocDriftTests(unittest.TestCase):
                     "misspelled name silently drops the workflow out "
                     "of the count",
                 )
+
+    def test_dispatch_member_is_enumerated(self):
+        # The #1294 widening's own both-directions pin: the
+        # prt-plus-dispatch caller (copilot-automation.yml) is IN
+        # class for its workflow_dispatch runs, because the burst
+        # projection's event-scoped select drops every run whose
+        # event is not pull_request_target - dispatched runs
+        # included - and the pre-#1294 boundary treated it as
+        # prt-only on the false reasoning that a dispatch trigger
+        # produces no event-driven runs. No dispatched
+        # copilot-automation startup_failure run exists on record
+        # (event=workflow_dispatch totals 0 for the workflow), so the
+        # member is preventive - the same reason the push member of
+        # the same issue is proven live and this one is not.
+        members = {wf_file for wf_file, _ in self.table}
+        wf_file, wf_name = ("copilot-automation.yml", "Copilot PR Automation")
+        self.assertIn(
+            wf_file,
+            members,
+            f"{wf_file} dropped out of EVENT_CALLER_WATCH_TABLE: it "
+            "carries a workflow_dispatch trigger beside its "
+            "pull_request_target one and delegates its whole job body "
+            "to a kubestellar/infra reusable, and the burst projection "
+            "covers only its pull_request_target-event runs - its "
+            "dispatched startup_failure runs would be invisible to "
+            "every detector again (the #1294 dispatch blind spot)",
+        )
+        names = {n for _, n in self.table}
+        self.assertIn(
+            wf_name,
+            names,
+            f"the watch table's entry for {wf_file} must carry its "
+            f"workflow name {wf_name!r}: the mode's --jq projection "
+            "counts API names, and a missing or misspelled name "
+            "silently drops the workflow out of the count",
+        )
 
     def test_runbook_carries_the_class_section(self):
         # The runbook is the workflow half's spec home: the section
