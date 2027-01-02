@@ -100,6 +100,31 @@ assert_not_contains "redundant-version-plus-other does not reach gamma" "$output
 assert_contains "redundant-version-plus-other summary names beta as failed" "$output" \
   'BREW_AUDIT_SUMMARY: {"status":"fail","formula_count":2,"warned_count":0,"failed_formula":"beta"}'
 
+# --- Case 6: a brew child that reads stdin must not truncate the loop ---
+# The same #1048 stdin-drain regression shape the three sibling scripts'
+# suites pin (test_brew_install_smoke.sh Case 6,
+# test_brew_test_installed.sh Case 6, test_brew_untap_self.sh Case 5,
+# tracked for this script as issue #1303): the audit call runs inside
+# `$(...)`, but command substitution inherits the while-read's stdin
+# (the process-substitution pipe carrying the formula names), so a brew
+# child that reads stdin drains that pipe and the loop exits green
+# having audited 1 of 3 formulae - BREW_AUDIT_SUMMARY reports
+# formula_count:1, the truncation #1303 reproduced live before the
+# `</dev/null` guard. The stubs above never read stdin, which is why
+# the suite stayed green through the gap. This stub drains stdin the
+# way the real Ruby child does on affected platforms.
+# make_stdin_draining_stub_brew is provided by test_lib.sh.
+stub6="$work_dir/stub6"
+make_stdin_draining_stub_brew "$stub6"
+output=$(env -i PATH="$stub6:/usr/bin:/bin" FORMULA_DIR="$formula_dir" "${SHELL_COVERAGE_BASH:-bash}" "$SCRIPT" 2>&1)
+code=$?
+assert_exit_code "stdin-draining brew exit" 0 "$code"
+assert_contains "stdin-draining brew audits every formula" "$output" "kubestellar/tap/gamma"
+group_count=$(printf '%s\n' "$output" | grep -c '^::group::brew audit --strict')
+assert_exit_code "stdin-draining brew group count" 3 "$group_count"
+assert_contains "stdin-draining brew summary counts" "$output" \
+  'BREW_AUDIT_SUMMARY: {"status":"pass","formula_count":3,"warned_count":0,"failed_formula":null}'
+
 if [ "$fail_count" -gt 0 ]; then
   echo "$fail_count assertion(s) failed"
   exit 1

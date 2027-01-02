@@ -100,6 +100,30 @@ STUB
   chmod +x "$dir/brew"
 }
 
+# make_stdin_draining_stub_brew <dir> — write a PATH-shim `brew` to
+# "<dir>/brew" that reads stdin to EOF (`cat > /dev/null`) and exits 0
+# for every subcommand, the way the real Ruby `brew` child does on the
+# platforms affected by the #1048 stdin-drain regression. The stubs
+# `make_stub_brew` writes never read stdin, which is why the brew-loop
+# suites stayed green through 68 days of live truncation
+# (`formula_count:1` in CI); a draining stub makes that regression
+# shape reachable from the suite (test_brew_install_smoke.sh Case 6,
+# test_brew_test_installed.sh Case 6, test_brew_untap_self.sh Case 5,
+# test_brew_audit_all.sh Case 6 - the last added with issue #1303).
+# The untap suite's variant (which also records calls.log and answers
+# `--repo`) stays local to that suite: only the drain itself is shared.
+make_stdin_draining_stub_brew() {
+  local dir="$1"
+  mkdir -p "$dir"
+  cat > "$dir/brew" <<STUB
+#!/usr/bin/env bash
+# Reads stdin like the real Ruby brew child does on affected platforms.
+cat > /dev/null 2>/dev/null || true
+exit 0
+STUB
+  chmod +x "$dir/brew"
+}
+
 # fail <name> <message> — print a FAIL line and increment fail_count.
 fail() {
   local name="$1" message="$2"
